@@ -4,6 +4,7 @@ import { needsOf, fits } from '../hardware.js';
 import { hasUpdate, loadUpdates } from '../live.js';
 import { flowsWith } from './flow.js';
 import { updateLog, updateOf, updateRow, versions, waiting } from '../updates.js';
+import { PROBE_SETUP, alphaTag, setupLink } from '../probes.js';
 
 export { installed, job } from './installed.js';
 export { flows, default as flow } from './flow.js';
@@ -108,7 +109,7 @@ function hardwareTag(e) {
 const packet = (e) => h('a', { class: 'good-item', href: `#/addon/${e.id}` },
   infill(h('span'), e.category, e.id),
   h('div', {}, h('h3', {}, e.name), h('p', {}, ct(e, 'summary')),
-    h('div', { class: 'row' }, stateTag(e), e.builtin && h('span', { class: 'tag' }, t(`store.builtin_${e.builtin}`)),
+    h('div', { class: 'row' }, stateTag(e), PROBE_SETUP[e.id] && h('span', { class: 'tag' }, t('probe.setup'), ' · ', t('probe.alpha')), e.builtin && h('span', { class: 'tag' }, t(`store.builtin_${e.builtin}`)),
       hardwareTag(e),
       e.stars != null && h('span', { class: 'tag num', title: t('store.stars') }, `★ ${num(e.stars)}`))));
 
@@ -177,9 +178,10 @@ export function addon(ctx, id) {
   if (here && !S.updates) loadUpdates();
   ctx.on('config', drawFit); ctx.on('updates', drawUpdate); ctx.on('installed', drawBox);
   const view = page(e.name, ct(e, 'summary'), [star, here && e.page && h('a', { class: 'btn', href: `/embed/${slug(e.page.title)}` }, t('store.open_page')), safe(e.repo) && link(e.repo, t('store.project')),
+    PROBE_SETUP[id] && [alphaTag(), h('a', { class: 'btn main', href: setupLink(PROBE_SETUP[id]) }, icon('calibrate', 16), t('probe.setup'))],
     here ? h('a', { class: 'btn', href: '#/installed' }, icon('check', 16), t('store.installed'))
-      : isAutomatic(e) ? h('a', { class: 'btn main', href: `#/plan/${id}` }, icon('download', 16), t('store.install'))
-        : safe(e.install.guide) && h('a', { class: 'btn main', href: e.install.guide, target: '_blank', rel: 'noopener noreferrer' }, icon('macros', 16), t('store.open_guide'))],
+      : isAutomatic(e) ? h('a', { class: PROBE_SETUP[id] ? 'btn' : 'btn main', href: `#/plan/${id}` }, icon('download', 16), t('store.install'))
+        : safe(e.install.guide) && h('a', { class: PROBE_SETUP[id] ? 'btn' : 'btn main', href: e.install.guide, target: '_blank', rel: 'noopener noreferrer' }, icon('macros', 16), t('store.open_guide'))],
   h('div', { class: 'split' },
     h('div', { class: 'stack' },
       h('section', { class: 'panel' }, h('h2', {}, t('store.why')), h('p', {}, ct(e, 'why')),
@@ -229,7 +231,9 @@ export async function plan(ctx, idList) {
   const ids = idList.split(',');
   const root = h('div', { class: 'stack' });
   const texts = {}; const skip = new Set();
-  if (S.devicePlan?.id === idList) texts[idList] = S.devicePlan.text;
+  const back = S.devicePlan?.id === idList && S.devicePlan.back;
+  if (S.devicePlan?.id === idList && S.devicePlan.text) texts[idList] = S.devicePlan.text;
+  if (S.devicePlan?.id === idList && S.devicePlan.skip) skip.add(idList);
   S.devicePlan = null;
   let accepted = false;
 
@@ -240,6 +244,7 @@ export async function plan(ctx, idList) {
     const start = button(t('plan.start'), async () => {
       try {
         const job = await api('install', { ids, config: texts, skip_config: [...skip] });
+        if (back) S.jobBack = { id: job.id, href: back };
         go(`#/job/${job.id}`);
       } catch (err) { showError(err); }
     }, { kind: 'main', icon: 'download' });
@@ -285,7 +290,7 @@ function stepView(s, texts, skip, changed) {
   ].flat().filter(Boolean);
   const taken = s.already_configured;
   const area = h('textarea', { rows: Math.min(16, s.printer_cfg.split('\n').length + 1), spellcheck: false, value: texts[s.id] ?? s.printer_cfg,
-    'aria-label': t('plan.config'), oninput: () => { texts[s.id] = area.value; changed(); } });
+    hidden: skip.has(s.id), 'aria-label': t('plan.config'), oninput: () => { texts[s.id] = area.value; changed(); } });
   return h('li', {}, h('div', { class: 'stack tight' }, h('div', { class: 'row' }, h('h3', {}, s.name), riskTag(s.risk)),
     h('ul', { class: 'plain' }, actions.map((a) => h('li', {}, a))),
     s.hardware.length > 0 && h('p', {}, h('strong', {}, `${t('store.needs_hardware')}: `), s.hardware.join(', ')),

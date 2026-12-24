@@ -1402,6 +1402,58 @@ esac""",
         self.assertIn("CONFIG_STM32_MMENU_CANBUS_PB0_PB1=y", (self.root / "commands").read_text())
 
     @gen_test
+    async def test_probe_setup(self):
+        await self.connect()
+        (self.extras / "beacon.py").touch()
+        main = self.a.configs.dir / "printer.cfg"
+        own = self.a.configs.managed_path("probe-setup", ".cfg")
+        text = "[printer]\nkinematics: corexy\n" + "".join("[stepper_%s]\nposition_max: 200\n" % a for a in "xyz")
+        main.write_text(text)
+        api = self.get_url("/klippantry/api/")
+        reply = await self.http_client.fetch(api + "session", method="POST", headers={"X-Klippantry": "1"},
+            body=json.dumps(dict(action="setup", code=self.kp.auth.data["setup_code"], password="test-1234")))
+        headers = {"Cookie": reply.headers["Set-Cookie"].split(";")[0], "X-Klippantry": "1"}
+
+        async def ask(action, **more):
+            body = dict(action=action, sensor="beacon", solution="beacon", **more, values=dict(
+                serial="/dev/serial/by-id/usb-Beacon_1-if00", x_offset=0, y_offset=20))
+            reply = await self.http_client.fetch(api + "p/a/probe", headers=headers, method="POST",
+                                                 body=json.dumps(body), raise_error=False)
+            return reply.code, json.loads(reply.body)
+
+        self.assertEqual((await self.http_client.fetch(api + "p/a/probe", raise_error=False)).code, 401)
+        _, seen = await ask("preview")
+        self.assertEqual((seen["problems"], own.exists(), main.read_text()), ([], False, text))
+        self.assertEqual((await ask("apply", revision="old"))[0], 409)
+        # The owner saves a file between our look and the write: it stays as it is.
+        backup = Configs.backup
+
+        def late(configs, *args, **kwargs):
+            result = backup(configs, *args, **kwargs)
+            main.write_text(text + "# newer\n")
+            return result
+        with patch.object(Configs, "backup", late):
+            _, job = await ask("apply", revision=seen["revision"])
+            job = self.a.jobs.get(job["id"])
+            await self.finish(job, "failed")
+        self.assertEqual((main.read_text(), own.exists()), (text + "# newer\n", False))
+        # Klipper refuses it: everything back.
+        _, seen = await ask("preview")
+        self.machines[0].fail = True
+        _, job = await ask("apply", revision=seen["revision"])
+        await self.finish(self.a.jobs.get(job["id"]), "rolled_back")
+        self.assertEqual((main.read_text(), own.exists()), (text + "# newer\n", False))
+        self.machines[0].fail = False
+        _, job = await ask("apply", revision=seen["revision"])
+        await self.finish(self.a.jobs.get(job["id"]))
+        self.assertIn("[beacon]", own.read_text())
+        _, seen = await ask("preview_undo")
+        _, job = await ask("undo", revision=seen["revision"])
+        await self.finish(self.a.jobs.get(job["id"]))
+        self.assertFalse(own.exists())
+        self.assertIn("position_max: 200\n# newer\n", main.read_text())
+
+    @gen_test
     async def test_stopped_while_saving(self):
         """Killed after the files were written: the next start says so and offers the backup."""
         await self.connect()

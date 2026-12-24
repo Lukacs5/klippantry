@@ -392,6 +392,23 @@
   "can": "PB8/PB9"
  },
  {
+  "id": "eddyusb",
+  "name": "BTT Eddy USB / Duo",
+  "mcu": "rp2040",
+  "rp2040": 0,
+  "flash_chip": "GENERIC_03",
+  "bus": true,
+  "instructions": "boards.pico",
+  "check": true,
+  "pages": [
+   {
+    "name": "BTT Eddy",
+    "url": "https://github.com/bigtreetech/Eddy#compiling-firmware"
+   }
+  ],
+  "source": "https://github.com/bigtreetech/Eddy#compiling-firmware"
+ },
+ {
   "id": "g0b1",
   "name": "Other STM32G0B1",
   "mcu": "stm32g0b1",

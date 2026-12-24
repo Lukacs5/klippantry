@@ -159,7 +159,7 @@ export function setPrinter(id) {
   save();
   // An open question was about the other printer.
   document.querySelectorAll('dialog.kp.dialog').forEach((d) => d.dispatchEvent(new Event('cancel')));
-  S.devicePlan = null;
+  S.devicePlan = S.jobBack = null;
   printer = id;
 }
 export const url = (path) => ROOT + (/^(session|printers)$/.test(path) ? path : `p/${encodeURIComponent(printer)}/${path}`);

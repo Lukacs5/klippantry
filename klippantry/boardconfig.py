@@ -205,6 +205,8 @@ def settings(mcu, profile, answers):
         symbol, start = flash_start(mcu, arch, offset)
         lines.append(symbol)
         address = {"STM32": 0x8000000, "RPXXXX": 0x10000000}.get(arch, 0) + start
+        if symbol.endswith("_0100") and profile.get("flash_chip"):
+            lines.append("RP2040_FLASH_" + profile["flash_chip"])
     if arch == "STM32":
         lines.append("STM32_CLOCK_REF_" + CLOCK[clock])
         if can:
@@ -245,9 +247,12 @@ def katapult(mcu, profile, answers):
     if built["uart"] or built["connection"] == "can" and pins == "PB5/PB6" and mcu.startswith("stm32h7"):
         raise UserError("board_settings")
     start = flash_start(mcu, CHIPS[mcu]["arch"], offset)[0]
+    extra = []
+    if mcu == "rp2040" and profile.get("flash_chip"):
+        extra = ["CONFIG_RP2040_FLASH_%s=y" % profile["flash_chip"]]
     if mcu.startswith("rp"):
         own = "RPXXXX_FLASH_START_" + ("0100" if mcu == "rp2040" else "0000")
     else:
         own = start.replace("FLASH_START", "APP_START")
     return dict(built, launch=built["address"], address=0x8000000 if mcu.startswith("stm32") else 0x10000000,
-                kconfig=[line.replace(start, own) for line in built["kconfig"]])
+                kconfig=[line.replace(start, own) for line in built["kconfig"]] + extra)

@@ -60,6 +60,16 @@ commented out by hand, such as an accelerometer you only plug in to measure, is 
 by its serial path, and one click switches its sections on again. Devices put off or ignored are listed
 under Calibration.
 
+### Scanner probes (alpha)
+
+Calibration → Scanner probe sets up a Cartographer, a BTT Eddy (USB or coil; Klipper's own
+driver or eddy-ng) or a Beacon. It installs the software, asks where the coil sits, works out
+home position and mesh area, shows every changed line before saving and then offers the maker's
+calibration steps in their order. The old probe is commented out, not deleted, and one button
+brings it back with its calibration.
+**Alpha: the configurations are checked with Klipper and the makers' modules, but nobody has run
+this with a real sensor yet.** Stay at the printer. Reports are welcome.
+
 If an add-on's installer asks something, the dashboard says so and the question can be
 answered with a button or in the terminal. Add-ons that bring their own web page get an
 entry in the side menu (with several printers, for the first one).
@@ -151,7 +161,7 @@ removed it.
 
 If the add-on has its own web page, `page` names its title, address and the folder or
 port it is served from. Workflows are in `catalog/data/flows.json`, toolhead boards in
-`catalog/data/boards.json`; board drawings are drawn by hand in
+`catalog/data/boards.json`, scanner probes in `catalog/data/probes.json`; board drawings are drawn by hand in
 `ui/src/klippantry/boardpic.js` after the makers' documentation.
 
 ### Translate

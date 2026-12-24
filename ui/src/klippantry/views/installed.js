@@ -76,8 +76,9 @@ export async function job(ctx, id) {
     j.state === 'done' && note(j.message ? 'warn' : 'good', t(j.message ? 'job.done_not_ready' : `job.done_${j.kind}`), j.kind === 'build'
       ? h('a', { class: 'btn', download: j.result, href: url('boards/file?job=' + j.id) }, t('boards.download', { file: j.result }))
       : j.result && h('pre', {}, j.result), j.message && h('pre', {}, j.message),
-    j.message && j.backup && button(t('settings.restore'), () => restoreBackup(j.backup)), ' ', h('a', { href: '#/installed' }, t('store.tab_installed'))),
+    j.message && j.backup && button(t('settings.restore'), () => restoreBackup(j.backup)), ' ', S.jobBack?.id === j.id ? h('a', { class: 'btn main', href: S.jobBack.href }, t('probe.continue')) : h('a', { href: '#/installed' }, t('store.tab_installed'))),
     j.state === 'rolled_back' && note('warn', h('strong', {}, t('job.rolled_back_long')), h('pre', {}, j.message)),
+    S.jobBack?.id === j.id && ['rolled_back', 'failed'].includes(j.state) && h('p', {}, h('a', { class: 'btn', href: S.jobBack.href }, t('probe.back'))),
     j.state === 'failed' && note('bad', h('strong', {}, t('job.failed_long')), h('pre', {}, j.message)),
     j.interrupted && h('p', {}, button(t('settings.restore'), () => restoreBackup(j.backup), { icon: 'undo', kind: 'main' })));
   }

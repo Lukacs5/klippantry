@@ -12,14 +12,14 @@ from urllib.parse import urlsplit
 import tornado.web
 import tornado.websocket
 
-from . import __version__, boardedit
+from . import __version__, boardedit, probesetup
 from .auth import Auth
 from .boardconfig import SPEEDS, choices
 from .boards import BASE, CAN_BASE, HINT, Boards
 from .catalog import Catalog, Host, git_info, make_plan
 from .configs import HEADER, Configs
 from .contents import contents
-from .jobs import Jobs, Queue
+from .jobs import Job, JobFailed, Jobs, Queue
 from .pages import PageFile
 from .printers import definitions, migrate, origin, state
 from .measure import RUNS, Measurements
@@ -69,6 +69,7 @@ class Klippantry:
         self.shared = state(self.shared_path)
         self.catalog = Catalog(ROOT / "catalog")
         self.guides = read_json(ROOT / "catalog" / "data" / "guides.json", [])
+        self.probes = read_json(ROOT / "catalog" / "data" / "probes.json", {})
         self.flows = read_json(ROOT / "catalog" / "data" / "flows.json", {})
         self.care = read_json(ROOT / "catalog" / "data" / "care.json", [])
         path = self.data / "printers.json"
@@ -498,6 +499,51 @@ class BoardAction(Base):
         self.reply(job.public())
 
 
+class ProbeSetup(Base):
+    """A bed scanner: what is there, what a set-up would change, and doing it."""
+
+    async def get(self):
+        await self.kp.locate()
+        self.reply(await asyncio.to_thread(probesetup.status, self.kp, self.kp.server.probes))
+
+    async def post(self):
+        kp, body = self.kp, self.body
+        action = body.get("action")
+        if action not in ("preview", "apply", "preview_undo", "undo"):
+            raise UserError("bad_request")
+        await kp.locate()
+        # The simulator's serial paths do not start at /dev.
+        known = {b["path"] for b in (await kp.server.boards.refresh())["items"] if b["path"]}
+
+        def look():
+            if action.endswith("undo"):
+                return probesetup.plan_undo(kp)
+            return probesetup.plan(kp, kp.server.probes, body, known)
+        result, edits = await asyncio.to_thread(look)
+        if action.startswith("preview"):
+            return self.reply(result)
+        if result["problems"]:
+            raise UserError("probe_problems", 409)
+        if result["revision"] != body.get("revision"):
+            raise UserError("board_changed", 409)
+        if not edits:
+            raise UserError("probe_same", 409)
+        job = Job("probe_config", result["title"])
+        # The way back must work with a dead sensor or another missing board, too.
+        job.recovery = action == "undo"
+        affected = boardedit.targets(kp, edits)
+
+        async def apply(backup, local, shared, undo, targets):
+            now, _ = await asyncio.to_thread(look)
+            if now["problems"] or now["revision"] != result["revision"] or boardedit.targets(kp, edits) != affected:
+                raise UserError("board_changed", 409)
+            if job.cancelled:
+                raise JobFailed("Cancelled.")
+            boardedit.apply(kp, job, backup, edits)
+        await kp.jobs.start(job, affected, lambda: kp.jobs._change(job, affected, apply))
+        self.reply(job.public())
+
+
 class Cancel(Base):
     def post(self):
         self.kp.jobs.cancel(self.kp.jobs.get(self.body.get("id")))
@@ -861,7 +907,7 @@ def make_app(kp):
     for path, handler in [
         ("boards", BoardList), ("boards/files", BoardFiles), ("boards/file", BoardDownload),
         ("boards/(firmware|config|remove|preview|switch|ignore|identify|search)", BoardAction),
-        ("state", State), ("settings", Settings), ("installed", Installed),
+        ("probe", ProbeSetup), ("state", State), ("settings", Settings), ("installed", Installed),
         ("plan", Plan), ("install", Install), ("remove", Remove),
         ("cancel", Cancel), ("seen", Seen), ("ask", Ask), ("query", Query), ("gcode", Gcode),
         ("stop", Stop), ("restart", RestartKlipper), ("spools", Spools),

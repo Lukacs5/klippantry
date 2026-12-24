@@ -6,6 +6,7 @@ import { use, watchBoards } from '../live.js';
 import { updateOf } from '../updates.js';
 import { boardPicture, buttonSteps } from '../boardpic.js';
 import { terminal, waiting } from '../term.js';
+import { alphaTag, setupLink } from '../probes.js';
 
 const choice = (b) => b.device?.options?.find((o) => o.id === b.choice);
 const onCan = (b) => b?.bus === 'can';
@@ -24,6 +25,8 @@ function skipped(key) {
   try { return !!sessionStorage.getItem(`kp-board-${key}`); } catch { return false; }
 }
 
+// Sensors the probe set-up knows.
+const PROBE_STEPS = { cartographer: 'cartographer', beacon: 'beacon', eddy: 'eddy' };
 let wizard;
 const same = (a, b) => a && b && a.file === b.file && a.line === b.line;
 // A Pico is too common to offer CAN for each of them without a CAN network.
@@ -264,8 +267,15 @@ export function boardPanel(ctx) {
   return panel;
 }
 
+// Firmware for a board of a known type, also when nothing is connected yet.
+export function setupBoard(id) {
+  if (!S.boards) return false;
+  open(S.boards, null, null, null, id);
+  return !!wizard;
+}
+
 // `moving` is the [mcu] whose cable is being changed.
-function open(data, first, next, moving) {
+function open(data, first, next, moving, preset) {
   if (wizard || data.busy || isBusy() || running(data)) return;
   const box = h('dialog', { class: 'kp dialog boards', 'aria-labelledby': 'kp-board-title' });
   const title = h('h2', { id: 'kp-board-title' });
@@ -312,6 +322,7 @@ function open(data, first, next, moving) {
   let chips;
   let filter = '';
   let settings = {};
+  type = types.find((p) => p.id === preset);
   const mcu = () => type?.mcu || board?.chip || settings.mcu;
   const fits = (p, b) => {
     const chip = p.mcu || (p === type && settings.mcu);
@@ -554,7 +565,7 @@ function open(data, first, next, moving) {
     // Over the bus Katapult writes, also when Klipper answers now.
     const bus = onCan(here);
     // Without known pins a finished board with an RP2040 is a USB board.
-    const usbOnly = spec.can === 'gpio' && !type.can && type.id !== type.mcu && data.types.some((p) => p.id === type.id);
+    const usbOnly = spec.can === 'gpio' && !type.can && !type.bus && type.id !== type.mcu && data.types.some((p) => p.id === type.id);
     const links = usbOnly ? ['usb'] : ['usb', ...(spec.can?.length ? ['can'] : []), ...(spec.bridge?.length ? ['bridge'] : [])];
     const link = bus ? 'can' : links.includes(settings.connection) ? settings.connection : 'usb';
     const reset = (connection) => {
@@ -696,6 +707,7 @@ function open(data, first, next, moving) {
       text && [h('pre', { class: 'console' }, text), button(t('boards.copy_config'), () => copyText(text)),
         h('small', {}, t(offer.addons.length ? 'boards.fill' : 'boards.main'))],
       selected?.id === 'printer' && [picker(), type && [buttons(), instructions(), firmware(board)]],
+      PROBE_STEPS[step] && h('div', { class: 'row' }, button(t('probe.setup'), () => { later(board.key); close(); go(setupLink(PROBE_STEPS[step])); }, { kind: 'main' }), alphaTag()),
       rows.length > 0 && [h('p', {}, t(`boards.next_${step}`)), h('div', { class: 'list' }, rows.slice(0, 3)),
         rows.length > 3 && h('details', {}, h('summary', {}, t('nav.more')), h('div', { class: 'list' }, rows.slice(3)))]];
   }

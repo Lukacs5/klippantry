@@ -168,6 +168,8 @@ class Moonraker:
         self.objects = (await self.call("printer.objects.list"))["objects"]
         wanted = {name: None for name in self.objects
                   if name in LIVE or name.startswith(LIVE_PREFIX)}
+        # Is there something SAVE_CONFIG would keep? The rest of it is large.
+        wanted["configfile"] = ["save_config_pending"]
         result = await self.call("printer.objects.subscribe",
                                  {"objects": wanted})
         # Before the next await: later notifications are newer than this.

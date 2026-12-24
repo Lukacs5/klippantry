@@ -74,6 +74,11 @@ class Job:
         self.undone = False         # every file is back as it was
         self.connects = None        # the controller that gets a new address
 
+    @property
+    def nothing_written(self):
+        """These set `backup` right before their first write; until then there is nothing to undo."""
+        return not self.backup and (self.recovery or self.kind == "probe_config")
+
     def say(self, text, color="36"):
         self.stream.feed(("\x1b[%sm%s\x1b[0m\r\n"
                           % (color, text.replace("\n", "\r\n"))).encode())
@@ -479,7 +484,7 @@ class Jobs:
                 job.message = "\n".join(filter(None, (job.message, warning)))
                 job.say(warning, "33")
                 return
-            if (job.kind == "board_config" and job.outcome != "rolled_back"
+            if (job.kind in ("board_config", "probe_config") and job.outcome != "rolled_back"
                     or condition(state, message) != job.before.get(printer)):
                 raise JobFailed("%s: %s" % (printer.name, message or state))
             job.message = "%s: %s" % (printer.name, message or state)
@@ -511,7 +516,7 @@ class Jobs:
             await self._apply(job, targets, action, backup)
         except Exception:
             # Being stopped is no Exception: the record stays, as after a failed undo.
-            if job.undone or job.recovery and not job.backup:
+            if job.undone or job.nothing_written:
                 self.forget(server, job.id)
             raise
         self.forget(server, job.id)
@@ -560,7 +565,7 @@ class Jobs:
             app.installed_state.clear()
             app.installed_state.update(local)
         except Exception as exc:
-            if job.recovery and not job.backup:
+            if job.nothing_written:
                 # The preview went stale before we wrote anything.
                 raise JobFailed(str(exc)) from exc
             self._step(job, "Something went wrong: undo the changes")

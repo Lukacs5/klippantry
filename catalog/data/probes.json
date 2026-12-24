@@ -1,0 +1,479 @@
+{
+ "sensors": [
+  {
+   "id": "cartographer",
+   "name": "Cartographer V3 / V4",
+   "devices": [
+    "cartographer"
+   ],
+   "can": true,
+   "solutions": [
+    "cartographer"
+   ],
+   "mount": "Coil 2.6 to 3 mm above the nozzle tip. Not for beds with separate embedded magnets.",
+   "firmware": {
+    "text": "The probe has its own firmware. The project's script updates it and switches it between USB and CAN.",
+    "url": "https://docs.cartographer3d.com/"
+   }
+  },
+  {
+   "id": "eddy-usb",
+   "name": "BTT Eddy USB / Duo",
+   "devices": [
+    "rp2040"
+   ],
+   "can": true,
+   "mcu": "eddy",
+   "profile": "eddyusb",
+   "solutions": [
+    "eddy",
+    "eddy-ng"
+   ],
+   "mount": "Coil about 2 to 3 mm above the nozzle tip. The wall of its case is 1.2 mm thick and counts.",
+   "firmware": {
+    "text": "Runs normal Klipper firmware. Install the software first: eddy-ng adds its own part to the firmware. Build it again after every change of the software."
+   }
+  },
+  {
+   "id": "eddy-coil",
+   "name": "BTT Eddy Coil (on a toolhead board)",
+   "devices": [],
+   "solutions": [
+    "eddy",
+    "eddy-ng"
+   ],
+   "ask": [
+    "i2c_mcu",
+    "i2c_bus"
+   ],
+   "mount": "Coil about 2 to 3 mm above the nozzle tip. The wall of its case is 1.2 mm thick and counts.",
+   "firmware": {
+    "text": "The coil has no controller. With eddy-ng the toolhead board needs new firmware, built after the installation."
+   }
+  },
+  {
+   "id": "beacon",
+   "name": "Beacon",
+   "devices": [
+    "beacon"
+   ],
+   "solutions": [
+    "beacon"
+   ],
+   "mount": "Coil about 2.6 to 3 mm above the nozzle tip.",
+   "firmware": {
+    "text": "Updated by the module's own installer.",
+    "url": "https://docs.beacon3d.com/quickstart/"
+   }
+  }
+ ],
+ "solutions": {
+  "cartographer": {
+   "name": "Official Cartographer plugin",
+   "addon": "cartographer3d-plugin",
+   "recommended": true,
+   "module": "cartographer.py",
+   "section": "cartographer",
+   "text": "The maker's current software: scan mesh, touch homing, backlash and axis twist tools.",
+   "source": "https://docs.cartographer3d.com/cartographer-probe/installation-and-setup/software-configuration/klipper-setup/",
+   "config": "[mcu cartographer]\n{link}\n\n[cartographer]\nmcu: cartographer\nx_offset: {x_offset}\ny_offset: {y_offset}",
+   "stepper_z": {
+    "homing_retract_dist": "0",
+    "position_min": -1
+   },
+   "mesh": {
+    "probe_count": "20, 20",
+    "horizontal_move_z": "3"
+   },
+   "steps": [
+    {
+     "id": "scan",
+     "title": "Teach the scanner its height",
+     "text": "Homes X and Y, goes to the home position and starts the paper test. Lower the nozzle in the window that opens until the paper just drags, then accept. The probe then scans by itself.",
+     "gcode": "G28 X Y\nCARTOGRAPHER_SCAN_CALIBRATE",
+     "moves": true,
+     "paper": true,
+     "done": [
+      "cartographer scan_model default"
+     ]
+    },
+    {
+     "id": "save1",
+     "title": "Save",
+     "text": "Keeps the scan model. Klipper restarts.",
+     "gcode": "SAVE_CONFIG",
+     "save": true
+    },
+    {
+     "id": "touch",
+     "title": "Find the touch threshold (optional)",
+     "text": "The nozzle touches the bed several times to find how it feels contact. Clean the nozzle, keep it below 150 °C and a hand on the emergency stop. Afterwards CARTOGRAPHER_TOUCH_HOME sets Z without paper.",
+     "gcode": "G28\nG90\nG1 Z10 F600\nG1 X{home_x} Y{home_y} F3000\nCARTOGRAPHER_TOUCH_CALIBRATE",
+     "moves": true,
+     "contact": true,
+     "optional": true,
+     "done": [
+      "cartographer touch_model default"
+     ],
+     "needs": "cartographer scan_model default"
+    },
+    {
+     "id": "save2",
+     "title": "Save",
+     "text": "Keeps the touch threshold. Klipper restarts.",
+     "gcode": "SAVE_CONFIG",
+     "save": true,
+     "optional": true
+    },
+    {
+     "id": "home",
+     "title": "Home all axes",
+     "text": "Z now homes with the sensor. Keep a hand on the emergency stop the first time: the sensor must be over the bed and the nozzle must stop above it.",
+     "gcode": "G28",
+     "moves": true,
+     "needs": "cartographer scan_model default"
+    },
+    {
+     "id": "accuracy",
+     "title": "Repeatability",
+     "text": "Ten readings on one spot. A range of a few micrometres is normal for a scanner; hundredths of a millimetre point to a loose mount or cable.",
+     "gcode": "G28\nG90\nG1 Z10 F600\nG1 X{home_x} Y{home_y} F3000\nPROBE_ACCURACY",
+     "moves": true,
+     "needs": "cartographer scan_model default"
+    },
+    {
+     "id": "mesh",
+     "title": "Scan the bed",
+     "text": "Heat the bed to printing temperature before the mesh you keep. The result is on the Heightmap page.",
+     "gcode": "G28\nBED_MESH_CALIBRATE METHOD=scan",
+     "moves": true,
+     "done": [
+      "bed_mesh default"
+     ],
+     "needs": "cartographer scan_model default"
+    },
+    {
+     "id": "save3",
+     "title": "Save",
+     "text": "Keeps the mesh.",
+     "gcode": "SAVE_CONFIG",
+     "save": true
+    }
+   ],
+   "after": "In the start G-code: home, heat the nozzle to 150 °C at most, CARTOGRAPHER_TOUCH_HOME (after step \"touch\"), BED_MESH_CALIBRATE METHOD=scan ADAPTIVE=1, then heat to printing temperature.",
+   "module_has": "cartographer.extra",
+   "inside_mesh": true
+  },
+  "eddy": {
+   "name": "Klipper's built-in support",
+   "addon": null,
+   "info": "eddy",
+   "recommended": true,
+   "module": "probe_eddy_current.py",
+   "section": "probe_eddy_current",
+   "text": "Part of Klipper, so an update cannot break it.",
+   "source": "https://www.klipper3d.org/Eddy_Probe.html",
+   "config": "[probe_eddy_current btt_eddy]\nsensor_type: ldc1612\n{height_option}: 0.5\ni2c_mcu: {i2c_mcu}\ni2c_bus: {i2c_bus}\nx_offset: {x_offset}\ny_offset: {y_offset}",
+   "usb": "[mcu eddy]\n{link}\n\n[temperature_probe btt_eddy]\nsensor_type: Generic 3950\nsensor_pin: eddy:gpio26\n\n[temperature_sensor btt_eddy_mcu]\nsensor_type: temperature_mcu\nsensor_mcu: eddy",
+   "force_move": true,
+   "stepper_z": {
+    "position_min": -1
+   },
+   "mesh": {
+    "probe_count": "15, 15",
+    "horizontal_move_z": "2"
+   },
+   "steps": [
+    {
+     "id": "free",
+     "title": "Bring the nozzle to about 20 mm above the bed",
+     "text": "Z has no home yet. This homes X and Y, goes to the home position and lets you move Z by hand with the buttons. Klipper does not know where the bed is: look before each step down.",
+     "gcode": "G28 X Y\nG90\nG1 X{home_x} Y{home_y} F3000\nSET_KINEMATIC_POSITION Z={free_z}",
+     "moves": true,
+     "jog": true
+    },
+    {
+     "id": "drive",
+     "title": "Find the drive current",
+     "text": "Takes a few seconds and does not move. The sensor must be about 20 mm above the bed.",
+     "gcode": "LDC_CALIBRATE_DRIVE_CURRENT CHIP=btt_eddy",
+     "done": [
+      "probe_eddy_current btt_eddy:reg_drive_current"
+     ]
+    },
+    {
+     "id": "save1",
+     "title": "Save",
+     "text": "Keeps the drive current. Klipper restarts and forgets the position.",
+     "gcode": "SAVE_CONFIG",
+     "save": true
+    },
+    {
+     "id": "heights",
+     "title": "Teach the sensor its heights",
+     "text": "Homes X and Y again and starts the paper test. Lower the nozzle in the window that opens until the paper just drags, then accept. Two minutes of small movements follow.",
+     "gcode": "G28 X Y\nG90\nG1 X{home_x} Y{home_y} F3000\nSET_KINEMATIC_POSITION Z={free_z}\nPROBE_EDDY_CURRENT_CALIBRATE CHIP=btt_eddy",
+     "moves": true,
+     "paper": true,
+     "done": [
+      "probe_eddy_current btt_eddy:calibrate"
+     ],
+     "needs": "probe_eddy_current btt_eddy:reg_drive_current"
+    },
+    {
+     "id": "save2",
+     "title": "Save",
+     "text": "Keeps the heights. Klipper restarts.",
+     "gcode": "SAVE_CONFIG",
+     "save": true
+    },
+    {
+     "id": "home",
+     "title": "Home all axes",
+     "text": "Z now homes with the sensor. Keep a hand on the emergency stop the first time: the sensor must be over the bed and the nozzle must stop above it.",
+     "gcode": "G28",
+     "moves": true,
+     "needs": "probe_eddy_current btt_eddy:calibrate"
+    },
+    {
+     "id": "accuracy",
+     "title": "Repeatability",
+     "text": "Ten readings on one spot. A range of a few micrometres is normal for a scanner; hundredths of a millimetre point to a loose mount or cable.",
+     "gcode": "G28\nG90\nG1 Z10 F600\nG1 X{home_x} Y{home_y} F3000\nPROBE_ACCURACY",
+     "moves": true,
+     "needs": "probe_eddy_current btt_eddy:calibrate"
+    },
+    {
+     "id": "tap",
+     "title": "Find the tap threshold (optional)",
+     "text": "The nozzle touches the bed until Klipper knows how contact looks. Clean the nozzle, keep it below the temperature that marks your bed, and a hand on the emergency stop.",
+     "gcode": "G28\nG90\nG1 Z10 F600\nG1 X{home_x} Y{home_y} F3000\nG1 Z5 F300\nPROBE_EDDY_CURRENT_TAP_CALIBRATE TAP=guess",
+     "moves": true,
+     "contact": true,
+     "optional": true,
+     "done": [
+      "probe_eddy_current btt_eddy:tap_threshold"
+     ],
+     "needs": "probe_eddy_current btt_eddy:calibrate"
+    },
+    {
+     "id": "refine",
+     "title": "Refine it (optional)",
+     "text": "Repeats the taps around the first value and checks it.",
+     "gcode": "G28\nG90\nG1 Z10 F600\nG1 X{home_x} Y{home_y} F3000\nG1 Z5 F300\nPROBE_EDDY_CURRENT_TAP_CALIBRATE TAP=refine\nPROBE_EDDY_CURRENT_TAP_CALIBRATE TAP=verify",
+     "moves": true,
+     "contact": true,
+     "optional": true,
+     "needs": "probe_eddy_current btt_eddy:calibrate"
+    },
+    {
+     "id": "save3",
+     "title": "Save",
+     "text": "Keeps the threshold. Klipper restarts.",
+     "gcode": "SAVE_CONFIG",
+     "save": true,
+     "optional": true
+    },
+    {
+     "id": "mesh",
+     "title": "Scan the bed",
+     "text": "Heat the bed to printing temperature before the mesh you keep. The result is on the Heightmap page.",
+     "gcode": "G28\nBED_MESH_CALIBRATE METHOD=rapid_scan",
+     "moves": true,
+     "done": [
+      "bed_mesh default"
+     ],
+     "needs": "probe_eddy_current btt_eddy:calibrate"
+    },
+    {
+     "id": "save4",
+     "title": "Save",
+     "text": "Keeps the mesh.",
+     "gcode": "SAVE_CONFIG",
+     "save": true
+    }
+   ],
+   "after": "The reading drifts with temperature. Calibrate and home at the same bed temperature, or run TEMPERATURE_PROBE_CALIBRATE once (USB version, takes hours)."
+  },
+  "eddy-ng": {
+   "name": "eddy-ng",
+   "addon": "eddy-ng",
+   "recommended": false,
+   "module": "probe_eddy_ng",
+   "section": "probe_eddy_ng",
+   "text": "Independent project: calibrates several drive currents and sets Z by tapping. Changes Klipper's own files: remove it before a Klipper update and install it again afterwards, with new firmware.",
+   "source": "https://github.com/vvuk/eddy-ng/blob/main/docs/btt-eddy.md",
+   "config": "[probe_eddy_ng btt_eddy]\nsensor_type: btt_eddy\ni2c_mcu: {i2c_mcu}\ni2c_bus: {i2c_bus}\nx_offset: {x_offset}\ny_offset: {y_offset}",
+   "usb": "[mcu eddy]\n{link}\n\n[temperature_sensor btt_eddy_mcu]\nsensor_type: temperature_mcu\nsensor_mcu: eddy\nmin_temp: 10\nmax_temp: 100\n\n[temperature_sensor btt_eddy]\nsensor_type: Generic 3950\nsensor_pin: eddy:gpio26",
+   "stepper_z": {
+    "position_min": -1
+   },
+   "mesh": {
+    "probe_count": "15, 15",
+    "horizontal_move_z": "2"
+   },
+   "steps": [
+    {
+     "id": "status",
+     "title": "Does the sensor answer?",
+     "text": "A raw value of 0xffffffff means no connection: check cable, bus and firmware.",
+     "gcode": "PROBE_EDDY_NG_STATUS"
+    },
+    {
+     "id": "setup",
+     "title": "Set up and calibrate",
+     "text": "Warm the bed to 50 to 60 °C first. Homes X and Y, goes to the home position and starts the paper test. Lower the nozzle in the window that opens until the paper just drags, then accept. It then tries the drive currents by itself.",
+     "gcode": "G28 X Y\nG90\nG1 X{home_x} Y{home_y} F3000\nPROBE_EDDY_NG_SETUP",
+     "moves": true,
+     "paper": true,
+     "done": [
+      "probe_eddy_ng btt_eddy:calibration_version",
+      "probe_eddy_ng btt_eddy:reg_drive_current"
+     ]
+    },
+    {
+     "id": "save1",
+     "title": "Save",
+     "text": "Keeps the calibration. Klipper restarts.",
+     "gcode": "SAVE_CONFIG",
+     "save": true
+    },
+    {
+     "id": "home",
+     "title": "Home all axes",
+     "text": "Z now homes with the sensor. Keep a hand on the emergency stop the first time: the sensor must be over the bed and the nozzle must stop above it.",
+     "gcode": "G28",
+     "moves": true,
+     "needs": "probe_eddy_ng btt_eddy:calibration_version"
+    },
+    {
+     "id": "height",
+     "title": "Check the height",
+     "text": "Goes to 2 mm above the bed and measures. The answer must be close to 2.0, within a few hundredths. If it is far off, calibrate again and do not go on.",
+     "gcode": "G28\nG90\nG1 Z10 F600\nG1 X{home_x} Y{home_y} F3000\nG1 Z2 F300\nPROBE_EDDY_NG_PROBE_STATIC",
+     "moves": true,
+     "needs": "probe_eddy_ng btt_eddy:calibration_version"
+    },
+    {
+     "id": "accuracy",
+     "title": "Repeatability",
+     "text": "Ten readings on one spot. A range of a few micrometres is normal for a scanner; hundredths of a millimetre point to a loose mount or cable.",
+     "gcode": "G28\nG90\nG1 Z10 F600\nG1 X{home_x} Y{home_y} F3000\nPROBE_ACCURACY",
+     "moves": true,
+     "needs": "probe_eddy_ng btt_eddy:calibration_version"
+    },
+    {
+     "id": "tap",
+     "title": "Tap",
+     "text": "The nozzle touches the bed to set Z. Clean the nozzle, keep it below 150 °C and a hand on the emergency stop.",
+     "gcode": "G28\nG90\nG1 Z10 F600\nG1 X{home_x} Y{home_y} F3000\nPROBE_EDDY_NG_TAP",
+     "moves": true,
+     "contact": true,
+     "optional": true,
+     "needs": "probe_eddy_ng btt_eddy:calibration_version"
+    },
+    {
+     "id": "mesh",
+     "title": "Scan the bed",
+     "text": "Heat the bed to printing temperature before the mesh you keep. The result is on the Heightmap page.",
+     "gcode": "G28\nBED_MESH_CALIBRATE METHOD=rapid_scan",
+     "moves": true,
+     "done": [
+      "bed_mesh default"
+     ],
+     "needs": "probe_eddy_ng btt_eddy:calibration_version"
+    },
+    {
+     "id": "save2",
+     "title": "Save",
+     "text": "Keeps the mesh.",
+     "gcode": "SAVE_CONFIG",
+     "save": true
+    }
+   ],
+   "after": "In the start G-code: home, heat the nozzle to 150 °C at most, PROBE_EDDY_NG_TAP, BED_MESH_CALIBRATE METHOD=rapid_scan ADAPTIVE=1, then heat to printing temperature."
+  },
+  "beacon": {
+   "name": "Official Beacon module",
+   "addon": "beacon-klipper",
+   "recommended": true,
+   "module": "beacon.py",
+   "section": "beacon",
+   "text": "The maker's software. Its installer also updates the probe's firmware.",
+   "source": "https://docs.beacon3d.com/quickstart/",
+   "config": "[beacon]\nserial: {serial}\nx_offset: {x_offset}\ny_offset: {y_offset}\nmesh_main_direction: x\nmesh_runs: 2",
+   "stepper_z": {
+    "homing_retract_dist": "0",
+    "position_min": -1
+   },
+   "mesh": {
+    "probe_count": "20, 20",
+    "horizontal_move_z": "3"
+   },
+   "steps": [
+    {
+     "id": "calibrate",
+     "title": "Teach the sensor its heights",
+     "text": "Homes X and Y, goes to the home position and starts the paper test. Lower the nozzle in the window that opens until the paper just drags, then accept. The rest runs by itself.",
+     "gcode": "G28 X Y\nG90\nG1 X{home_x} Y{home_y} F3000\nBEACON_CALIBRATE",
+     "moves": true,
+     "paper": true,
+     "done": [
+      "beacon model default"
+     ]
+    },
+    {
+     "id": "save1",
+     "title": "Save",
+     "text": "Keeps the model. Klipper restarts.",
+     "gcode": "SAVE_CONFIG",
+     "save": true
+    },
+    {
+     "id": "home",
+     "title": "Home all axes",
+     "text": "Z now homes with the sensor. Keep a hand on the emergency stop the first time: the sensor must be over the bed and the nozzle must stop above it.",
+     "gcode": "G28",
+     "moves": true,
+     "needs": "beacon model default"
+    },
+    {
+     "id": "accuracy",
+     "title": "Repeatability",
+     "text": "Ten readings on one spot. A range of a few micrometres is normal for a scanner; hundredths of a millimetre point to a loose mount or cable.",
+     "gcode": "G28\nG90\nG1 Z10 F600\nG1 X{home_x} Y{home_y} F3000\nPROBE_ACCURACY",
+     "moves": true,
+     "needs": "beacon model default"
+    },
+    {
+     "id": "contact",
+     "title": "Contact instead of paper (optional, RevH)",
+     "text": "The nozzle touches the bed to find Z and makes the model again. Clean the nozzle, keep it below 180 °C and a hand on the emergency stop. The maker advises against it on smooth PEI and thin G10 at high temperature.",
+     "gcode": "G28 X Y\nG90\nG1 X{home_x} Y{home_y} F3000\nBEACON_AUTO_CALIBRATE",
+     "moves": true,
+     "contact": true,
+     "optional": true
+    },
+    {
+     "id": "mesh",
+     "title": "Scan the bed",
+     "text": "Heat the bed to printing temperature before the mesh you keep. The result is on the Heightmap page.",
+     "gcode": "G28\nBED_MESH_CALIBRATE",
+     "moves": true,
+     "done": [
+      "bed_mesh default"
+     ],
+     "needs": "beacon model default"
+    },
+    {
+     "id": "save2",
+     "title": "Save",
+     "text": "Keeps the mesh.",
+     "gcode": "SAVE_CONFIG",
+     "save": true
+    }
+   ],
+   "after": "Contact homing in every start G-code needs more options: see the maker's page on contact."
+  }
+ }
+}

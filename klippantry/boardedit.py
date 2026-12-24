@@ -1,10 +1,12 @@
 """Reversible edits to the active printer.cfg include tree."""
 import hashlib
+import os
 import re
 import secrets
+from fnmatch import fnmatch
 from pathlib import Path
 
-from .configs import SECTION
+from .configs import SECTION, sections
 from .util import UserError, write_text
 
 OFF = re.compile(r"^#kp-off# [0-9a-f]{16} ")
@@ -262,14 +264,35 @@ def connect(main, files, options):
 def targets(printer, edits):
     paths = {p.resolve() for p in edits}
     return {p: {"klipper"} for p in printer.server.printers.values()
-            if p == printer or paths.intersection(active_files(p))}
+            if p == printer or paths.intersection(active_files(p))
+            or any(will_load(p, new) for new, (old, _) in edits.items() if old is None)}
+
+
+def will_load(printer, new):
+    """Does this printer's configuration include the file as soon as it is there?"""
+    for path in active_files(printer).values():
+        for name in sections(path.read_text(encoding="utf-8", errors="replace")):
+            if not name.lower().startswith("include "):
+                continue
+            pattern = Path(name[8:].strip())
+            base = Path("/") if pattern.is_absolute() else path.parent
+            folder = str(pattern.parent).lstrip("/")
+            try:
+                # The folder may not be there yet either.
+                places = [Path(os.path.normpath(base / folder)), *([] if folder in ("", ".") else base.glob(folder))]
+                if fnmatch(new.name, pattern.name) and any(p.resolve() == new.parent.resolve() for p in places):
+                    return True
+            except (ValueError, NotImplementedError):
+                continue
+    return False
 
 
 def apply(printer, job, backup, edits):
     for path, (old, _) in edits.items():
-        if path.read_bytes() != old.encode("utf-8", "surrogateescape"):
+        if (path.read_bytes() if path.exists() else None) != (
+                None if old is None else old.encode("utf-8", "surrogateescape")):
             raise UserError("board_changed", 409)
-    printer.configs.keep_includes(backup, edits)
+    printer.configs.keep_includes(backup, [p for p, (old, _) in edits.items() if old is not None])
     job.backup = backup
     for path, (_, new) in edits.items():
         if new is None:

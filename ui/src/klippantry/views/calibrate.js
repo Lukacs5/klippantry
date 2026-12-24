@@ -3,6 +3,7 @@ import { h, put, go, t, icon, button, S, setting, set, page, note, ago, confirm,
 import { boardPanel } from './boards.js';
 import { drivers } from './motors.js';
 import { trail } from './flow.js';
+import { alphaTag, setupLink } from '../probes.js';
 
 const PROBES = ['probe', 'bltouch', 'smart_effector', 'beacon', 'cartographer', 'scanner', 'probe_eddy_current', 'load_cell_probe'];
 const SENSORS = ['adxl345', 'lis2dw', 'lis3dh', 'mpu9250', 'icm20948', 'beacon', 'cartographer', 'scanner'];
@@ -22,6 +23,7 @@ const LINKS = { 'input-shaper': 'vibration', 'belt-comparison': 'vibration', 'ac
 
 export default function calibrate(ctx, id) {
   const guide = S.guides.find((g) => g.id === id);
+  if (!guide && /^probe(-|$)/.test(id || '')) return import('./probe.js').then((m) => m.default(ctx, id.slice(6)));
   return guide ? one(ctx, guide) : list(ctx);
 }
 
@@ -34,10 +36,11 @@ function list(ctx) {
       h('div', { class: 'row' }, done && h('span', { class: 'tag good' }, icon('check', 13), ago(done)), g.moves_printer && h('span', { class: 'tag' }, t('calibrate.moves')), g.heats && h('span', { class: 'tag' }, icon('thermal', 13), t('calibrate.heats')),
         known() && !usable(g) && h('span', { class: 'tag' }, t('calibrate.not_here'))));
   };
+  const scanner = () => h('a', { class: 'drawer', href: setupLink() }, h('div', { class: 'plate' }, icon('calibrate', 20), h('h3', {}, t('probe.title'))), h('p', {}, t('probe.goal')), h('div', { class: 'row' }, alphaTag()));
   const tiles = h('div', { class: 'stack' });
   const draw = () => {
     const no = known() ? all.filter((g) => !usable(g)) : [];
-    put(tiles, h('div', { class: 'tiles' }, all.filter((g) => !no.includes(g)).map(row)),
+    put(tiles, h('div', { class: 'tiles' }, scanner(), all.filter((g) => !no.includes(g)).map(row)),
       no.length > 0 && h('details', {}, h('summary', {}, t('calibrate.others', { n: no.length })), h('div', { class: 'tiles' }, no.map(row))));
   };
   draw(); ctx.on('config', draw);

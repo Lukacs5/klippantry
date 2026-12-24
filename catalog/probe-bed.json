@@ -388,8 +388,12 @@
   "printer_cfg": "[mcu cartographer]\nserial: <your serial>   # or canbus_uuid\n\n[cartographer]\nmcu: cartographer\nx_offset: <x>\ny_offset: <y>",
   "update_manager": "[update_manager cartographer_plugin]\ntype: python\nchannel: stable\nvirtualenv: ~/klippy-env\nproject_name: cartographer3d-plugin\nis_system_service: False\nmanaged_services: klipper\ninfo_tags: desc=Cartographer Plugin",
   "install": {
-   "method": "manual",
+   "method": "script",
+   "clone_dir": "~/cartographer3d-plugin",
+   "script": "scripts/install.sh",
+   "interactive": false,
    "needs_sudo": false,
+   "links": [],
    "guide": "https://docs.cartographer3d.com/cartographer-probe/installation-and-setup/software-configuration/klipper-setup/",
    "uninstall": "scripts/install.sh --uninstall"
   },
@@ -402,7 +406,7 @@
    "CARTOGRAPHER_AXIS_TWIST_COMPENSATION"
   ],
   "risk": "medium",
-  "caveats": "Documented install is curl|bash of scripts/install.sh with --klipper/--klippy-env; it pip-installs the PyPI package and writes a stub klippy/extras/cartographer.py. Probe firmware is updated separately (docs also list a [update_manager Cartographer Firmware] git_repo for ~/cartographer_firmware). Also needs [stepper_z] virtual endstop, homing_retract_dist: 0, safe_z_home, bed_mesh.",
+  "caveats": "The installer pip-installs the PyPI package into klippy-env, writes a stub klippy/extras/cartographer.py and removes old idm.py, scanner.py and cartographer.py modules. Probe firmware is updated separately. Also needs a virtual Z endstop, homing_retract_dist: 0, safe_z_home and bed_mesh: the probe set-up writes them.",
   "sources": [
    "https://github.com/Cartographer3D/cartographer3d-plugin/blob/main/scripts/install.sh",
    "https://docs.cartographer3d.com/cartographer-probe/installation-and-setup/software-configuration/klipper-setup/",
