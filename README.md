@@ -8,8 +8,13 @@ config snippet and its own idea of what else must be there. Klippantry keeps a
 catalog of them, works out the order, shows what will change, installs, checks that
 Klipper starts again, and puts everything back if it does not.
 
-> **State:** early. It was developed and tested with simulated printers, not yet on
-> real hardware. Try it on a printer you can reach over SSH.
+[![Preview of Klippantry: store, workflows, board setup and vibration pages](https://github.com/Lukacs5/klippantry/releases/download/media/klippantry-preview.gif)](https://github.com/Lukacs5/klippantry/releases/download/media/klippantry-demo.mp4)
+
+[Full video with sound, 2 min, 10 MB](https://github.com/Lukacs5/klippantry/releases/download/media/klippantry-demo.mp4), recorded on a simulated printer.
+
+> **State:** early. It was developed and tested with simulated printers and runs on one
+> real printer so far. Flashing boards has not been tried on real hardware yet. Try it on
+> a printer you can reach over SSH.
 
 ## What is in it
 
