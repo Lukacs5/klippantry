@@ -274,7 +274,7 @@ function open(data, first, next, moving) {
   const actions = h('div', { class: 'row end' });
   const initial = new Set(data.items.map((b) => b.key));
   let board = first; let type; let job; let pending = false;
-  let name = 'toolhead'; let accel = false;
+  let name = moving?.name || 'toolhead'; let accel = false;
   let term;
   let onBus;      // flashed for CAN, not found there yet
   let dispose = () => {};
