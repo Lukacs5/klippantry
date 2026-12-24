@@ -1,3 +1,5 @@
+<img src="web/img/icons/icon-192.png" width="96" height="96" alt="Klippantry logo: a box with an infill pattern on one side">
+
 # Klippantry
 
 An add-on store, measurement bench and maintenance log for Klipper printers, built
@@ -169,6 +171,11 @@ port it is served from. Workflows are in `catalog/data/flows.json`, toolhead boa
 Copy `ui/public/klippantry-i18n/en.json` to your language's code, translate the
 values and add the language to `languages.json`. Mainsail's own texts come from
 Mainsail; Klippantry follows the language chosen there.
+
+## Contributing
+
+Pull requests are welcome; [CONTRIBUTING.md](CONTRIBUTING.md) says how. Only the maintainer
+merges into `main`.
 
 ## Licences
 
