@@ -32,6 +32,7 @@ const VIEWS = {
 export function mount(el, options) {
   const ends = [];
   let alive = true;
+  let downSince = 0;          // the service or the network is away; the page tries again by itself
   const leave = () => ends.splice(0).forEach((fn) => fn());
   const onLeave = (fn) => { if (alive) ends.push(fn); else fn(); };
   const ctx = {               // everything a view starts through ctx ends with it
@@ -71,14 +72,26 @@ export function mount(el, options) {
       const view = await VIEWS[options.view]();
       const make = view[options.kind] || view.default;
       const content = await make(ctx, options.id);
+      downSince = 0;
       if (alive) put(el, content);
     } catch (err) {
       if (!alive) return;
       if (err.status === 401) { waits.forEach(clearTimeout); show(); return; }
-      const text = err.code === 'offline' || err.status >= 502 ? t('error.service') : errorText(err);
+      const away = err.code === 'offline' || err.status >= 502;
+      const starting = err.status >= 502;     // the web server answers, only the service behind it does not
+      const text = away ? say(starting ? 'error.service' : 'error.network', 'The printer does not answer.') : errorText(err);
+      if (away) {
+        downSince ||= Date.now();
+        const timer = setTimeout(show, 2500);
+        onLeave(() => clearTimeout(timer));
+        if (!options.quiet && Date.now() - downSince < 25000) {
+          put(el, note('', h('strong', {}, say(starting ? 'ui.starting' : 'ui.no_line', 'Waiting for the printer')), h('br'), say('ui.by_itself', 'The page opens by itself.')));
+          return;
+        }
+      } else downSince = 0;
       if (!err.code) console.error(err);
       put(el, options.quiet ? h('span', { class: 'dim' }, text)
-        : empty('alert', t('error.page'), text, button(t('ui.retry'), show, { kind: 'main' })));
+        : empty('alert', t('error.page'), away ? `${text} ${say('ui.by_itself', '')}` : text, button(t('ui.retry'), show, { kind: 'main' })));
     } finally { waits.forEach(clearTimeout); }
   }
   const relogin = on('login_needed', () => { if (alive) show(); });
