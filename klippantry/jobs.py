@@ -18,12 +18,12 @@ from .configs import sections
 from .moonraker import MoonrakerError
 from .pages import menu
 from .ptys import Pty, Stream, foreground_read, question
-from .util import UserError, expand, write_json, write_text
+from .util import UserError, expand, read_json, write_json, write_text
 
 log = logging.getLogger("klippantry.jobs")
 GIT_URL = re.compile(r"^https://(github\.com|gitlab\.com|codeberg\.org)/"
                      r"[\w.-]+/[\w.-]+?(\.git)?/?$")
-KLIPPER_WAIT = 90
+KLIPPER_WAIT = 105         # Klipper looks for a missing board for 90 s, then says which one
 SETTLE = 3
 POLL = 1
 QUESTION_DELAY = 3
@@ -33,6 +33,16 @@ _ids = itertools.count(1)
 
 class JobFailed(Exception):
     pass
+
+
+def unfinished(server):
+    """Changes that did not reach their end, from the disk."""
+    records = read_json(server.unfinished, [])
+    texts = ("id", "printer", "kind", "title", "backup")
+    return [r for r in (records if isinstance(records, list) else [])
+            if isinstance(r, dict) and all(isinstance(r.get(k), str) for k in texts)
+            and isinstance(r.get("date"), (int, float)) and isinstance(r.get("others"), list)
+            and all(isinstance(o, list) and len(o) == 2 for o in r["others"])]
 
 
 def condition(state, message):
@@ -60,6 +70,9 @@ class Job:
         self.script_ran = False
         self.before = {}            # printers that were not ready anyway
         self.outcome = "failed"     # what a failure ends as
+        self.interrupted = False    # we were stopped in the middle of it
+        self.undone = False         # every file is back as it was
+        self.connects = None        # the controller that gets a new address
 
     def say(self, text, color="36"):
         self.stream.feed(("\x1b[%sm%s\x1b[0m\r\n"
@@ -68,7 +81,7 @@ class Job:
     def public(self):
         return {k: getattr(self, k) for k in
                 ("id", "kind", "title", "state", "started", "ended", "step",
-                 "message", "result", "question", "backup")}
+                 "message", "result", "question", "backup", "interrupted")}
 
 
 class Queue:
@@ -238,6 +251,17 @@ class Jobs:
         if job.cancelled:
             raise JobFailed("Cancelled.")
         return code
+
+    async def _read(self, job, argv, cwd=None):
+        """Run it and return what it said."""
+        said = bytearray()
+        job.stream.watchers.add(said.extend)
+        try:
+            if await self._exec(job, argv, cwd=cwd):
+                raise JobFailed("%s failed." % Path(argv[0]).name)
+        finally:
+            job.stream.watchers.discard(said.extend)
+        return said.decode(errors="replace")
 
     async def _clone(self, job, entry):
         install = entry["install"]
@@ -447,7 +471,10 @@ class Jobs:
             job.say("%s: %s" % (printer.name, state))
             if state == "ready":
                 return
-            if job.recovery and printer in job.before and job.outcome != "rolled_back":
+            # Another board may still be missing, but the one we changed must answer.
+            other = re.match(r"mcu '([^']+)'", message)
+            if (job.recovery and printer in job.before and job.outcome != "rolled_back"
+                    and (not job.connects or state == "error" and other and other[1] != job.connects)):
                 warning = "%s: %s" % (printer.name, message or state)
                 job.message = "\n".join(filter(None, (job.message, warning)))
                 job.say(warning, "33")
@@ -478,6 +505,36 @@ class Jobs:
         await self._check_idle(targets)
         backup = app.configs.backup("before-" + job.kind)
         job.say("Config backup: %s" % backup)
+        # A power cut may end us before the undo. Then the next start says so.
+        self._record(job, app, backup)
+        try:
+            await self._apply(job, targets, action, backup)
+        except Exception:
+            # Being stopped is no Exception: the record stays, as after a failed undo.
+            if job.undone or job.recovery and not job.backup:
+                self.forget(server, job.id)
+            raise
+        self.forget(server, job.id)
+
+    def _record(self, job, printer, backup):
+        server = self.app.server
+        records = [r for r in unfinished(server) if r["id"] != job.id]
+        old = next((r for r in unfinished(server) if r["id"] == job.id), {})
+        write_json(server.unfinished, records + [dict(
+            id=job.id, printer=self.app.id, kind=job.kind, title=job.title, date=job.started,
+            backup=old.get("backup", backup), others=old.get("others", []) + (
+                [] if printer is self.app else [[printer.name, backup]]))])
+
+    @staticmethod
+    def forget(server, job_id):
+        records = [r for r in unfinished(server) if r["id"] != job_id]
+        if records:
+            write_json(server.unfinished, records)
+        else:
+            server.unfinished.unlink(missing_ok=True)
+
+    async def _apply(self, job, targets, action, backup):
+        app, server = self.app, self.app.server
         undo = []
         for path in (app.configs.dir / "printer.cfg", app.configs.dir / "moonraker.conf",
                      app.configs.folder / "_base.conf"):
@@ -523,6 +580,7 @@ class Jobs:
             except Exception as error:
                 job.outcome = "failed"
                 job.say("Could not restore backup: %s" % error, "31")
+            job.undone = job.outcome == "rolled_back"
             if job.script_ran:
                 job.say("Packages, services or new files of the project's "
                         "installer may remain.", "33")
@@ -536,6 +594,23 @@ class Jobs:
                     job.outcome = "failed"
                     job.say("Restart after the undo failed: %s" % error, "31")
             raise JobFailed(str(exc)) from exc
+
+    @staticmethod
+    def interrupted(server):
+        """Tell about the change that was running when we were stopped."""
+        for last in unfinished(server):     # kept until somebody has seen it
+            if last["printer"] not in server.printers:
+                continue
+            job = Job(last["kind"], last["title"])
+            job.id, job.started = last["id"], last["date"]
+            job.printer, job.backup = last["printer"], last["backup"]
+            job.state, job.ended, job.interrupted = "failed", time.time(), True
+            job.message = "\n".join([
+                "This change was not finished: Klippantry was stopped by a restart or a power cut, or the undo "
+                "failed. The configuration may be half changed. The state before it is kept as %s." % job.backup]
+                + ["%s: %s" % tuple(other) for other in last["others"]])
+            job.say(job.message, "31")
+            server.jobs.items.append(job)
 
     def _changes(self, entry):
         """Checkouts gaining their first or losing their last user."""
@@ -797,6 +872,9 @@ class Jobs:
                         if dead[printer]:
                             targets.setdefault(printer, set()).add("moonraker")
                     await self._check_idle(targets)
+                    for printer in dead:
+                        if dead[printer] and printer is not app:
+                            self._record(job, printer, printer.configs.backup("before-" + job.kind))
                     for path, old, new in sum(dead.values(), []):
                         write_text(path, new, errors="surrogateescape")
                         undo.append(lambda p=path, t=old: write_text(

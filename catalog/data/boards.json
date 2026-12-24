@@ -24,7 +24,7 @@
    "adxl345": "[adxl345]\ncs_pin: {name}:PB12\nspi_bus: spi2_PB2_PB11_PB10\naxes_map: x,y,z"
   },
   "source": "sample-bigtreetech-ebb-canbus-v1.1.cfg",
-  "can": true,
+  "can": "PB0/PB1",
   "reset": "RST"
  },
  {
@@ -52,7 +52,7 @@
    "adxl345": "[adxl345]\ncs_pin: {name}:PB12\nspi_bus: spi2_PB2_PB11_PB10\naxes_map: x,y,z"
   },
   "source": "sample-bigtreetech-ebb-canbus-v1.2.cfg",
-  "can": true,
+  "can": "PB0/PB1",
   "reset": "RST"
  },
  {
@@ -78,7 +78,7 @@
    "adxl345": "[adxl345]\ncs_pin: {name}:PB12\nspi_bus: spi2\naxes_map: x,y,z"
   },
   "source": "sample-bigtreetech-ebb-canbus-v1.0.cfg",
-  "can": true,
+  "can": "PB8/PB9",
   "reset": "RST"
  },
  {
@@ -103,7 +103,7 @@
   "source": "https://github.com/bigtreetech/EBB/blob/master/EBB_GEN2/EBB36_GEN2/sample-bigtreetech-ebb36-gen2-v1.0.cfg",
   "picture": "ebb36g2",
   "reset": "RST",
-  "can": true
+  "can": "PB12/PB13"
  },
  {
   "id": "ebb42g2",
@@ -127,7 +127,7 @@
   "source": "https://github.com/bigtreetech/EBB/blob/master/EBB_GEN2/EBB42_GEN2/sample-bigtreetech-ebb42-gen2-v1.0.cfg",
   "picture": "ebb42g2",
   "reset": "RST",
-  "can": true
+  "can": "PB12/PB13"
  },
  {
   "id": "ebbsb",
@@ -155,7 +155,7 @@
   "source": "sample-bigtreetech-ebb-sb-canbus-v1.0.cfg",
   "picture": "ebbsb",
   "reset": "RST",
-  "can": true
+  "can": "PB0/PB1"
  },
  {
   "id": "ebbsbrp",
@@ -178,7 +178,7 @@
   "picture": "ebbsbrp",
   "reset": "RST",
   "buttons": "reset",
-  "can": true
+  "can": "gpio4/gpio5"
  },
  {
   "id": "ebbsbusb",
@@ -292,7 +292,7 @@
   "source": "https://github.com/Mellow-3D/klipper-docs/blob/HEAD/docs/board/fly_sb2040/cfg.md",
   "picture": "sb2040",
   "boot": "BOOT",
-  "can": true
+  "can": "gpio4/gpio5"
  },
  {
   "id": "sb2040v3",
@@ -318,7 +318,8 @@
   "source": "https://github.com/Mellow-3D/klipper-docs/blob/HEAD/docs/board/fly_sb2040_v3/cfg.md",
   "picture": "sb2040v3",
   "boot": "BOOT",
-  "can": true
+  "can": "gpio1/gpio0",
+  "startup": "!gpio5"
  },
  {
   "id": "sht36v3",
@@ -340,7 +341,8 @@
   "source": "https://github.com/Mellow-3D/klipper-docs/blob/HEAD/docs/board/fly_sht36_v3/cfg.md",
   "picture": "sht36v3",
   "boot": "BOOT",
-  "can": true
+  "can": "gpio1/gpio0",
+  "startup": "!gpio5"
  },
  {
   "id": "sht36v2",
@@ -364,7 +366,7 @@
   "source": "https://github.com/Mellow-3D/klipper-docs/blob/HEAD/docs/board/fly_sht_v2/cfg.md",
   "picture": "sht36v2",
   "buttons": "jumper",
-  "can": true
+  "can": "PB8/PB9"
  },
  {
   "id": "sht36",
@@ -387,7 +389,7 @@
   },
   "source": "https://github.com/Mellow-3D/klipper-docs/blob/HEAD/docs/board/fly_sht36_42/cfg.md",
   "buttons": "jumper",
-  "can": true
+  "can": "PB8/PB9"
  },
  {
   "id": "g0b1",

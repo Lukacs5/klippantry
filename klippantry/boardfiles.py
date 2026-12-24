@@ -87,6 +87,7 @@ def parse(file, content):
     pins = re.findall(r"(?i)\bUSB\s*\(?\s*(?:on )?(P[A-Z]\d+/P[A-Z]\d+)\b", head)
     pins += re.findall(r"(?i)\b(P[A-Z]\d+/P[A-Z]\d+) for serial over USB", head)
     serial = re.findall(r"(?i)\bserial\s*\(?\s*(?:on )?(?:# )?(USART\d P[A-Z]\d+/P[A-Z]\d+)", head)
+    can = re.findall(r"(?i)\bCAN bus\s*\(?\s*on (P[A-Z]\d+/P[A-Z]\d+|gpio\d+/gpio\d+)\b", head)
     # These require additional menuconfig settings outside our tables.
     manual = bool(re.search(r"(?i)GPIO pins to set|Disable SWD at startup|set a couple of GPIOs|"
                             r"uncheck USB|serial PA\d+|change to make menuconfig Kconfig", head))
@@ -102,6 +103,7 @@ def parse(file, content):
     return dict(file=file, name=board_name(file, head), chip=single(chips), chips=chips,
                 bootloader=bootloader(head), crystal=single(crystals),
                 usb=single(p.upper() for p in pins),
+                can=single(p.lower() if p.lower().startswith("gpio") else p.upper() for p in can),
                 serial=sorted(set(p.upper() for p in serial)) if not pins else [],
                 flash=flash, filename=filename, text=text, converter=converter,
                 manual=manual, no_make=no_make)

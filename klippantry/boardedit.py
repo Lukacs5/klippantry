@@ -9,6 +9,8 @@ from .util import UserError, write_text
 
 OFF = re.compile(r"^#kp-off# [0-9a-f]{16} ")
 PROTECTED = ("printer", "mcu")
+# Options of an [mcu] that belong to its cable. Klipper refuses the serial ones on CAN.
+LINK = ("serial", "baud", "restart_method", "canbus_uuid", "canbus_interface")
 # A section the user has commented out by hand, not with our marker.
 COMMENTED = "#"
 HEAD = re.compile(r"([ \t]*#[# \t]*)\[([^\]\n]+)\][ \t]*(?:[#;].*)?$")
@@ -30,6 +32,25 @@ def blocks(lines):
             name = " ".join(head[1].split()) if head else ""
             start, marker = i, prefix
     yield name, marker, start, len(lines)
+
+
+def options_of(lines, start, end):
+    """Active options of one section with all their lines, as configparser reads them."""
+    found, indent = [], 0
+    for i in range(start, end):
+        text = re.split("[#;]", lines[i], maxsplit=1)[0].rstrip()
+        if not text.strip():
+            continue
+        depth = len(text) - len(text.lstrip())
+        if found and depth > indent:
+            found[-1]["rows"].append(i)
+            found[-1]["value"] = (found[-1]["value"] + " " + text.strip()).strip()
+            continue
+        option = OPTION.match(text.strip())
+        if option:
+            indent = depth
+            found.append(dict(name=option[1].lower(), value=option[2].strip(), rows=[i]))
+    return found
 
 
 def commented(lines):
@@ -183,6 +204,8 @@ def changes(printer, device, body):
         raise UserError("board_changed", 409)
     action = body.get("action")
     marker = device.get("marker")
+    if action == "connect" and not marker:
+        return connect(preview["main"], files, body["options"])
     if marker and not device["connected"]:
         raise UserError("board_gone", 409)
     if action not in ("on", "off", "remove") or bool(marker) != (action == "on"):
@@ -214,6 +237,26 @@ def changes(printer, device, body):
             edits[path][i] = lines[i].removeprefix(prefix) if marker else prefix + lines[i]
     return {p: ("".join(files[p]), None if lines is None else "".join(lines))
             for p, lines in edits.items()}
+
+
+def connect(main, files, options):
+    """The same controller over another cable: swap its address, keep the rest."""
+    path = Path(main["file"])
+    lines = files[path]
+    head = next(i for i in range(main["line"] - 1, main["end"]) if SECTION.match(lines[i].lstrip()))
+    rows = [i for option in options_of(lines, head + 1, main["end"]) if option["name"] in LINK
+            for i in option["rows"]]
+    if main["protected"] or not rows:
+        raise UserError("board_protected", 409)
+    new = lines.copy()
+    first = lines[rows[0]]
+    end = "\r\n" if first.endswith("\r\n") else "\n"
+    margin = first[:len(first) - len(first.lstrip())]
+    for i in rows:                  # remarks behind the old values stay
+        remark = re.search("[#;].*", lines[i])
+        new[i] = margin + remark[0].rstrip() + end if remark else ""
+    new[rows[0]] = "".join("%s%s: %s%s" % (margin, *option, end) for option in options) + new[rows[0]]
+    return {path: ("".join(lines), "".join(new))}
 
 
 def targets(printer, edits):

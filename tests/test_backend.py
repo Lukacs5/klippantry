@@ -17,7 +17,7 @@ from tornado.web import Application
 from tornado.websocket import WebSocketHandler, websocket_connect
 
 from klippantry.app import Klippantry, Printer, make_app
-from klippantry import boardedit, boardfiles
+from klippantry import boardedit, boardfiles, canbus
 from klippantry.boardconfig import CHIPS, choices, settings
 from klippantry.boards import RULES, devices
 from klippantry.catalog import Catalog
@@ -28,6 +28,8 @@ from klippantry.pages import menu
 from klippantry.ptys import question, reading_tty
 from klippantry.site import page_rules, render
 from klippantry.util import UserError, write_json
+
+BRIDGE = "0e8d8d0dba92"
 
 
 REAL_EXEC = Jobs._exec
@@ -1125,7 +1127,11 @@ touch "$HOME/dev/serial/by-id/usb-Klipper_stm32g0b1xx_456-if00"
                 job.say(config.read_text())
             return 0
 
-        with patch.object(Jobs, "_exec", run), patch("klippantry.boards.WAIT", 0):
+        async def read(jobs, job, argv, cwd=None):
+            return "Application Start: 0x8002000\nMCU type: stm32g0b1xx\n"
+
+        with patch.object(Jobs, "_exec", run), patch.object(Jobs, "_read", read), \
+                patch("klippantry.boards.WAIT", 0):
             job = await boards.firmware(self.a, body)
             await self.finish(job, "failed")
             self.assertIn(b"CONFIG_STM32_FLASH_START_2000=y", job.stream.buffer)
@@ -1166,6 +1172,347 @@ touch "$HOME/dev/serial/by-id/usb-Klipper_stm32g0b1xx_456-if00"
                                      body=json.dumps(dict(key="123", ignored=True)))
         self.assertTrue(json.loads(await ws.read_message())["data"]["items"][0]["ignored"])
         ws.close()
+
+    def bus(self, nodes, up=True, speed=1000000):
+        """A simulated can0 whose tools answer from the file `nodes`."""
+        net = self.root / "sys/class/net/can0"
+        net.mkdir(parents=True, exist_ok=True)
+        for name, value in dict(type="280", flags="0x40081" if up else "0x40080", tx_queue_len="128").items():
+            (net / name).write_text(value + "\n")
+        (self.root / "nodes").write_text("".join("%s %s\n" % n for n in nodes.items()))
+        folder = self.root / "bin"
+        folder.mkdir(exist_ok=True)
+        for name, script in {
+            "ip": """echo '[{"ifname": "can0", "linkinfo": {"info_data": {"bittiming": {"bitrate": %d}}}}]'""" % speed,
+            "canbus_query": """
+while read uuid app; do echo "Found canbus_uuid=$uuid, Application: $app"; done < "$HOME/nodes"
+echo "Total $(wc -l < "$HOME/nodes") uuids found"
+""",
+            "flashtool": """
+echo "flashtool $@" >> "$HOME/commands"
+case "$5" in
+    -r) sed -i.bak "s/^$4 Klipper/$4 $(cat "$HOME/after" 2>/dev/null || echo CanBoot)/" "$HOME/nodes" ;;
+    -s) cat "$HOME/status" ;;
+    -f) sed -i.bak "s/^$4 .*/$4 Klipper/" "$HOME/nodes" ;;
+esac""",
+        }.items():
+            (folder / name).write_text("#!/bin/sh\nset -e\nHOME='%s'\n" % self.root + script + "\n")
+            (folder / name).chmod(0o755)
+        (self.root / "status").write_text("Application Start: 0x8002000\nMCU type: stm32g0b1xx\n")
+
+    @gen_test
+    async def test_can_bus(self):
+        await self.connect()
+        boards = self.kp.boards
+        self.assertEqual((await boards.refresh())["can"], [])
+        self.tools()
+        self.bus({"0e0d81e4210c": "CanBoot", "1a2b3c4d5e6f": "Klipper"}, up=False)
+        data = await boards.refresh()
+        self.assertEqual(data["can"], [dict(name="can0", up=False, port="", queue="128", bridge=None, speed=1000000,
+                                            state="")])
+        with self.assertRaisesRegex(UserError, "can_down"):
+            await boards.search(self.a, dict(interface="can0"))
+        self.bus({"0e0d81e4210c": "CanBoot", "1a2b3c4d5e6f": "Klipper"})
+        for bad in (None, "eth0", "can0; reboot", "can1"):
+            with self.assertRaisesRegex(UserError, "can_down"):
+                await boards.search(self.a, dict(interface=bad))
+        self.machines[1].printing = "printing"
+        with self.assertRaisesRegex(UserError, "printer_busy"):
+            await boards.search(self.a, dict(interface="can0"))
+        self.machines[1].printing = "standby"
+        items = (await boards.search(self.a, dict(interface="can0")))["items"]
+        self.assertEqual([(b["key"], b["state"], b["interface"], b["prompt"]) for b in items],
+                         [("can-0e0d81e4210c", "katapult", "can0", False),
+                          ("can-1a2b3c4d5e6f", "klipper", "can0", False)])
+        (self.root / "bin/canbus_query").write_text("#!/bin/sh\necho 'OSError: [Errno 100] Network is down'\nexit 1\n")
+        with self.assertRaisesRegex(UserError, "can_query") as error:
+            await boards.search(self.a, dict(interface="can0"))
+        self.assertIn("Network is down", error.exception.info["detail"])
+        self.bus({}, up=False)              # nobody is known on a bus that is down
+        self.assertEqual((await boards.refresh())["items"], [])
+
+    @gen_test
+    async def test_can_config(self):
+        await self.connect()
+        boards = self.kp.boards
+        self.bus({"0e0d81e4210c": "CanBoot", "1a2b3c4d5e6f": "Klipper"})
+        await boards.search(self.a, dict(interface="can0"))
+        main = self.a.configs.dir / "printer.cfg"
+        body = dict(key="can-0e0d81e4210c", name="tool", type="ebb12", sections=["adxl345"])
+        with self.assertRaisesRegex(UserError, "board_mode"):     # still in Katapult
+            await boards.config(self.a, body)
+        body["key"] = "can-1a2b3c4d5e6f"
+        await self.finish(await boards.config(self.a, body))
+        cfg = self.a.configs.folder / "board-tool.cfg"
+        self.assertIn("[mcu tool]\ncanbus_uuid: 1a2b3c4d5e6f\n\n[adxl345]\ncs_pin: tool:PB12", cfg.read_text())
+        self.assertNotIn("canbus_interface", cfg.read_text())
+        data = await boards.refresh()
+        self.assertEqual(next(b for b in data["items"] if b["key"] == body["key"])["used_by"], ["A"])
+        self.assertEqual([m["name"] for m in data["managed"]], ["tool"])
+        self.assertEqual((data["missing"], [m["path"] for m in data["used"]]), ([], ["1a2b3c4d5e6f"]))
+        with self.assertRaisesRegex(UserError, "board_taken"):
+            await boards.config(self.a, dict(body, name="another"))
+        await self.finish(await boards.config(self.a, body, True))
+        self.assertFalse(cfg.exists())
+        # From USB to CAN: only the lines about the cable change.
+        old = "/dev/serial/by-id/usb-Klipper_stm32g0b1xx_OLD-if00"
+        main.write_text("[mcu]\nserial: /dev/x\n[mcu ebb]\nserial: %s\nrestart_method: command\n"
+                        "max_stepper_error: 0.00003\n[fan]\npin: ebb:PA0\n[printer]\n" % old)
+        await boards.refresh()              # missing counts from the second look
+        gone, = (m for m in (await boards.refresh())["missing"] if m["name"] == "ebb")
+        for bad, code in ((dict(key="can-0e0d81e4210c"), "board_mode"), (dict(key="can-0"), "board_gone"),
+                          (dict(line=1), "board_changed")):
+            with self.assertRaisesRegex(UserError, code):
+                await boards.edit(self.a, dict(dict(gone, action="connect", key=body["key"]), **bad))
+        await self.finish(await boards.edit(self.a, dict(gone, action="connect", key=body["key"])))
+        self.assertIn("\n[mcu ebb]\ncanbus_uuid: 1a2b3c4d5e6f\nmax_stepper_error: 0.00003\n[fan]\npin: ebb:PA0",
+                      main.read_text())
+        # And back, over the same entry.
+        path = self.serial("Klipper_stm32g0b1xx_NEW")
+        used, = (m for m in (await boards.refresh(force=True))["used"] if m["name"] == "ebb")
+        key, = (b["key"] for b in (await boards.refresh())["items"] if b["path"] == str(path))
+        await self.finish(await boards.edit(self.a, dict(used, action="connect", key=key)))
+        self.assertIn("\n[mcu ebb]\nserial: %s\nmax_stepper_error" % path, main.read_text())
+        path.unlink()
+        # Written by hand, upper case; switched off and on again without a search.
+        main.write_text("[mcu]\ncanbus_uuid: AABBCCDDEEFF\n[mcu ebb]\ncanbus_uuid: 1A2B3C4D5E6F\n"
+                        "[fan]\npin: ebb:PA0\n[printer]\n")
+        device, = (await boards.refresh())["used"]
+        self.assertEqual((device["name"], device["path"]), ("ebb", "1a2b3c4d5e6f"))
+        plan = await boards.preview(self.a, device)
+        self.assertEqual([r["section"] for r in plan["refs"]], ["fan"])
+        await self.finish(await boards.edit(self.a, dict(device, action="off", refs=[0], revision=plan["revision"])))
+        self.assertNotIn("\n[mcu ebb]", main.read_text())
+        off, = (await boards.refresh())["off"]
+        plan = await boards.preview(self.a, off)
+        await self.finish(await boards.edit(self.a, dict(off, action="on", revision=plan["revision"])))
+        self.assertIn("\n[mcu ebb]\ncanbus_uuid: 1A2B3C4D5E6F\n[fan]", main.read_text())
+
+    @gen_test(timeout=30)
+    async def test_can_flash(self):
+        await self.connect()
+        boards = self.kp.boards
+        self.tools()
+        self.bus({"0e0d81e4210c": "CanBoot", "1a2b3c4d5e6f": "Klipper"})
+        await boards.search(self.a, dict(interface="can0"))
+        can = dict(connection="can", speed=1000000)
+        body = dict(key="can-0e0d81e4210c", name="tool", type="ebb12", settings=can)
+        for code, bad in (("board_mode", dict(settings={})), ("board_mode", dict(settings=dict(connection="bridge"))),
+                          ("can_speed", dict(settings=dict(can, speed=500000))), ("board_mode", dict(action="update")),
+                          ("board_settings", dict(settings=dict(can, speed=9600))),
+                          ("board_settings", dict(settings=dict(can, connection="x"))),
+                          ("can_offset", dict(type="other", mcu="rp2040", settings=dict(
+                              can, bootloader=0, can_rx=4, can_tx=5)))):
+            with self.assertRaisesRegex(UserError, code):
+                await boards.firmware(self.a, dict(body, **bad))
+        commands = self.root / "commands"
+        with patch.object(Jobs, "_exec", REAL_EXEC), patch("klippantry.boards.PAUSE", 0):
+            job = await boards.firmware(self.a, body)
+            await self.finish(job)
+            self.assertEqual(job.result, "0e0d81e4210c")
+            text = commands.read_text()
+            for line in ("CONFIG_STM32_FLASH_START_2000=y", "CONFIG_STM32_MMENU_CANBUS_PB0_PB1=y",
+                         "CONFIG_CANBUS_FREQUENCY=1000000"):
+                self.assertIn(line, text)
+            self.assertNotIn("USB", text)
+            tool = [line.split()[1:6] for line in text.splitlines() if line.startswith("flashtool")]
+            self.assertEqual(tool, [["-i", "can0", "-u", "0e0d81e4210c", o] for o in ("-s", "-f")])
+            self.assertRegex(text, "-s -f \\S+/klipper.bin")      # else it would check any older build
+            self.assertEqual({b["state"] for b in (await boards.refresh())["items"]}, {"klipper"})
+
+            # Klipper is running there: Katapult first, and nothing is written if it differs.
+            body["key"] = "can-1a2b3c4d5e6f"
+            for status, reason in (("Application Start: 0x8002000\nMCU type: rp2040\n", "The chip is rp2040"),
+                                   ("Application Start: 0x8004000\nMCU type: stm32g0b1xx\n", "matching bootloader"),
+                                   ("Status Request Complete\n", "did not name")):
+                self.bus({"1a2b3c4d5e6f": "Klipper"})
+                await boards.search(self.a, dict(interface="can0"))
+                (self.root / "status").write_text(status)
+                commands.write_text("")
+                job = await boards.firmware(self.a, body)
+                await self.finish(job, "failed")
+                self.assertIn(reason, job.message)
+                self.assertNotIn("1a2b3c4d5e6f -f ", commands.read_text())
+            self.bus({"1a2b3c4d5e6f": "Klipper"})
+            await boards.search(self.a, dict(interface="can0"))
+            (self.root / "status").write_text("exit")
+            tool = self.root / "bin/flashtool"
+            tool.write_text(tool.read_text().replace("-s) cat", "-s) exit 1; cat"))
+            commands.write_text("")
+            job = await boards.firmware(self.a, body)
+            await self.finish(job, "failed")
+            self.assertIn("Without Katapult", job.message)
+            self.assertNotIn("1a2b3c4d5e6f -f ", commands.read_text())
+
+    @gen_test
+    async def test_can_bridge(self):
+        """A mainboard with Klipper's bridge: own speed, own way to flash."""
+        self.assertEqual(canbus.bridge_uuid("3b0041001850425539393020"), BRIDGE)
+        self.assertIsNone(canbus.bridge_uuid("no hex"))
+        await self.connect()
+        boards = self.kp.boards
+        self.tools()
+        usb = self.usb("1d50:606f")
+        (usb / "manufacturer").write_text("Klipper\n")
+        (usb / "serial").write_text("3b0041001850425539393020\n")
+        (usb / "1-1:1.0/net/can0").mkdir(parents=True)
+        self.bus({BRIDGE: "Klipper", "1a2b3c4d5e6f": "CanBoot"})
+        (self.root / "sys/class/net/can0/device").symlink_to(usb / "1-1:1.0")
+        data = await boards.search(self.a, dict(interface="can0"))
+        self.assertEqual([(i["speed"], i["bridge"]) for i in data["can"]], [(None, BRIDGE)])
+        self.assertIn("can", [b["state"] for b in data["items"]])       # its network does not hide it
+        body = dict(key="can-" + BRIDGE, name="tool", type="ebb12", settings=dict(connection="can", speed=500000))
+        with self.assertRaisesRegex(UserError, "can_bridge"):
+            await boards.firmware(self.a, body)
+        with patch.object(Jobs, "_exec", REAL_EXEC), patch("klippantry.boards.PAUSE", 0):
+            await self.finish(await boards.firmware(self.a, dict(body, key="can-1a2b3c4d5e6f")))
+
+    @gen_test
+    async def test_katapult_offset_over_usb(self):
+        await self.connect()
+        boards = self.kp.boards
+        self.usb("1d50:6177")
+        self.tools()
+        path = self.serial("katapult_stm32g0b1xx_123")
+        key, = (b["key"] for b in (await boards.refresh(force=True))["items"] if b["path"] == str(path))
+        said = []
+
+        async def read(jobs, job, argv, cwd=None):
+            said.append(argv)
+            return "Application Start: 0x8001000\nMCU type: stm32g0b1xx\n"
+        tool = self.root / "flashtool.py"
+        tool.write_text("")
+        with patch.object(Jobs, "_exec", REAL_EXEC), patch.object(Jobs, "_read", read), \
+                patch("klippantry.boards.flashtool", return_value=tool):
+            job = await boards.firmware(self.a, dict(key=key, name="tool", type="ebb12", settings={}))
+            await self.finish(job, "failed")
+        self.assertIn("matching bootloader offset", job.message)
+        self.assertEqual(said[0][:5], ["python3", str(tool), "-d", str(path), "-s"])
+
+    @gen_test
+    async def test_can_firmware_over_usb(self):
+        await self.connect()
+        boards = self.kp.boards
+        self.usb("0483:df11")
+        dfu = self.tools() / "dfu-util"
+        dfu.write_text('#!/bin/sh\nrm "$HOME/sys/bus/usb/devices/1-1/idVendor"\n')
+        body = dict(key="dfu-123", name="tool", type="ebb12", settings=dict(connection="can"))
+        with patch.object(Jobs, "_exec", REAL_EXEC):
+            await self.finish(await boards.firmware(self.a, body))
+        self.assertIn("CONFIG_STM32_MMENU_CANBUS_PB0_PB1=y", (self.root / "commands").read_text())
+
+    @gen_test
+    async def test_stopped_while_saving(self):
+        """Killed after the files were written: the next start says so and offers the backup."""
+        await self.connect()
+        self.usb("1d50:614e")
+        path = self.serial()
+        key, = (b["key"] for b in (await self.kp.boards.refresh(force=True))["items"] if b["path"] == str(path))
+        left = []
+
+        async def killed(*args):
+            left.append((self.kp.unfinished.read_bytes(), (self.a.configs.folder / "board-tool.cfg").exists()))
+            raise JobFailed("stop")
+        with patch.object(Jobs, "_restart", killed):
+            await self.finish(await self.kp.boards.config(self.a, dict(key=key, name="tool")), "failed")
+        self.assertTrue(left[0][1])
+        self.assertFalse(self.kp.unfinished.exists())       # ended in order, whatever the result
+        self.assertFalse((self.a.configs.folder / "board-tool.cfg").exists())
+        self.kp.unfinished.write_bytes(left[0][0])
+        again = Klippantry(self.args)
+        job, = again.jobs.items
+        self.assertEqual((job.state, job.printer, job.interrupted, job.title), ("failed", "a", True, "tool"))
+        self.assertIn(job.backup, job.message)
+        self.assertIn(job.backup, [b["name"] for b in self.a.configs.list_backups()])
+        self.assertIsNone(again.jobs.running)
+        again = Klippantry(self.args)                       # kept until somebody has seen it
+        self.assertEqual([j.id for j in again.jobs.items], [job.id])
+        Jobs.forget(again, job.id)
+        self.assertFalse(Klippantry(self.args).jobs.items)
+        for broken in ("{broken", '{"printer": "a"}', '[{"printer": "a", "id": "1"}, 5]'):
+            self.kp.unfinished.write_text(broken)
+            self.assertFalse(Klippantry(self.args).jobs.items)
+
+    @gen_test
+    async def test_service_stopped_while_saving(self):
+        """SIGTERM cancels the job: no undo runs, so the record must stay."""
+        await self.connect()
+        self.usb("1d50:614e")
+        path = self.serial()
+        key, = (b["key"] for b in (await self.kp.boards.refresh(force=True))["items"] if b["path"] == str(path))
+
+        async def stopped(*args):
+            raise asyncio.CancelledError
+        with patch.object(Jobs, "_restart", stopped):
+            await self.kp.boards.config(self.a, dict(key=key, name="tool"))
+            await asyncio.sleep(.5)
+        self.assertEqual([j.title for j in Klippantry(self.args).jobs.items], ["tool"])
+
+    @gen_test
+    async def test_connected_board_must_answer(self):
+        """After a change of the cable another board may still be missing, but not this one."""
+        jobs = self.a.jobs
+        for state, message, accepted in (
+                ("error", "mcu 'beacon': Unable to connect", True), ("error", "mcu 'ebb': Unable to connect", False),
+                ("startup", "Printer is not ready", False), ("error", "Option 'baud' is not valid", False)):
+            job = Job("board_config", "ebb")
+            job.recovery, job.connects, job.before = True, "ebb", {self.a: (state, message)}
+
+            async def settled(*args):
+                return state, message
+            with patch.object(Jobs, "_restart_klipper", return_value=None), \
+                    patch.object(Jobs, "_klipper_state", settled), patch("klippantry.jobs.SETTLE", 0):
+                if accepted:
+                    await jobs._restart(job, self.a, "klipper")
+                    self.assertIn("beacon", job.message)
+                else:
+                    with self.assertRaises(JobFailed):
+                        await jobs._restart(job, self.a, "klipper")
+
+    @gen_test
+    async def test_connect_keeps_the_section(self):
+        """Values over several lines, remarks and indentation survive a change of the cable."""
+        before = ("[mcu tool]\n  # front\n  serial: /dev/x # tool A\n  baud:\n      250000\n"
+                  "  restart_method: command\n  max_stepper_error: 0.00003\n[fan]\npin: tool:PA0\n")
+        for text in (before, before.replace("\n", "\r\n")):
+            files = {Path("a"): text.splitlines(True)}
+            main = dict(file="a", line=1, end=7, protected=False)
+            (_, new), = boardedit.connect(main, files, [("canbus_uuid", "aabbccddeeff")]).values()
+            self.assertEqual(new.replace("\r\n", "\n"), "[mcu tool]\n  # front\n  canbus_uuid: aabbccddeeff\n  # tool A\n"
+                             "  max_stepper_error: 0.00003\n[fan]\npin: tool:PA0\n")
+            self.assertEqual("\r" in text, "\r" in new)
+        self.assertEqual({canbus.uuid(v) for v in ("abc", "0xABC", "0000000000000abc")}, {"000000000abc"})
+        await self.connect()
+        self.tools()
+        self.bus({"aabbccddeeff": "CanBoot"})
+        (self.a.configs.dir / "printer.cfg").write_text("[mcu aux]\ncanbus_uuid:\n    AABBCCDDEEFF\n[beacon]\nserial: /dev/serial/by-id/usb-Beacon_1\n[printer]\n")
+        await self.kp.boards.search(self.a, dict(interface="can0"))
+        board, = ((await self.kp.boards.refresh())["items"])
+        self.assertEqual(board["used_by"], [self.a.name])
+
+    @gen_test
+    async def test_katapult(self):
+        await self.connect()
+        boards = self.kp.boards
+        self.usb("0483:df11")
+        dfu = self.tools() / "dfu-util"
+        dfu.write_text('#!/bin/sh\necho "dfu $@" >> "$HOME/commands"\nrm "$HOME/sys/bus/usb/devices/1-1/idVendor"\n')
+        body = dict(key="dfu-123", name="tool", type="ebb12", action="katapult",
+                    settings=dict(connection="can", speed=500000))
+        source = self.root / "katapult"
+        self.kp.catalog.items["katapult"] = {}
+        with patch.object(Jobs, "_exec", REAL_EXEC), patch.object(Jobs, "_clone", return_value=(source, True)):
+            source.mkdir()
+            await self.finish(await boards.firmware(self.a, body))
+        text = (self.root / "commands").read_text()
+        for line in ("CONFIG_STM32_APP_START_2000=y", "CONFIG_STM32_MMENU_CANBUS_PB0_PB1=y",
+                     "CONFIG_CANBUS_FREQUENCY=500000", "0x8000000:mass-erase:force:leave", "/katapult.bin"):
+            self.assertIn(line, text)
+        self.assertNotIn("FLASH_START", text)
+        path = self.serial("Klipper_stm32g0b1xx_1")
+        key, = (b["key"] for b in (await boards.refresh(force=True))["items"] if b["path"] == str(path))
+        with self.assertRaisesRegex(UserError, "board_mode"):       # only an empty chip in flash mode
+            await boards.firmware(self.a, dict(body, key=key))
 
     @gen_test
     async def test_before_flash(self):
@@ -1701,6 +2048,9 @@ touch "$HOME/dev/serial/by-id/usb-Klipper_stm32g0b1xx_456-if00"
             for state in ("dfu", "katapult") if board["mcu"].startswith("stm32") else ("rp2040", "katapult"):
                 offset = board.get(state, board.get("bootloader", 0))
                 settings(board["mcu"], dict(board, bootloader=offset), {})
+                if "can" in board:
+                    for connection in ("can", "bridge"):
+                        settings(board["mcu"], dict(board, bootloader=offset), dict(connection=connection))
             if "picture" in board:
                 self.assertRegex(pictures, r"\b%s: " % board["picture"])
             for chip, text in board.get("config", {}).items():

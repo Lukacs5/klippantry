@@ -14,8 +14,8 @@ import tornado.websocket
 
 from . import __version__, boardedit
 from .auth import Auth
-from .boardconfig import choices
-from .boards import BASE, HINT, Boards
+from .boardconfig import SPEEDS, choices
+from .boards import BASE, CAN_BASE, HINT, Boards
 from .catalog import Catalog, Host, git_info, make_plan
 from .configs import HEADER, Configs
 from .contents import contents
@@ -77,6 +77,8 @@ class Klippantry:
         for entry in definitions(path, args):
             self.printers[entry["id"]] = Printer(self, entry)
         migrate(self.data, next(iter(self.printers.values())))
+        self.unfinished = self.data / "unfinished.json"
+        Jobs.interrupted(self)
         self.boards = Boards(self, read_json(ROOT / "catalog/data/boards.json", []))
 
 
@@ -443,7 +445,8 @@ class BoardList(Base):
     async def get(self):
         boards = self.kp.server.boards
         self.reply(dict(await boards.refresh(), types=boards.types,
-                        header=HEADER % "board-{name}", base=BASE, hint=HINT,
+                        header=HEADER % "board-{name}", base=BASE, can_base=CAN_BASE, hint=HINT,
+                        speeds=SPEEDS, setup=str(ROOT / "can-setup.sh"),
                         printer=self.kp.id, name=self.kp.name))
 
 
@@ -481,6 +484,8 @@ class BoardAction(Base):
         if action == "ignore":
             await boards.ignore(body.get("key"), body.get("ignored"))
             return self.reply({"ok": True})
+        if action == "search":
+            return self.reply(await boards.search(self.kp, body))
         if action == "preview":
             return self.reply(await boards.preview(self.kp, body))
         if action == "switch":
@@ -496,6 +501,16 @@ class BoardAction(Base):
 class Cancel(Base):
     def post(self):
         self.kp.jobs.cancel(self.kp.jobs.get(self.body.get("id")))
+        self.reply({"ok": True})
+
+
+class Seen(Base):
+    """An interrupted change was noticed: do not tell again after the next start."""
+
+    def post(self):
+        job = self.kp.jobs.get(self.body.get("id"))
+        if job.interrupted:
+            Jobs.forget(self.kp.server, job.id)
         self.reply({"ok": True})
 
 
@@ -535,7 +550,8 @@ class Ask(Base):
 class Query(Base):
     async def get(self):
         names = self.get_arguments("o")[:20]
-        self.reply(await self.kp.moonraker.query(*names))
+        # A hung Klipper must not hold the page. It asks again when Klipper is ready.
+        self.reply(await self.kp.moonraker.query(*names, timeout=5))
 
 
 class Gcode(Base):
@@ -657,7 +673,11 @@ class Backups(Base):
             await printer.need_idle()
         safety = kp.configs.backup("before-restore", keep=name)
         kp.configs.keep_includes(safety, extra)
-        self.reply({"changed": kp.configs.restore(name), "safety": safety})
+        changed = kp.configs.restore(name)
+        for job in kp.jobs.items:
+            if job.interrupted and job.backup == name:
+                Jobs.forget(kp.server, job.id)
+        self.reply({"changed": changed, "safety": safety})
 
 
 # ---- websockets -----------------------------------------------------------
@@ -840,10 +860,10 @@ def make_app(kp):
     ]
     for path, handler in [
         ("boards", BoardList), ("boards/files", BoardFiles), ("boards/file", BoardDownload),
-        ("boards/(firmware|config|remove|preview|switch|ignore|identify)", BoardAction),
+        ("boards/(firmware|config|remove|preview|switch|ignore|identify|search)", BoardAction),
         ("state", State), ("settings", Settings), ("installed", Installed),
         ("plan", Plan), ("install", Install), ("remove", Remove),
-        ("cancel", Cancel), ("ask", Ask), ("query", Query), ("gcode", Gcode),
+        ("cancel", Cancel), ("seen", Seen), ("ask", Ask), ("query", Query), ("gcode", Gcode),
         ("stop", Stop), ("restart", RestartKlipper), ("spools", Spools),
         ("measurements", MeasureList), ("measurements/([^/]+)/([^/]+)", MeasureFile),
         ("mesh", SaveMesh), ("backups", Backups), ("ws", Events),

@@ -210,9 +210,9 @@ class Moonraker:
         finally:
             self.pending.pop(rid, None)
 
-    async def query(self, *names):
+    async def query(self, *names, timeout=30):
         result = await self.call("printer.objects.query",
-                                 {"objects": {n: None for n in names}})
+                                 {"objects": {n: None for n in names}}, timeout)
         return result["status"]
 
     async def is_idle(self):

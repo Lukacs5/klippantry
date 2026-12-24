@@ -78,7 +78,8 @@ export async function job(ctx, id) {
       : j.result && h('pre', {}, j.result), j.message && h('pre', {}, j.message),
     j.message && j.backup && button(t('settings.restore'), () => restoreBackup(j.backup)), ' ', h('a', { href: '#/installed' }, t('store.tab_installed'))),
     j.state === 'rolled_back' && note('warn', h('strong', {}, t('job.rolled_back_long')), h('pre', {}, j.message)),
-    j.state === 'failed' && note('bad', h('strong', {}, t('job.failed_long')), h('pre', {}, j.message)));
+    j.state === 'failed' && note('bad', h('strong', {}, t('job.failed_long')), h('pre', {}, j.message)),
+    j.interrupted && h('p', {}, button(t('settings.restore'), () => restoreBackup(j.backup), { icon: 'undo', kind: 'main' })));
   }
   draw(); ctx.on('job', draw); ctx.on('refreshed', draw);
   return page(`${t(`job.kind_${get().kind}`)} ${get().title}`, null, null, head, term.box);

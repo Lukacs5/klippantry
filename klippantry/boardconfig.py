@@ -26,8 +26,35 @@ SAM = {"sam3x8e": 0x80000, "sam3x8c": 0x80000, "sam4s8c": 0x400000,
 SAMD = ("samd21g18", "samd21e18", "samd21j18", "samd21e15", "samd51g19", "samd51j19",
         "samd51n19", "samd51p20", "same51j19", "same51n19", "same54p20")
 SAM_CLOCK = {.032768: "X32K", 25: "X25M", "internal": "INTERNAL"}
+SPEEDS = (1000000, 500000, 250000)
+GPIO = list(range(30))
+# Where Katapult starts Klipper, KiB. Its own src/stm32/Kconfig offers fewer offsets.
+KATAPULT = {"f042": 8, "f072": 8, "f103": 8, "f207": 32, "f401": 32, "f405": 32, "f407": 32, "f429": 32,
+            "f446": 32, "g0b1": 8, "g431": 8, "h723": 128, "h743": 128, "h750": 32}
 AVR = ("at90usb1286", "at90usb646", "atmega32u4")
 CHIPS = {}
+
+
+def can_pins(part):
+    """(CAN bus, USB to CAN bridge) pins of an STM32, as in src/stm32/Kconfig."""
+    family = part[:2]
+    fd = part == "g0b1" or family in ("h7", "g4")
+    f4 = part in ("f405", "f407", "f429", "f446")
+    if not (fd or f4 or part in ("f042", "f072", "f103", "f207")):
+        return [], []
+    pins = ["PB8/PB9", "PD0/PD1"]
+    if fd:
+        pins += ["PB0/PB1", "PB12/PB13", "PD12/PD13", "PC2/PC3"]
+    if part == "h743":
+        pins.append("PH13/PH14")
+    if f4:
+        pins += ["PB12/PB13", "PI9/PH13"]
+    if f4 or family == "h7":
+        pins.append("PB5/PB6")
+    bridge = [] if part == "f103" else pins + (["PB5/PB6"] if part == "g0b1" else [])
+    return pins + ["PA11/PA12", "PA11/PB9"], bridge
+
+
 for part, sizes in STM32.items():
     pins = [] if part in ("f031", "g070", "g071") else ["PA11/PA12"]
     if part in ("f042", "f070"):
@@ -38,11 +65,13 @@ for part, sizes in STM32.items():
     if part in ("f103", "f070"):
         clocks.remove("internal")
     ports = list(UART)[:2] if part.startswith("f0") or part == "f401" else list(UART)
-    CHIPS["stm32" + part] = dict(arch="STM32", bootloader=sizes, crystal=clocks, usb=pins, serial=ports)
+    can, bridge = can_pins(part)
+    CHIPS["stm32" + part] = dict(arch="STM32", bootloader=sizes, crystal=clocks, usb=pins, serial=ports,
+                                 can=can, bridge=bridge, katapult=KATAPULT.get(part))
 for chip in ("lpc1768", "lpc1769"):
     CHIPS[chip] = dict(arch="LPC176X", bootloader=(0, 16))
 for chip in ("rp2040", "rp2350"):
-    CHIPS[chip] = dict(arch="RPXXXX", bootloader=(0, 16))
+    CHIPS[chip] = dict(arch="RPXXXX", bootloader=(0, 16), can="gpio", bridge="gpio", katapult=16)
 for chip in SAM:
     CHIPS[chip] = dict(arch="ATSAM")
 for chip in SAMD:
@@ -112,6 +141,35 @@ def choices(klipper):
     return result
 
 
+def can_lines(mcu, spec, profile, answers, connection):
+    """The symbols that replace the USB or serial choice."""
+    speed, pins = answers.get("speed", SPEEDS[0]), profile.get("can")
+    if speed not in SPEEDS or isinstance(speed, bool) or not spec.get(connection):
+        raise UserError("board_settings")
+    bridge = connection == "bridge"
+    lines = ["CANBUS_FREQUENCY=%d" % speed]
+    if spec["can"] == "gpio":
+        if pins:
+            rx, tx = (int(p.removeprefix("gpio")) for p in pins.split("/"))
+        else:
+            rx, tx = answers.get("can_rx"), answers.get("can_tx")
+        if type(rx) is not int or type(tx) is not int or rx == tx or rx not in GPIO or tx not in GPIO:
+            raise UserError("board_settings")
+        lines += ["RPXXXX_USBCANBUS=y" if bridge else "RPXXXX_CANBUS=y",
+                  "RPXXXX_CANBUS_GPIO_RX=%d" % rx, "RPXXXX_CANBUS_GPIO_TX=%d" % tx]
+    else:
+        pins = pins or answers.get("can")
+        if pins not in spec[connection]:
+            raise UserError("board_settings")
+        if bridge:
+            lines.append("STM32_USBCANBUS_PA11_PA12=y")
+        menu = "" if pins.startswith("PA11") else "CMENU_" if bridge else "MMENU_"
+        lines.append("STM32_%sCANBUS_%s=y" % (menu, pins.replace("/", "_")))
+    if profile.get("startup"):      # a pin that switches the board to CAN
+        lines.append('INITIAL_PINS="%s"' % profile["startup"])
+    return lines
+
+
 def settings(mcu, profile, answers):
     if (not isinstance(mcu, str) or mcu not in CHIPS or not isinstance(answers, dict)
             or profile.get("manual")):
@@ -135,14 +193,23 @@ def settings(mcu, profile, answers):
     offset = value("bootloader") if "bootloader" in spec else None
     clock = value("crystal") if "crystal" in spec else None
     address = SAM.get(mcu)
+    connection = answers.get("connection", "usb")
+    if connection not in ("usb", "can", "bridge"):
+        raise UserError("board_settings")
     serial = profile.get("serial") or (spec.get("serial") if spec.get("usb") == [] else None)
+    can = []
+    if connection != "usb":
+        serial = None
+        can = can_lines(mcu, spec, profile, answers, connection)
     if offset is not None:
         symbol, start = flash_start(mcu, arch, offset)
         lines.append(symbol)
         address = {"STM32": 0x8000000, "RPXXXX": 0x10000000}.get(arch, 0) + start
     if arch == "STM32":
         lines.append("STM32_CLOCK_REF_" + CLOCK[clock])
-        if serial:
+        if can:
+            pass
+        elif serial:
             port = answers.get("serial")
             if port not in serial or port not in spec["serial"]:
                 raise UserError("board_settings")
@@ -152,11 +219,35 @@ def settings(mcu, profile, answers):
             if mcu == "stm32f070" and pins == "PA9/PA10":
                 lines.append("MACH_STM32F070x6")
             lines.append(PINS[pins])
-    else:
+    elif not can:
         lines.append("LPC_USB" if arch == "LPC176X" else arch + "_USB")
         if arch == "ATSAMD":
             lines.append("CLOCK_REF_" + SAM_CLOCK[clock])
         if arch == "AVR":
             lines.append("AVR_FREQ_%d000000" % clock)
-    return dict(kconfig=["CONFIG_%s=y" % line for line in lines], address=address,
-                offset=offset, uart=bool(serial))
+    return dict(kconfig=["CONFIG_%s=y" % line for line in lines] + ["CONFIG_" + line for line in can],
+                address=address, offset=offset, uart=bool(serial), connection=connection,
+                speed=answers.get("speed", SPEEDS[0]) if can else None)
+
+
+def katapult(mcu, profile, answers):
+    """Katapult for the same chip, pins and speed, and the place it starts Klipper from."""
+    offset = profile.get("katapult") or CHIPS.get(mcu, {}).get("katapult")
+    if not offset or not isinstance(answers, dict):
+        raise UserError("board_settings")
+    answers = {k: v for k, v in answers.items() if k != "bootloader"}
+    if answers.get("connection") == "bridge":       # as the guides do: a bridge is flashed over USB
+        answers = {k: v for k, v in answers.items() if k == "crystal"}
+        if CHIPS[mcu]["arch"] == "STM32":
+            answers["usb"] = "PA11/PA12"
+    built = settings(mcu, dict(profile, bootloader=offset), answers)
+    pins = profile.get("can") or answers.get("can")
+    if built["uart"] or built["connection"] == "can" and pins == "PB5/PB6" and mcu.startswith("stm32h7"):
+        raise UserError("board_settings")
+    start = flash_start(mcu, CHIPS[mcu]["arch"], offset)[0]
+    if mcu.startswith("rp"):
+        own = "RPXXXX_FLASH_START_" + ("0100" if mcu == "rp2040" else "0000")
+    else:
+        own = start.replace("FLASH_START", "APP_START")
+    return dict(built, launch=built["address"], address=0x8000000 if mcu.startswith("stm32") else 0x10000000,
+                kconfig=[line.replace(start, own) for line in built["kconfig"]])

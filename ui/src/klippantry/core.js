@@ -223,12 +223,15 @@ export async function gcode(script) {
 
 // ---- messages and dialogs -------------------------------------------------------
 let toasts;
-export function toast(text, kind = '') {
+// With `seen` it stays until it is clicked or closed.
+export function toast(text, kind = '', seen = null) {
   toasts ||= document.body.appendChild(h('div', { class: 'kp toasts', role: 'status' }));
   const el = h('div', { class: `toast ${kind}` },
-    icon(kind === 'bad' ? 'alert' : kind === 'good' ? 'check' : 'info', 16), h('span', {}, text));
+    icon(kind === 'bad' ? 'alert' : kind === 'good' ? 'check' : 'info', 16), h('span', {}, text),
+    seen && button(t('ui.close'), null, { kind: 'small' }));
   toasts.append(el);
-  setTimeout(() => el.remove(), kind === 'bad' ? 9000 : 4500);
+  if (seen) el.addEventListener('click', (e) => { if (e.target.closest('a, button')) { el.remove(); seen(); } });
+  else setTimeout(() => el.remove(), kind === 'bad' ? 9000 : 4500);
 }
 
 export function dialog(title, content, actions) {

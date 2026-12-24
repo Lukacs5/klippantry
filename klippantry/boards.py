@@ -8,9 +8,9 @@ import tempfile
 import time
 from pathlib import Path
 
-from . import boardedit, boardfiles
-from .boardconfig import AVR, choices, settings
-from .configs import MARK, sections
+from . import boardedit, boardfiles, canbus
+from .boardconfig import AVR, choices, katapult, settings
+from .configs import MARK, SECTION, sections
 from .jobs import Job, JobFailed
 from .util import UserError, expand, read_json, write_json, write_text
 
@@ -22,7 +22,9 @@ BOOT = ("dfu", "katapult", "rp2040", "rp2350")
 NAME = re.compile(r"[A-Za-z][A-Za-z0-9_]{0,30}")
 SERIAL = re.compile(r"usb-(Klipper|katapult|CanBoot)_([A-Za-z0-9_.-]+)-if00", re.I)
 WAIT = 20
+PAUSE = 1.5
 BASE = "[mcu {name}]\nserial: {path}"
+CAN_BASE = "[mcu {name}]\ncanbus_uuid: {uuid}{interface}"
 HINT = "# [resonance_tester]\n# accel_chip: {chip}\n# probe_points: <X>, <Y>, <Z>"
 RULES = read_json(Path(__file__).resolve().parents[1] / "catalog/data/devices.json", [])
 LINK = re.compile(r"usb-([A-Za-z0-9_.+-]+)-if[0-9a-f]{2}(?:-port\d+)?", re.I)
@@ -128,7 +130,7 @@ def devices(root, tree=None):
             classes.add(field(folder, "bDeviceClass").lower())
             if (classes & {"09", "e0"} or "01" in classes and "0e" not in classes
                     or any(i.startswith(("02:06:", "02:0d:")) for i in interfaces)
-                    or any((p / "net").exists() for p in children.values())):
+                    or b["state"] != "can" and any((p / "net").exists() for p in children.values())):
                 continue
         for path in paths:
             match = SERIAL.fullmatch(path.name)
@@ -175,6 +177,10 @@ def mtime(path):
         return None
 
 
+def address(option, value):
+    return value if option.lower() == "serial" else canbus.uuid(value)
+
+
 def configured(printer, stamps, includes, active):
     """Follow active includes. Only an MCU serial can own a managed board file."""
     for main in ("printer.cfg", "moonraker.conf"):
@@ -189,28 +195,37 @@ def configured(printer, stamps, includes, active):
                 if not marker and section:
                     active[main].add(section)
                 mcu = re.fullmatch(r"mcu (.+)", section, re.I)
+                bare = [line.removeprefix(marker) for line in lines]
+                own = {}
+                if section and main == "printer.cfg" and not section.startswith("include "):
+                    head = next((i for i in range(start, end) if SECTION.match(bare[i].lstrip())), start)
+                    own = {o["rows"][0]: o for o in boardedit.options_of(bare, head + 1, end)
+                           if o["name"] in ("serial", "canbus_uuid") and o["value"] and " " not in o["value"]}
                 for i in range(start, end):
-                    line = lines[i].removeprefix(marker).split("#")[0].split(";")[0].strip()
-                    serial = re.fullmatch(r"serial\s*[:=]\s*(\S+)", line, re.I)
-                    if serial and section and main == "printer.cfg" and not section.startswith("include "):
+                    line = bare[i].split("#")[0].split(";")[0].strip()
+                    if i in own:
+                        serial = own[i]["name"], own[i]["value"]
                         name = mcu[1] if mcu else section
                         managed = bool(mcu and NAME.fullmatch(name)
                                        and path == printer.configs.managed_path("board-" + name, ".cfg")
                                        and not path.is_symlink() and lines[0].startswith(marker + MARK))
                         yield dict(file=str(path), line=i + 1, section=section, name=name,
-                                   path=serial[1], managed=managed, marker=marker,
+                                   path=address(*serial), can=serial[0] != "serial",
+                                   managed=managed, marker=marker,
                                    protected=section.lower() in boardedit.PROTECTED)
                     elif not marker:
                         for link in re.findall(r"/dev/serial/by-id/usb-[\w.+-]+", line):
                             yield dict(path=link)
             for block in boardedit.commented(lines) if main == "printer.cfg" else ():
                 mcu = re.fullmatch(r"mcu (.+)", block["section"], re.I)
-                serial = block["options"].get("serial")
+                option = next((o for o in ("serial", "canbus_uuid") if o in block["options"]), "serial")
+                serial = block["options"].get(option)
                 if mcu and serial and " " not in serial:
                     row = next(i for i in block["rows"]
-                               if re.match(r"serial\b", lines[i][len(block["prefix"]):], re.I))
+                               if re.match(option + r"\b", lines[i][len(block["prefix"]):], re.I))
                     yield dict(file=str(path), line=row + 1, section=block["section"], name=mcu[1],
-                               path=serial, managed=False, marker=boardedit.COMMENTED, protected=False)
+                               path=address(option, serial), can=option != "serial",
+                               managed=False, marker=boardedit.COMMENTED, protected=False)
             for line in lines:
                 if line.startswith("#*# "):
                     active[main].update(sections(line[4:]))
@@ -222,12 +237,12 @@ def aliases(root, path):
     return {path, str(local), os.path.realpath(local)}
 
 
-def flashtool():
-    for folder in ("~/katapult", "~/CanBoot"):
-        for name in ("flashtool.py", "flash_can.py"):
-            path = expand(folder) / "scripts" / name
-            if path.is_file():
-                return path
+def flashtool(klipper=None):
+    """Klipper ships a copy. The old CanBoot tool cannot tell chip and offset."""
+    paths = [expand("~/katapult") / "scripts/flashtool.py"]
+    if klipper:
+        paths.append(klipper / "lib/katapult/flashtool.py")
+    return next((p for p in paths if p.is_file()), None)
 
 
 def missing(state, mcu=None):
@@ -282,9 +297,33 @@ class Boards:
         self.tree = None
         self.stamps = {}
         self.includes = {}
+        self.can = []               # CAN interfaces
+        self.nodes = {}             # uuid: interface and application, from the last search
+        self.netstate = None
+
+    def klipper(self):
+        """Any printer's Klipper checkout, for the tools that come with it."""
+        return next((p.host.klipper for p in self.server.printers.values()
+                     if (p.host.klipper / "lib/katapult/flashtool.py").is_file()), None)
+
+    def network(self):
+        found = canbus.interfaces(self.root)
+        if found != self.netstate:
+            self.links(found)
+        up = {i["name"] for i in found if i["up"]}
+        self.nodes = {k: n for k, n in self.nodes.items() if n["interface"] in up}
+
+    def links(self, found):
+        details = canbus.details(self.root) if found else {}
+        self.can = [dict(i, **details.get(i["name"], dict(speed=None, state=""))) for i in found]
+        for i in self.can:
+            if i["bridge"]:
+                i["speed"] = None       # its firmware decides, whatever Linux says
+        self.netstate = found
 
     def scan(self, force=False):
         tree = inventory(self.root)
+        self.network()
         changed = force or tree != self.tree
         if (not changed and all(mtime(p) == t for p, t in self.stamps.items())
                 and all(sorted(base.glob(pattern)) == files
@@ -309,7 +348,7 @@ class Boards:
             if b["state"] in BOOT:
                 b["missing"] = missing(b["state"])
                 if b["state"] == "katapult":
-                    b["flashtool"] = bool(flashtool())
+                    b["flashtool"] = bool(flashtool(self.klipper()))
 
         offered = {addon for b in items for addon in b.get("device", {}).get("addons", [])}
         installed = set()
@@ -317,6 +356,11 @@ class Boards:
             active = {"printer.cfg": set(), "moonraker.conf": set()}
             for entry in configured(p, stamps, includes, active):
                 serial = entry["path"]
+                if entry.get("can"):
+                    serials.append(dict(entry, printer=p.id))
+                    if entry["managed"]:
+                        managed.append(dict(entry, printer=p.id))
+                    continue
                 if "section" in entry and Path(serial).parent in (
                         Path("/dev/serial/by-id"), self.root / "dev/serial/by-id"):
                     serials.append(dict(entry, printer=p.id))
@@ -357,6 +401,17 @@ class Boards:
             serial = entry["path"]
             key = entry["printer"], entry["section"], serial
             path = self.root / serial[1:] if serial.startswith("/dev/") else Path(serial)
+            if entry.get("can"):
+                # Only a search tells who is on the bus. Never call one missing.
+                seen = serial in self.nodes
+                if entry["marker"] == boardedit.COMMENTED:
+                    if seen and (entry["printer"], serial) not in in_use:
+                        off.append(dict(entry, connected=True))
+                elif entry["marker"]:
+                    off.append(dict(entry, connected=True))
+                elif not entry["protected"]:
+                    used.append(entry)
+                continue
             if entry["marker"] == boardedit.COMMENTED:
                 # Old remarks are the user's business until the device is there.
                 if path.exists() and (entry["printer"], serial) not in in_use:
@@ -395,12 +450,13 @@ class Boards:
                           key in self.new and item["state"] != "unknown" and not rule.get("quiet"))
                 items.append(dict(item, configured=configured, ignored=key in self.ignored, prompt=prompt,
                                   choice=choice and choice["id"]))
+            items += self.on_bus()
             busy = any(p.moonraker.busy or not p.moonraker.connected
                        or p.moonraker.klippy_state == "disconnected"
                        or p.moonraker.klippy_state == "ready" and not p.moonraker.print_state
                        for p in self.server.printers.values())
             gone, off, used, back = self.connections()
-            data = dict(items=items, managed=managed, busy=busy, missing=gone, off=off, used=used, back=back,
+            data = dict(items=items, can=self.can, managed=managed, busy=busy, missing=gone, off=off, used=used, back=back,
                         running=bool(self.server.jobs.running),
                         printing=[p.id for p in self.server.printers.values() if p.moonraker.busy],
                         ignored=[dict(key=k, **v) for k, v in self.ignored.items()])
@@ -409,6 +465,43 @@ class Boards:
                 for p in self.server.printers.values():
                     p.broadcast("boards", data)
             return data
+
+    def on_bus(self):
+        """Boards found by the last search, shaped like the USB ones."""
+        items = []
+        for uuid, node in sorted(self.nodes.items()):
+            key = "can-" + uuid
+            names = {self.server.printers[e["printer"]].name for e in self.serials
+                     if e.get("can") and e["path"] == uuid and not e["marker"]}
+            items.append(dict(
+                key=key, bus="can", uuid=uuid, interface=node["interface"], state=node["state"],
+                usb="", port="", path=None, serial=uuid, product="", manufacturer="", chip="",
+                used_by=sorted(names), configured=bool(names), missing=missing("katapult"),
+                flashtool=bool(canbus.simulated(self.root, "flashtool") or flashtool(self.klipper())),
+                ignored=key in self.ignored, prompt=False, choice=None))
+        return items
+
+    async def search(self, printer, body):
+        """Look for boards on one CAN interface."""
+        await self.refresh(force=True)
+        if self.server.jobs.running:
+            raise UserError("job_running", 409)
+        for other in self.server.printers.values():
+            await other.need_idle()
+        name = body.get("interface")
+        if name not in [i["name"] for i in self.can if i["up"]]:
+            raise UserError("can_down", 409)
+        await self.ask_bus(printer, name)
+        # A bus that gave up looks "up" all the same.
+        await asyncio.to_thread(lambda: self.links(canbus.interfaces(self.root)))
+        return await self.refresh()
+
+    async def ask_bus(self, printer, name):
+        async with self.lock:
+            found = await canbus.query(self.root, printer.host.klipper, name)
+            self.nodes = {k: n for k, n in self.nodes.items() if n["interface"] != name}
+            self.nodes.update({k: dict(interface=name, state=app) for k, app in found.items()})
+        return found
 
     async def run(self):
         while True:
@@ -463,12 +556,36 @@ class Boards:
     def check_target(self, items, b, profile, action):
         state = b["state"] if b else "unknown"
         mcu = profile["mcu"]
+        if b and b.get("bus") == "can":
+            # Only Katapult takes firmware from the bus, and only CAN firmware answers there again.
+            if (action not in ("flash", "download") or b["used_by"] or profile["connection"] != "can"
+                    or state not in ("klipper", "katapult")):
+                raise UserError("board_mode", 409)
+            if any(b["uuid"] == i["bridge"] for i in self.can):
+                raise UserError("can_bridge", 409)
+            if action == "flash":
+                if not profile["offset"]:
+                    raise UserError("can_offset", 409)
+                if not b["flashtool"]:
+                    raise UserError("board_flashtool", 409)
+                speed = next((i["speed"] for i in self.can if i["name"] == b["interface"]), None)
+                if speed and speed != profile["speed"]:
+                    raise UserError("can_speed", 409, speed=speed // 1000)
+            packages = missing("katapult", mcu)
+            if packages:
+                raise UserError("board_tools", 409, missing=packages)
+            return
         if b and (b["chip"] and b["chip"] != mcu or state == "dfu" and not mcu.startswith("stm32")):
             raise UserError("board_type")
         if action != "download":
             if not b or b["used_by"] or profile["uart"]:
                 raise UserError("board_mode", 409)
-            if action == "update":
+            if action == "katapult":
+                if state != "dfu" and not state.startswith("rp"):
+                    raise UserError("board_mode", 409)
+                if sum(mode(d) == mode(b) for d in items) != 1:
+                    raise UserError("board_many", 409)
+            elif action == "update":
                 if (state != "klipper" or not b["path"] or b["chip"] != mcu
                         or profile["offset"] not in profile["update"]
                         or profile.get("flash") == "sd" or profile.get("no_make")):
@@ -482,7 +599,7 @@ class Boards:
                     raise UserError("board_many", 409)
                 if not b["flashtool"]:
                     raise UserError("board_flashtool", 409)
-        packages = missing(state if action == "flash" else action, mcu)
+        packages = missing(state if action in ("flash", "katapult") else action, mcu)
         if packages:
             raise UserError("board_tools", 409, missing=packages)
 
@@ -499,14 +616,21 @@ class Boards:
                 or profile.get("chips") and mcu.upper() not in profile["chips"]
                 or "mcu" in body and mcu != body["mcu"]):
             raise UserError("board_type")
-        if state in profile:
-            profile = dict(profile, bootloader=profile[state])
-        build = settings(mcu, profile, body.get("settings", {}))
+        # Over the bus it is Katapult that writes, also when Klipper answers now.
+        start = "katapult" if board and board.get("bus") == "can" else state
+        if start in profile or start == "katapult":
+            # Katapult's own place may differ from the maker's bootloader. It is compared before writing.
+            profile = dict(profile, bootloader=profile.get(start))
+        build = (katapult if action == "katapult" else settings)(mcu, profile, body.get("settings", {}))
         profile = dict(profile, **build, mcu=mcu)
         if action == "update":
             chips = await asyncio.to_thread(choices, printer.host.klipper)
             profile["update"] = chips[mcu]["update"]
         self.check_target(items, board, profile, action)
+        if action == "katapult":
+            job = Job("firmware", "Katapult · " + profile["name"])
+            return await printer.jobs.start(job, self.server.printers.values(),
+                                            lambda: self.bootloader(printer, job, board, profile))
         job = Job("build" if action == "download" else "firmware", profile["name"])
         return await printer.jobs.start(job, self.server.printers.values(),
                                         lambda: self.build(printer, job, board, profile, action))
@@ -516,36 +640,81 @@ class Boards:
             self.expiry.cancel()
         self.download = self.expiry = None
 
+    async def compile(self, job, jobs, tmp, what, source, profile):
+        """Build `what` with exactly the wanted settings."""
+        # Both expand these unquoted in their make recipes.
+        if not re.fullmatch(r"[/A-Za-z0-9_.-]+", tmp):
+            raise JobFailed("The build path must be safe for make.")
+        lines, address = profile["kconfig"], profile.get("launch", profile["address"])
+        config = Path(tmp) / ".config"
+        out = Path(tmp) / "out"
+        make = ["make", "-j1", "KCONFIG_CONFIG=" + str(config), "OUT=%s/" % out]
+
+        async def run(argv):
+            if await jobs._exec(job, argv, cwd=str(source)):
+                raise JobFailed("%s failed." % argv[0])
+
+        jobs._step(job, "Build %s for %s" % (what, profile["name"]))
+        write_text(config, "\n".join(lines) + "\n")
+        await run(make + ["olddefconfig"])
+        saved = config.read_text().splitlines()
+        for line in lines:
+            if line not in saved:
+                raise JobFailed("%s did not accept %s. Check the %s version." % (what, line, what))
+        symbol = "CONFIG_LAUNCH_APP_ADDRESS=" if "launch" in profile else "CONFIG_FLASH_APPLICATION_ADDRESS="
+        addresses = [int(line.split("=")[1], 0) for line in saved if line.startswith(symbol)]
+        if addresses and addresses != [address]:
+            raise JobFailed("Unexpected Klipper flash address. Check the bootloader.")
+        await run(make)
+        if config.read_text().splitlines() != saved:
+            raise JobFailed("The %s configuration changed during the build." % what)
+        return make, out, run
+
+    async def same(self, board, profile, action):
+        """The board the user chose must still be there, alone and unchanged."""
+        try:
+            before = (await self.refresh(force=True))["items"]
+            now = choose(before, board["key"])
+            self.check_target(before, now, profile, action)
+        except UserError as exc:
+            raise JobFailed("Check the board and leave only one in flash mode (%s)." % exc) from None
+        if any(now[k] != board[k] for k in ("state", "usb", "port", "path")):
+            raise JobFailed("The selected board changed during the build.")
+        return before
+
+    async def bootloader(self, printer, job, board, profile):
+        """Katapult on an empty chip. Klipper follows over USB or the CAN bus."""
+        jobs = printer.jobs
+        jobs._step(job, "Get Katapult")
+        source, _ = await jobs._clone(job, printer.catalog["katapult"])
+        with tempfile.TemporaryDirectory(dir=self.server.data.resolve(), prefix="firmware-") as tmp:
+            make, out, run = await self.compile(job, jobs, tmp, "Katapult", source, profile)
+            await jobs._check_idle(self.server.printers.values())
+            before = await self.same(board, profile, "katapult")
+            command = None
+            if board["state"].startswith("rp") and self.root == Path("/"):
+                # Katapult's own "make flash" takes any board that waits. Name this one.
+                tool = "lib/rp2040_flash/rp2040_flash"
+                await run(make + [tool])
+                before = await self.same(board, profile, "katapult")
+                usb = self.root / "sys/bus/usb/devices" / board["port"]
+                command = ["sudo", tool, str(out / "katapult.withclear.uf2"), field(usb, "busnum"), field(usb, "devnum")]
+                if not all(n.isdecimal() for n in command[-2:]):
+                    raise JobFailed("The selected board changed during the build.")
+            jobs._step(job, "Flash Katapult")
+            await run(command or self.flash(board, make, out / "katapult.bin",
+                                            "0x%x:mass-erase:force:leave" % profile["address"]))
+            if profile["connection"] == "usb":
+                jobs._step(job, "Wait for Katapult USB")
+                await self.wait(job, board, profile, before, "katapult")
+            else:
+                await self.gone(jobs, job, board, profile)
+
     async def build(self, printer, job, board, profile, action):
         self.discard()
         jobs = printer.jobs
-        lines = profile["kconfig"]
         with tempfile.TemporaryDirectory(dir=self.server.data.resolve(), prefix="firmware-") as tmp:
-            # Klipper expands these unquoted in its make recipes.
-            if not re.fullmatch(r"[/A-Za-z0-9_.-]+", tmp):
-                raise JobFailed("The build path must be safe for make.")
-            config = Path(tmp) / ".config"
-            out = Path(tmp) / "out"
-            make = ["make", "-j1", "KCONFIG_CONFIG=" + str(config), "OUT=%s/" % out]
-
-            async def run(argv):
-                if await jobs._exec(job, argv, cwd=str(printer.host.klipper)):
-                    raise JobFailed("%s failed." % argv[0])
-
-            jobs._step(job, "Build Klipper for %s" % profile["name"])
-            write_text(config, "\n".join(lines) + "\n")
-            await run(make + ["olddefconfig"])
-            saved = config.read_text().splitlines()
-            for line in lines:
-                if line not in saved:
-                    raise JobFailed("Klipper did not accept %s. Check the Klipper version." % line)
-            addresses = [int(line.split("=")[1], 0) for line in saved
-                         if line.startswith("CONFIG_FLASH_APPLICATION_ADDRESS=")]
-            if addresses and addresses != [profile["address"]]:
-                raise JobFailed("Unexpected Klipper flash address. Check the bootloader.")
-            await run(make)
-            if config.read_text().splitlines() != saved:
-                raise JobFailed("The Klipper configuration changed during the build.")
+            make, out, run = await self.compile(job, jobs, tmp, "Klipper", printer.host.klipper, profile)
             await jobs._check_idle(self.server.printers.values())
             if action == "download":
                 binary = out / "klipper.bin"
@@ -569,26 +738,99 @@ class Boards:
                 self.download = (printer.id, job.id, job.result, content)
                 self.expiry = asyncio.get_running_loop().call_later(3600, self.discard)
                 return
-            try:
-                before = (await self.refresh(force=True))["items"]
-                now = choose(before, board["key"])
-                self.check_target(before, now, profile, action)
-            except UserError as exc:
-                raise JobFailed("Check the board and leave only one in flash mode (%s)." % exc) from None
-            if any(now[k] != board[k] for k in ("state", "usb", "port", "path")):
-                raise JobFailed("The selected board changed during the build.")
+            before = await self.same(board, profile, action)
+            if board.get("bus") == "can":
+                await self.flash_can(printer, job, board, profile, out / "klipper.bin", run)
+                return
+            command = self.flash(board, make, out / "klipper.bin", "0x%x:leave" % profile["address"])
+            if board["state"] == "katapult":
+                await self.compare(printer, job, command[:-2], profile, out / "klipper.bin")
             jobs._step(job, "Flash %s" % profile["name"])
-            await run(self.flash(board, make, out, profile["address"]))
-            jobs._step(job, "Wait for Klipper USB")
-            await self.wait(job, board, profile, before)
+            await run(command)
+            if profile["connection"] == "usb":
+                jobs._step(job, "Wait for Klipper USB")
+                await self.wait(job, board, profile, before)
+            else:
+                await self.gone(jobs, job, board, profile)
 
-    def flash(self, board, make, out, address):
-        state = board["state"]
-        binary = str(out / "klipper.bin")
+    async def gone(self, jobs, job, board, profile):
+        """CAN firmware does not come back as a USB serial device. A bridge comes back as an adapter."""
+        bridge = profile["connection"] == "bridge"
+        jobs._step(job, "Wait for the CAN adapter" if bridge else
+                   "Wait for the board to leave USB flash mode")
+        end, calm = time.monotonic() + WAIT, 0
+        while time.monotonic() < end:
+            if job.cancelled:
+                raise JobFailed("Cancelled.")
+            items = await asyncio.to_thread(devices, self.root)
+            here = [b for b in items if b["key"] == board["key"] or board["port"] and b["port"] == board["port"]]
+            if bridge:
+                done = any(b["state"] == "can" for b in here)
+            else:
+                # It may only be on its way back to flash mode.
+                calm = 0 if any(b["state"] in BOOT for b in here) else calm + 1
+                done = calm > 2
+            if done:
+                await self.refresh()
+                return
+            await asyncio.sleep(.5)
+        if bridge:
+            raise JobFailed("The firmware was written, but no CAN adapter appeared. Press reset and check the CAN pins.")
+        raise JobFailed("The board is still in flash mode. Press reset and check the boot jumper.")
+
+    async def compare(self, printer, job, tool, profile, binary):
+        """Ask Katapult for chip and offset before anything is written. It takes any firmware."""
+        jobs = printer.jobs
+        jobs._step(job, "Check chip and bootloader offset")
+        said = await jobs._read(job, tool + ["-s", "-f", str(binary)], cwd=str(printer.host.klipper))
+        chip = re.search(r"MCU type:\s*(\S+)", said)
+        start = re.search(r"Application Start:\s*0x\s*([0-9a-f]+)", said, re.I)
+        if not chip or not start:
+            raise JobFailed("Katapult did not name its chip and offset. Nothing was written.")
+        if boardfiles.chip_name(chip[1]).lower() != profile["mcu"]:
+            raise JobFailed("The chip is %s, not %s. Nothing was written." % (chip[1], profile["mcu"]))
+        if int(start[1], 16) != profile["address"]:
+            raise JobFailed("Katapult starts Klipper at 0x%s, this firmware is built for 0x%x. "
+                            "Nothing was written. Choose the matching bootloader offset."
+                            % (start[1], profile["address"]))
+        await jobs._check_idle(self.server.printers.values())
+
+    async def flash_can(self, printer, job, board, profile, binary, run):
+        """Over the bus. Ask Katapult for chip and offset before writing anything."""
+        jobs, name, uuid = printer.jobs, board["interface"], board["uuid"]
+        tool = canbus.simulated(self.root, "flashtool")
+        tool = [tool] if tool else ["python3", str(flashtool(self.klipper()))]
+        if not Path(tool[-1]).is_file():
+            raise JobFailed("Katapult flash tool missing.")
+        tool += ["-i", name, "-u", uuid]
+        if board["state"] == "klipper":
+            jobs._step(job, "Ask the board to start Katapult")
+            await run(tool + ["-r"])
+            await asyncio.sleep(PAUSE)
+        try:
+            await self.compare(printer, job, tool, profile, binary)
+        except JobFailed as exc:
+            raise JobFailed("%s\nSwitch the board off and on before the next search. Without Katapult on it, "
+                            "it can only be flashed over USB." % exc) from None
+        jobs._step(job, "Flash %s over CAN" % profile["name"])
+        await run(tool + ["-f", str(binary)])
+        # The tool has read the firmware back. Few searches: they disturb the bus.
+        jobs._step(job, "Wait for Klipper on the CAN bus")
+        for _ in range(2):
+            await asyncio.sleep(2 * PAUSE)
+            if (await self.ask_bus(printer, name)).get(uuid) == "klipper":
+                job.result = uuid
+                await self.refresh()
+                return
+        raise JobFailed("The firmware was written and read back, but Klipper does not answer on %s. Search again. "
+                        "If it stays silent, speed or CAN pins are wrong: flash the board over USB." % name)
+
+    def flash(self, board, make, binary, target):
+        state, binary = board["state"], str(binary)
         # A simulated USB tree must never send a command to the host's USB bus.
         simulated = self.root != Path("/")
         if state == "katapult":
-            tool = flashtool()
+            tool = flashtool(self.klipper())
             if not tool:
                 raise JobFailed("Katapult flash tool missing.")
         elif simulated:
@@ -603,7 +845,7 @@ class Boards:
                 if not re.fullmatch(r"[a-zA-Z0-9._-]+", board["serial"]):
                     raise JobFailed("Invalid DFU serial number.")
                 cmd += ["-S", board["serial"]]
-            return cmd + ["-d", ",0483:df11", "-R", "-a", "0", "-s", "0x%x:leave" % address,
+            return cmd + ["-d", ",0483:df11", "-R", "-a", "0", "-s", target,
                           "-D", binary]
         if state == "katapult":
             return ["python3", str(tool), "-d", board["path"], "-f", binary]
@@ -614,8 +856,8 @@ class Boards:
             raise JobFailed("Invalid USB device path.")
         return make + ["flash", "FLASH_DEVICE=" + device]
 
-    async def wait(self, job, board, profile, before):
-        paths = {b["path"] for b in before if b["state"] == "klipper"}
+    async def wait(self, job, board, profile, before, state="klipper"):
+        paths = {b["path"] for b in before if b["state"] == state}
         updating = board["state"] == "klipper"
         if updating:
             paths.discard(board["path"])
@@ -624,7 +866,7 @@ class Boards:
             if job.cancelled:
                 raise JobFailed("Cancelled.")
             items = await asyncio.to_thread(devices, self.root)
-            new = [b for b in items if b["state"] == "klipper" and b["path"]
+            new = [b for b in items if b["state"] == state and b["path"]
                    and b["path"] not in paths and b["chip"] == profile["mcu"]
                    and (not updating or board["port"] or b["path"] == board["path"])
                    and (not board["port"] or not b["port"] or b["port"] == board["port"])]
@@ -635,7 +877,7 @@ class Boards:
                 await self.refresh()
                 return
             await asyncio.sleep(.5)
-        raise JobFailed("No new Klipper serial device. Press reset and check the boot jumper.")
+        raise JobFailed("No new serial device. Press reset and check the boot jumper.")
 
     async def device(self, printer, body):
         data = await self.refresh(force=True)
@@ -645,7 +887,7 @@ class Boards:
                         for k in ("file", "line", "path", "section"))):
                     if device["protected"]:
                         raise UserError("board_protected", 409)
-                    if group == "managed" and body.get("action") != "remove":
+                    if group == "managed" and body.get("action") not in ("remove", "connect"):
                         raise UserError("board_changed", 409)
                     return device
         raise UserError("board_changed", 409)
@@ -657,6 +899,18 @@ class Boards:
     async def edit(self, printer, body):
         jobs = printer.jobs
         device = await self.device(printer, body)
+        if body.get("action") == "connect":
+            if not re.match(r"mcu \S", device["section"], re.I):
+                raise UserError("board_protected", 409)     # a probe has its own firmware
+            board = choose((await self.refresh())["items"], body.get("key"))
+            if board["state"] != "klipper" or board["used_by"] or not (board["path"] or board.get("uuid")):
+                raise UserError("board_mode", 409)
+            options = [("serial", board["path"])]
+            if board.get("uuid"):
+                options = [("canbus_uuid", board["uuid"])]
+                if board["interface"] != "can0":
+                    options.append(("canbus_interface", board["interface"]))
+            body = dict(body, options=options, revision=boardedit.plan(printer, device)[0]["revision"])
         edits = boardedit.changes(printer, device, body)
         affected = boardedit.targets(printer, edits)
         for target in affected:
@@ -664,6 +918,8 @@ class Boards:
                 raise UserError("printer_busy", 409, name=target.name)
         job = Job("board_config", device["name"])
         job.recovery = True
+        if body["action"] == "connect":
+            job.connects = device["name"]
 
         async def apply(backup, local, shared, undo, targets):
             await jobs._check_idle(affected)
@@ -698,7 +954,8 @@ class Boards:
         async def check():
             data = await self.refresh()
             b = choose(data["items"], body.get("key"))
-            if b["state"] != "klipper" or not b["path"]:
+            on_can = b.get("bus") == "can"
+            if b["state"] != "klipper" or not (b["path"] or on_can):
                 raise UserError("board_mode", 409)
             profile = await self.profile(printer, body["type"]) if "type" in body else {}
             if b["chip"] and (profile.get("mcu", b["chip"]) != b["chip"]
@@ -709,7 +966,9 @@ class Boards:
             if not isinstance(wanted, list) or not all(
                     isinstance(s, str) and s in options for s in wanted):
                 raise UserError("bad_request")
-            parts = [BASE.format(name=name, path=b["path"])]
+            interface = "" if b.get("interface") == "can0" else "\ncanbus_interface: %s" % b.get("interface")
+            parts = [CAN_BASE.format(name=name, uuid=b["uuid"], interface=interface) if on_can
+                     else BASE.format(name=name, path=b["path"])]
             for key, text in options.items():
                 if key in wanted:
                     parts.append(text.format(name=name))

@@ -43,7 +43,15 @@ click and writes the `[mcu]` section. Common toolhead boards (BTT EBB and SB, LD
 Nitehawk, Mellow SHT36 and SB2040) have their own entry, most with a drawing of where the
 BOOT and RESET buttons are. For mainboards it reads Klipper's own example
 configurations; where one does not say enough, you choose chip, crystal and boot loader
-yourself. Firmware for USB only: CAN boards link to the guides.
+yourself.
+
+Boards that can do both, such as the BTT EBB36, ask first: USB cable or CAN bus? For CAN
+it installs Katapult if you like, builds the firmware with the right pins and speed, finds
+the board on the bus and flashes it there; chip and boot loader offset are compared before
+anything is written. Changing between USB and CAN later replaces only the address in the
+`[mcu]` section. The adapter's network needs `sudo ~/klippantry/can-setup.sh` once; the page
+shows the command. Without a CAN network the page shows none of its tools.
+**CAN has only been tried in the simulator so far, not on real hardware.** Reports are welcome.
 
 When a configured board disappears, it asks whether to wait, to switch the board off
 (everything that uses it is commented out, after a preview, and can be switched on again)

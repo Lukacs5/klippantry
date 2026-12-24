@@ -1,5 +1,5 @@
 // Klipper's calibrations in a sensible order, each with its commands as buttons.
-import { h, go, t, icon, button, S, setting, set, page, note, ago, confirm, gcode, isBusy, hasSection, showError, toast, num } from '../core.js';
+import { h, put, go, t, icon, button, S, setting, set, page, note, ago, confirm, gcode, isBusy, hasSection, showError, toast, num } from '../core.js';
 import { boardPanel } from './boards.js';
 import { drivers } from './motors.js';
 import { trail } from './flow.js';
@@ -27,16 +27,21 @@ export default function calibrate(ctx, id) {
 
 function list(ctx) {
   const all = [...S.guides].sort((a, b) => a.order - b.order);
+  const known = () => S.klippy !== 'disconnected' && Object.keys(S.config || {}).length > 0;
   const row = (g) => {
     const done = setting('calibrated')[g.id];
     return h('a', { class: 'drawer', href: `#/calibrate/${g.id}` }, h('div', { class: 'plate' }, icon(done ? 'check' : 'calibrate', 20), h('h3', {}, g.title)), h('p', {}, g.goal),
       h('div', { class: 'row' }, done && h('span', { class: 'tag good' }, icon('check', 13), ago(done)), g.moves_printer && h('span', { class: 'tag' }, t('calibrate.moves')), g.heats && h('span', { class: 'tag' }, icon('thermal', 13), t('calibrate.heats')),
-        !usable(g) && h('span', { class: 'tag' }, t('calibrate.not_here'))));
+        known() && !usable(g) && h('span', { class: 'tag' }, t('calibrate.not_here'))));
   };
-  const known = S.klippy !== 'disconnected' && Object.keys(S.config || {}).length;
-  const yes = known ? all.filter(usable) : all; const no = known ? all.filter((g) => !usable(g)) : [];
-  return page(t('nav.calibrate'), t('calibrate.lead'), h('a', { class: 'btn', href: '#/flows' }, t('store.tab_flows')), boardPanel(ctx), h('div', { class: 'tiles' }, yes.map(row)),
-    no.length > 0 && h('details', {}, h('summary', {}, t('calibrate.others', { n: no.length })), h('div', { class: 'tiles' }, no.map(row))));
+  const tiles = h('div', { class: 'stack' });
+  const draw = () => {
+    const no = known() ? all.filter((g) => !usable(g)) : [];
+    put(tiles, h('div', { class: 'tiles' }, all.filter((g) => !no.includes(g)).map(row)),
+      no.length > 0 && h('details', {}, h('summary', {}, t('calibrate.others', { n: no.length })), h('div', { class: 'tiles' }, no.map(row))));
+  };
+  draw(); ctx.on('config', draw);
+  return page(t('nav.calibrate'), t('calibrate.lead'), h('a', { class: 'btn', href: '#/flows' }, t('store.tab_flows')), boardPanel(ctx), tiles);
 }
 
 function one(ctx, g) {

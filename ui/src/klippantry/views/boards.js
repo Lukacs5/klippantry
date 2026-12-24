@@ -8,10 +8,12 @@ import { boardPicture, buttonSteps } from '../boardpic.js';
 import { terminal, waiting } from '../term.js';
 
 const choice = (b) => b.device?.options?.find((o) => o.id === b.choice);
-const label = (b) => choice(b)?.name || b.device?.name || [b.manufacturer, b.product, b.chip && b.chip !== b.product && b.chip.toUpperCase()]
+const onCan = (b) => b?.bus === 'can';
+const kbit = (speed) => speed >= 1e6 ? speed / 1e6 + ' Mbit/s' : speed / 1000 + ' kbit/s';
+const label = (b) => onCan(b) ? t('can.board') + ' · ' + t(`boards.state_${b.state}`) : choice(b)?.name || b.device?.name || [b.manufacturer, b.product, b.chip && b.chip !== b.product && b.chip.toUpperCase()]
   .filter(Boolean).join(' ') || t(`boards.state_${b.state}`);
 const available = (b) => !!b.device || b.state === 'klipper' || !b.used_by.length;
-const identity = (b) => b.path || [b.device && b.product, b.usb, b.serial, b.port].filter(Boolean).join(' · ');
+const identity = (b) => onCan(b) ? b.interface + ' · ' + b.uuid : b.path || [b.device && b.product, b.usb, b.serial, b.port].filter(Boolean).join(' · ');
 const snoozed = new Set();
 const later = (key) => {
   snoozed.add(key);
@@ -23,8 +25,14 @@ function skipped(key) {
 }
 
 let wizard;
+const same = (a, b) => a && b && a.file === b.file && a.line === b.line;
+// A Pico is too common to offer CAN for each of them without a CAN network.
+const switchable = (data, m) => /^mcu ./i.test(m.section) && (m.can || data.can.length > 0
+  || data.types.some((p) => p.can && !p.mcu.startsWith('rp') && m.path.includes(p.mcu)));
+const isUp = (data) => data.can.some((i) => i.up);
 let scrollToPanel = false;
 let announced;
+let told;
 
 function link(target, text, click) {
   return h('a', { href: target, onclick: (event) => {
@@ -42,6 +50,11 @@ function reminder(key) {
 }
 
 function notifyJob() {
+  const cut = S.jobs.find((j) => j.interrupted && j.id !== told && !skipped(j.id));
+  if (cut) {
+    told = cut.id;
+    toast(link('#/job/' + cut.id, t('job.interrupted', { name: cut.title })), 'bad', () => { later(cut.id); api('seen', { id: cut.id }).catch(() => {}); });
+  }
   const job = S.jobs.find((j) => j.state === 'running' && j.question);
   if (!job) { announced = null; return; }
   if (announced?.id === job.id && announced.question === job.question) return;
@@ -58,6 +71,53 @@ export function review(m, action) {
     wizard = null;
     if (wait) emit('boardNext');
   });
+}
+
+// The adapter, its network and who is on it. Shown in the panel and when an adapter is plugged in.
+function canNetwork(data, redraw, leave, pick) {
+  const adapters = data.items.filter((b) => b.state === 'can');
+  const down = data.can.filter((i) => !i.up);
+  const locked = data.busy || isBusy() || running(data);
+  const setUp = (missing) => {
+    let speed = data.speeds[0];
+    const line = h('code', {});
+    const command = () => `sudo ${data.setup} ${speed}`;
+    const show = () => { line.textContent = command(); };
+    show();
+    return h('div', { class: 'stack tight' }, note('', t(missing ? 'can.no_network' : 'can.is_down')),
+      h('label', { class: 'field' }, h('span', {}, t('can.speed')), h('select', { onchange: (e) => {
+        speed = data.speeds[e.target.selectedIndex];
+        show();
+      } }, data.speeds.map((v) => h('option', {}, kbit(v))))),
+      h('small', {}, t('can.same_speed')), line,
+      h('div', { class: 'row' }, button(t('boards.copy'), () => copyText(command())),
+        S.terminal && button(t('nav.terminal'), () => { leave?.(); go('#/terminal'); })));
+  };
+  const search = async (event, name) => {
+    const it = event.currentTarget;
+    it.disabled = true;
+    const before = it.textContent;
+    it.textContent = t('can.searching');
+    try {
+      Object.assign(data, await api('boards/search', { interface: name }));
+      S.boards = data;
+      emit('boardState');
+      const found = data.items.filter((b) => onCan(b) && b.interface === name && !b.used_by.length).length;
+      redraw?.();
+      toast(t(found ? 'can.found' : 'can.nobody', { n: found }));
+    } catch (err) { it.disabled = false; it.textContent = before; showError(err); }
+  };
+  return [data.can.map((i) => h('div', { class: 'row between' },
+    h('div', { class: 'stack tight grow' }, h('strong', {}, i.name),
+      h('small', {}, [i.speed && kbit(i.speed), i.bridge && t('can.is_bridge'), t(i.up ? 'can.up' : 'can.down')].filter(Boolean).join(' · ')),
+      i.up && i.state && i.state !== 'ERROR-ACTIVE' && note('warn', t('can.bad', { state: i.state })),
+      i.up && +i.queue < 128 && h('small', {}, t('can.queue', { n: i.queue }))),
+    i.up && button(t('can.search'), (e) => search(e, i.name), { kind: 'small', disabled: locked }))),
+  pick && data.items.filter((b) => onCan(b) && !b.used_by.length).map((b) => h('div', { class: 'row between' },
+    h('div', { class: 'stack tight grow' }, h('strong', {}, label(b)), h('code', {}, identity(b))),
+    button(t('boards.setup'), () => pick(b), { kind: 'small', disabled: locked }))),
+  (down.length > 0 || adapters.length > data.can.length) && setUp(!down.length),
+  data.can.some((i) => i.up) && h('small', {}, t('can.hint'))];
 }
 
 export function boardAttention() {
@@ -170,21 +230,26 @@ export function boardPanel(ctx) {
     const disabled = data.busy || isBusy() || running(data);
     const items = data.items.filter((b) => !b.ignored);
     const expanded = !!panel.querySelector('details')?.open;
+    const offButton = (m) => button(t('boards.off'), () => review(m, 'off'), { disabled: printing(data) || running(data), kind: 'small' });
+    const change = (m) => switchable(data, m) && button(t('can.change'), () => open(data, null, null, m), { kind: 'small', disabled });
     put(panel, h('header', {}, h('h2', {}, t('boards.title')),
       button(t('boards.add'), () => open(data), { disabled, kind: 'small' })),
+    data.busy && !isBusy() && !data.printing.length && note('', t('boards.silent')),
     h('div', { class: 'list' }, deviceRows(data, review),
       !items.length && h('p', { class: 'dim' }, t('boards.none')),
       items.map((b) => h('div', { class: 'row between' },
         h('div', { class: 'stack tight grow' }, h('strong', {}, label(b)), h('code', {}, identity(b)),
-          h('small', {}, b.detected || t(`boards.state_${b.state}`), b.used_by.length > 0 && ' · ' + t('boards.used', { names: b.used_by.join(', ') }))),
-        available(b) && !data.off.some((m) => b.path?.endsWith(m.path)) && button(t('boards.setup'), () => open(data, b), { disabled, kind: 'small' }))),
+          h('small', {}, !onCan(b) && (b.detected || t(`boards.state_${b.state}`)), b.used_by.length > 0 && ' · ' + t('boards.used', { names: b.used_by.join(', ') }))),
+        available(b) && !data.off.some((m) => (b.uuid || b.path)?.endsWith(m.path)) && button(t('boards.setup'), () => open(data, b), { disabled, kind: 'small' }))),
       ours(data, 'managed').filter((m) => !printing(data) || !ours(data, 'missing').some((d) => d.file === m.file))
         .map((m) => h('div', { class: 'row between' }, h('div', { class: 'stack tight grow' },
         h('strong', {}, '[' + m.section + ']'), h('code', {}, m.path)),
-      button(t('boards.remove'), () => review(m, 'remove'), { disabled: printing(data) || running(data), kind: 'small' }))),
-      ours(data, 'used').map((m) => h('div', { class: 'row between' }, h('div', { class: 'stack tight grow' },
+      change(m), ours(data, 'used').some((u) => same(u, m)) && offButton(m), button(t('boards.remove'), () => review(m, 'remove'), { disabled: printing(data) || running(data), kind: 'small' }))),
+      ours(data, 'used').filter((m) => !ours(data, 'managed').some((o) => same(o, m))).map((m) => h('div', { class: 'row between' }, h('div', { class: 'stack tight grow' },
         h('strong', {}, '[' + m.section + ']'), h('small', {}, t('boards.before_unplug'))),
-      button(t('boards.off'), () => review(m, 'off'), { disabled: printing(data) || running(data), kind: 'small' })))),
+      change(m), offButton(m)))),
+    (data.can.length > 0 || data.items.some((b) => b.state === 'can')) && h('div', { class: 'list' },
+      h('h3', {}, t('can.title')), canNetwork(data)),
     data.ignored.length > 0 && h('details', { open: expanded }, h('summary', {}, t('boards.ignored', { n: data.ignored.length })),
       data.ignored.map((b) => h('div', { class: 'row between' }, h('div', { class: 'stack tight' },
         b.name, h('small', {}, b.key, b.date && ' · ' + date(b.date))),
@@ -199,7 +264,8 @@ export function boardPanel(ctx) {
   return panel;
 }
 
-function open(data, first, next) {
+// `moving` is the [mcu] whose cable is being changed.
+function open(data, first, next, moving) {
   if (wizard || data.busy || isBusy() || running(data)) return;
   const box = h('dialog', { class: 'kp dialog boards', 'aria-labelledby': 'kp-board-title' });
   const title = h('h2', { id: 'kp-board-title' });
@@ -210,6 +276,7 @@ function open(data, first, next) {
   let board = first; let type; let job; let pending = false;
   let name = 'toolhead'; let accel = false;
   let term;
+  let onBus;      // flashed for CAN, not found there yet
   let dispose = () => {};
   const nameOK = () => /^[A-Za-z][A-Za-z0-9_]{0,30}$/.test(name) && name.toLowerCase() !== 'mcu';
   const finish = () => {
@@ -310,18 +377,30 @@ function open(data, first, next) {
     h('input', { value: name, maxlength: 31, oninput: (e) => { name = e.target.value; change(); } }),
     h('small', {}, t('boards.name_hint')));
 
+  // An [mcu] this board can take over: only its address changes.
+  const mine = () => {
+    const lost = ours(data, 'missing').filter((m) => !m.protected);
+    const all = [...lost, ...[...ours(data, 'used'), ...ours(data, 'managed')].filter((m) => m.can || m.section === moving?.section)];
+    return all.filter((m, i) => /^mcu ./i.test(m.section) && m.path !== (board?.uuid || board?.path) && all.findIndex((o) => same(o, m)) === i);
+  };
+  let target;     // null: a new section
+  let chosen;     // the board the user picked the target for
+
   async function start(action) {
     if (pending) return;
     pending = true;
     body.inert = true;
-    put(error);
+    put(error, h('p', { class: 'dim', role: 'status' }, t('ui.loading')));
     const params = { key: board?.key, type: type?.id, name };
-    if (action === 'config') params.sections = accel ? Object.keys(type.config) : [];
+    if (onCan(board)) settings.connection = 'can';
+    if (action === 'connect') Object.assign(params, target, { action, key: board.key });
+    else if (action === 'config') params.sections = accel ? Object.keys(type.config) : [];
     else Object.assign(params, { action, mcu: mcu(), settings });
     try {
-      const result = await api(action === 'config' ? 'boards/config' : 'boards/firmware', params);
+      const result = await api(action === 'connect' ? 'boards/switch' : action === 'config' ? 'boards/config' : 'boards/firmware', params);
       if (!box.isConnected) return;
       body.inert = pending = false;
+      put(error);
       job = S.jobs.find((j) => j.id === result.id) || result;
       progress();
       if (job?.state === 'running') {
@@ -359,9 +438,19 @@ function open(data, first, next) {
     dispose();
     term = null;
     dispose = () => {};
+    if (job.kind === 'firmware' && job.state === 'done' && !job.result) {
+      // No serial device to wait for: carry on with the search in this window.
+      if (board) { later(board.key); initial.add(board.key); }
+      onBus = settings.connection;
+      settings = {};
+      board = job = null;
+      draw();
+      return;
+    }
     if (job.kind === 'firmware' && job.state === 'done') {
-      const found = data.items.find((b) => b.path === job.result);
-      if (found && found.chip === mcu() && !found.used_by.length) {
+      const found = job.result && data.items.find((b) => b.path === job.result || b.uuid === job.result);
+      if (found?.state === 'katapult') settings.bootloader = type.katapult || chips[mcu()].katapult;
+      if (found && (onCan(found) || found.chip === mcu()) && !found.used_by.length) {
         if (board) later(board.key);
         board = found;
         job = null;
@@ -379,22 +468,38 @@ function open(data, first, next) {
   }
 
   function config() {
+    const list = mine();
+    if (chosen !== board.key || target && !list.some((m) => same(m, target))) {
+      target = list.find((m) => m.section === moving?.section) || (list.length === 1 && !list[0].can ? list[0] : null);
+    }
+    const which = list.length > 0 && h('label', { class: 'field' }, h('span', {}, t('can.use_for')),
+      h('select', { name: 'target', onchange: (e) => { target = list[e.target.selectedIndex - 1] || null; chosen = board.key; draw(); } },
+        h('option', { selected: !target }, t('can.new_mcu')),
+        list.map((m) => h('option', { selected: same(m, target) }, t('can.keep_mcu', { name: '[' + m.section + ']' })))));
+    if (target) {
+      const line = onCan(board) ? data.can_base.split('\n')[1].replace('{uuid}', () => board.uuid)
+        .replace('{interface}', () => board.interface === 'can0' ? '' : '\ncanbus_interface: ' + board.interface) : 'serial: ' + board.path;
+      return [h('h3', {}, t('boards.preview', { name: data.name })), which,
+        h('pre', { class: 'console' }, `[${target.section}]\n- ${target.can ? 'canbus_uuid' : 'serial'}: ${target.path}\n+ ${line.replace('\n', '\n+ ')}`),
+        h('small', {}, t('can.kept')), button(t('can.save'), () => start('connect'), { kind: 'main' })];
+    }
     const preview = h('pre', { class: 'console' });
     const save = button(t('boards.save'), () => start('config'), { kind: 'main' });
     const change = () => {
       save.disabled = !nameOK();
-      const parts = [data.base, ...(accel ? Object.entries(type.config).flatMap(([chip, text]) => [text, data.hint.replace('{chip}', chip)]) : [])];
-      preview.textContent = (data.header + parts.join('\n\n') + '\n').replaceAll('{name}', () => name).replace('{path}', () => board.path);
+      const parts = [onCan(board) ? data.can_base : data.base, ...(accel ? Object.entries(type.config).flatMap(([chip, text]) => [text, data.hint.replace('{chip}', chip)]) : [])];
+      preview.textContent = (data.header + parts.join('\n\n') + '\n').replaceAll('{name}', () => name).replace('{path}', () => board.path)
+        .replace('{uuid}', () => board.uuid).replace('{interface}', () => board.interface === 'can0' ? '' : '\ncanbus_interface: ' + board.interface);
     };
     change();
-    return [h('h3', {}, t('boards.preview', { name: data.name })), field(change),
+    return [h('h3', {}, t('boards.preview', { name: data.name })), which, field(change),
       type?.config && h('label', { class: 'check' }, h('input', { type: 'checkbox', checked: accel,
         onchange: (e) => { accel = e.target.checked; change(); } }), t('boards.accel', { chip: Object.keys(type.config).join(', ').toUpperCase() })),
       example(), preview, h('small', {}, t('boards.backup')), save];
   }
 
   const buttons = () => [type.picture && boardPicture(type.picture),
-    type.flash !== 'sd' && buttonSteps(type, mcu() || '')];
+    type.flash !== 'sd' && !onCan(board) && buttonSteps(type, mcu() || '')];
 
   function instructions() {
     const chip = mcu() || '';
@@ -402,8 +507,8 @@ function open(data, first, next) {
       : chip.startsWith('rp') ? 'boards.pico' : 'boards.maker');
     const pages = type.pages || [{ name: t('boards.search'),
       url: 'https://duckduckgo.com/?q=' + encodeURIComponent((type.id === 'other' ? chip : type.name) + ' pinout boot button') }];
-    return [type.check && note('', t('boards.check')), h('p', {}, t(key)),
-      type.can && h('small', {}, t('boards.can')),
+    return [type.check && note('', t('boards.check')), !onCan(board) && h('p', {}, t(key)),
+      type.can && (onCan(board) || settings.connection === 'can') && note('', t('can.wiring')),
       h('div', { class: 'row' }, pages.map((p) => h('a', { class: 'btn small',
         href: p.url, target: '_blank', rel: 'noopener noreferrer' }, p.name)))];
   }
@@ -416,7 +521,7 @@ function open(data, first, next) {
     let complete = true;
     let unsupported = false;
     function ask(key, options, value, format = String) {
-      const label = t(`boards.${key}`);
+      const label = t(['can', 'can_rx', 'can_tx', 'speed'].includes(key) ? `can.${{ can: 'pins' }[key] || key}` : `boards.${key}`);
       if (value != null) {
         if (!options.includes(value)) unsupported = true;
         fields.push(h('small', {}, label, ' · ', format(value)));
@@ -446,32 +551,74 @@ function open(data, first, next) {
     if (type.manual) return [fields, note('', t('boards.extra'))];
     if (!spec) return [fields, (chip || !models.length) && note('', t('boards.unsupported'))];
 
-    const boot = type[state] ?? type.bootloader;
+    // Over the bus Katapult writes, also when Klipper answers now.
+    const bus = onCan(here);
+    // Without known pins a finished board with an RP2040 is a USB board.
+    const usbOnly = spec.can === 'gpio' && !type.can && type.id !== type.mcu && data.types.some((p) => p.id === type.id);
+    const links = usbOnly ? ['usb'] : ['usb', ...(spec.can?.length ? ['can'] : []), ...(spec.bridge?.length ? ['bridge'] : [])];
+    const link = bus ? 'can' : links.includes(settings.connection) ? settings.connection : 'usb';
+    const reset = (connection) => {
+      const { mcu: picked, bootloader, crystal } = settings;
+      settings = JSON.parse(JSON.stringify({ mcu: picked, bootloader, crystal, connection }));
+      draw();
+    };
+    if (type.can && !bus) {
+      // This board can do both. Ask, never assume.
+      const asked = settings.connection;
+      fields.push(h('strong', {}, t('can.ask')), h('div', { class: 'row' }, ['usb', 'can'].map((v) =>
+        Object.assign(button(t(`can.link_${v}`), () => reset(v), { kind: asked === v ? 'main' : '' }), { ariaPressed: String(asked === v) }))));
+      if (!asked) return [fields, h('small', {}, t('can.ask_hint'))];
+    } else if (links.length > 1 && !bus) {
+      fields.push(h('label', { class: 'field' }, h('span', {}, t('can.connection')),
+        h('select', { name: 'connection', onchange: (e) => {
+          reset(links[e.target.selectedIndex]);
+          body.querySelector('select[name=connection]')?.focus();
+        } }, links.map((v) => h('option', { selected: v === link }, t(`can.link_${v}`))))));
+    }
+    const boot = bus || state === 'katapult' ? type.katapult : type[state] ?? type.bootloader;
     if (boot != null) delete settings.bootloader;
     const offset = boot ?? settings.bootloader;
     if (spec.bootloader) ask('bootloader', spec.bootloader, boot, (v) => v ? v + ' KiB' : t('boards.zero'));
+    const before = complete;
+    complete = true;
     if (spec.crystal) ask('crystal', spec.crystal, type.crystal, (v) => v === 'internal' ? t('boards.internal') : v + ' MHz');
-    const uart = type.serial?.length || spec.usb?.length === 0;
-    if (uart) ask('serial', (spec.serial || []).filter((v) => !type.serial?.length || type.serial.includes(v)));
+    const uart = link === 'usb' && (type.serial?.length || spec.usb?.length === 0);
+    if (link !== 'usb') {
+      const network = data.can.find((i) => i.name === here?.interface);
+      if (!network?.bridge) settings.speed ??= network?.speed || data.speeds[0];
+      else fields.push(h('small', {}, t('can.bridge_speed')));
+      const pins = spec.can === 'gpio';
+      if (type.can) fields.push(h('small', {}, t('can.pins'), ' · ', type.can));
+      else if (pins) for (const key of ['can_rx', 'can_tx']) ask(key, Array.from({ length: 30 }, (_, i) => i), null, (v) => 'gpio' + v);
+      else ask('can', spec[link], null);
+      if (pins && settings.can_rx != null && settings.can_rx === settings.can_tx) complete = false;
+      ask('speed', data.speeds, null, kbit);
+    } else if (uart) ask('serial', (spec.serial || []).filter((v) => !type.serial?.length || type.serial.includes(v)));
     else if (spec.usb) ask('usb', spec.usb, type.usb);
+    const others = complete;
+    complete &&= before;
     if (unsupported) return [fields, note('', t('boards.unsupported'))];
     const sd = type.flash === 'sd';
     const update = state === 'klipper' && chip === here.chip && here.path && !type.no_make && !sd
       && spec.update.includes(offset ?? null);
     const dfu = state === 'dfu';
-    const katapult = state === 'katapult';
+    const katapult = state === 'katapult' || bus;
     const pico = state?.startsWith('rp');
     const mode = (b) => b.state.startsWith('rp') ? 'pico' : b.state;
-    const many = (dfu || katapult || pico) && data.items.filter((b) => mode(b) === mode(here)).length > 1;
-    const direct = !uart && !many && !here?.used_by.length && !here?.missing.length
+    const many = !bus && (dfu || katapult || pico) && data.items.filter((b) => mode(b) === mode(here)).length > 1;
+    const adapter = bus && data.can.some((i) => i.bridge === here.uuid);
+    const direct = !uart && !many && !adapter && !here?.used_by.length && !here?.missing.length
       && (update || dfu || (pico && offset === 0)
-      || (katapult && here.path && offset && here.flashtool));
+      || (katapult && (here.path || bus) && offset && here.flashtool));
     const build = button(t(sd && type.filename ? 'boards.sd' : 'boards.build'), () => start('download'), { disabled: !complete });
     const flash = button(t(update ? 'boards.upgrade' : 'boards.flash'), () => start(update ? 'update' : 'flash'),
       { kind: 'main', disabled: !complete || !nameOK() });
-    const warning = dfu && offset ? t('boards.keep', { address: '0x' + (0x8000000 + offset * 1024).toString(16) })
+    const warning = bus ? t('can.flash', { offset }) : dfu && offset ? t('boards.keep', { address: '0x' + (0x8000000 + offset * 1024).toString(16) })
       : t(update ? 'boards.replace' : katapult ? 'boards.katapult' : dfu ? 'boards.dfu' : 'boards.bootsel', { offset });
     const missing = here?.missing || [];
+    // Katapult has its own place in the flash, so the offset asked above does not matter here.
+    const ready = complete || (spec.katapult && spec.bootloader && settings.bootloader == null && boot == null && others);
+    const first = (dfu || pico) && !uart && !many && !sd && spec.katapult && !here.used_by.length && !missing.length;
     const cmd = 'sudo apt install ' + missing.join(' ');
     return [fields, type.file && h('small', {}, t('boards.method'), ' · ', type.flash || t('boards.unstated'),
       sd && ' · ' + (type.filename || t('boards.unstated'))),
@@ -481,6 +628,11 @@ function open(data, first, next) {
       button(t('boards.copy'), () => copyText(cmd)),
       S.terminal && button(t('nav.terminal'), () => { finish(); go('#/terminal'); }))),
     direct && complete && note('warn', warning),
+    link !== 'usb' && direct && complete && !bus && note('', t(link === 'bridge' ? 'can.bridge' : 'can.after')),
+    link !== 'usb' && !bus && !isUp(data) && link !== 'bridge' && note('', t('can.none_yet')),
+    first && [h('small', {}, t('can.katapult')), button(t('can.katapult_first'), () => start('katapult'), { disabled: !ready || !nameOK() })],
+    adapter && note('', t('error.can_bridge')),
+    bus && !offset && settings.bootloader === 0 && note('warn', t('error.can_offset')),
     direct && !update && field(() => { flash.disabled = !complete || !nameOK(); }),
     h('div', { class: 'row' }, direct && flash, build)];
   }
@@ -530,14 +682,16 @@ function open(data, first, next) {
       h('select', { onchange: identify },
         h('option', { value: '', disabled: true, selected: !selected }, t('boards.select_device')),
         rule.options.map((o) => h('option', { value: o.id, selected: o === selected }, o.name))));
-    const info = [!board.detected.startsWith('usb-') && h('small', {}, t('boards.recognized', { by: board.detected })), select];
+    const info = [board.detected && !board.detected.startsWith('usb-') && h('small', {}, t('boards.recognized', { by: board.detected })), select];
     if (rule.ask && !selected) return info;
     if (selected?.id === 'mcu') return info;
     const offer = selected || rule;
+    const network = rule.id === 'can' && canNetwork(data, () => update(data, true), finish,
+      (b) => { later(board.key); close(); open(data, b, next, moving); });
     const text = offer.config?.replaceAll('{name}', () => name).replaceAll('{path}', () => board.path || '<path>');
     const step = selected?.id || rule.id;
     const rows = offer.addons.map((id) => addonRow(id, id === offer.plan && text)).filter(Boolean);
-    return [info, rule.id === 'nfc' && note('warn', t('boards.reader')),
+    return [info, network, rule.id === 'nfc' && note('warn', t('boards.reader')),
       rule.id === 'nevermore' && !board.path && note('warn', t('boards.nevermore')),
       text && [h('pre', { class: 'console' }, text), button(t('boards.copy_config'), () => copyText(text)),
         h('small', {}, t(offer.addons.length ? 'boards.fill' : 'boards.main'))],
@@ -560,12 +714,18 @@ function open(data, first, next) {
       put(body, device());
       return;
     }
-    const status = type && known && h('small', {}, known);
+    if (onBus && !board) {
+      put(body, note('good', t('can.flashed')), h('p', {}, t(onBus === 'bridge' ? 'can.next_bridge' : 'can.next')),
+        !data.can.length && note('', t('can.none_yet')),
+        canNetwork(data, () => update(data, true), finish, (b) => { board = b; onBus = null; draw(); }));
+      return;
+    }
+    const status = !type && moving ? note('', t('can.change_how', { name: '[' + moving.section + ']' })) : type && known && h('small', {}, known, onCan(board) && ' · ' + identity(board));
     if (board?.state === 'klipper') {
       const expanded = body.querySelector('.firmware')?.open;
       put(body, board.device && device(), status, picker(),
         here?.used_by.length ? [note('', t('boards.used', { names: here.used_by.join(', ') })), example()]
-          : here?.path ? config() : note('', t('boards.wait_serial')),
+          : here?.path || (onCan(here) && here.state === 'klipper') ? config() : note('', t('boards.wait_serial')),
         type && h('details', { class: 'firmware', open: expanded },
           h('summary', {}, t('boards.firmware')), h('div', { class: 'stack' }, firmware(here))));
       return;
@@ -587,7 +747,8 @@ function open(data, first, next) {
       if (type && !fits(type, here)) { type = null; accel = false; settings = {}; }
     }
     // DFU has a different serial. Show the new identity before asking to flash.
-    if (type && !here && (!board || ['unknown', 'katapult'].includes(board.state))) {
+    // While waiting for a board on the bus, only the user can say which one it is.
+    if (type && !here && !onBus && (!board || ['unknown', 'katapult'].includes(board.state))) {
       const found = data.items.filter((b) => !b.device && !initial.has(b.key) && !b.used_by.length && !b.ignored
         && b.state !== 'unknown' && fits(type, b));
       if (found.length === 1) board = found[0];
