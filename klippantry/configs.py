@@ -14,6 +14,8 @@ from .util import UserError, expand, read_json, write_json, write_text
 
 SECTION = re.compile(r"^\[([^\]]+)\]", re.M)
 SAVED = re.compile(r"^#\*# \[([^\]]+)\]")     # Klipper's SAVE_CONFIG block
+SENSOR_OFF = re.compile(r"^[ \t]*#[# \t]*\[((?:adxl345|lis2dw|lis3dh|mpu9250|icm20948|"
+                        r"resonance_tester)(?:[ \t][^\]\n]*)?)\]", re.M)
 BACKUP_NAME = re.compile(r"^\d{8}-\d{6}-[a-z0-9-]*$")
 MAIN = ("printer.cfg", "moonraker.conf")
 FOLDER = "klippantry"
@@ -84,6 +86,18 @@ class Configs:
                     name = " ".join(match.group(1).split())
                     result.setdefault(name, []).append((str(path), number))
         return result
+
+    def sensor_off(self):
+        """An accelerometer the user has commented out between measurements:
+        {"file": ..., "sections": [...]}, or None."""
+        seen = {}
+        self._walk(self.dir / "printer.cfg", seen)
+        for path in seen.values():
+            text = path.read_text(encoding="utf-8", errors="replace")
+            names = [" ".join(m.split()) for m in SENSOR_OFF.findall(text)]
+            if any(not n.startswith("resonance") for n in names):
+                return {"file": path.name, "sections": list(dict.fromkeys(names))}
+        return None
 
     # ---- managed files ----------------------------------------------------
     def _include(self, main, line):

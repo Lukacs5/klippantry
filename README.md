@@ -99,7 +99,7 @@ Do not put either on the internet; use a VPN.
 
 Mainsail's settings have the theme (Klippantry's yellow one, Mainsail's own and the
 others), colours, corner radius, panel opacity and a page pattern. The added pages
-follow them.
+follow them. An ordinary Mainsail on the same printer shares these settings.
 
 ## How it is built
 

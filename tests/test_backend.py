@@ -21,6 +21,7 @@ from klippantry import boardfiles
 from klippantry.boardconfig import CHIPS, choices, settings
 from klippantry.boards import RULES, devices
 from klippantry.catalog import Catalog
+from klippantry.configs import Configs
 from klippantry.contents import contents
 from klippantry.jobs import Job, JobFailed, Jobs
 from klippantry.pages import menu
@@ -89,6 +90,22 @@ F6 = """# This file contains common pin mappings for a Fysetc F6 board.
 
 # See docs/Config_Reference.md for a description of parameters.
 """
+
+class SensorOff(unittest.TestCase):
+    def test_commented_out_accelerometer(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            configs = Configs(root, root / "backup")
+            (root / "old.cfg").write_text("#[adxl345]\n")      # not included
+            (root / "printer.cfg").write_text("[include shaper.cfg]\n#[include old.cfg]\n")
+            (root / "shaper.cfg").write_text(
+                "###adxl fly\n#[mcu adxl]\n#[adxl345]\n#cs_pin: a:b\n"
+                "# [resonance_tester]\n#[adxl345]\n[input_shaper]\n")
+            self.assertEqual(configs.sensor_off(), {
+                "file": "shaper.cfg", "sections": ["adxl345", "resonance_tester"]})
+            (root / "shaper.cfg").write_text("#[resonance_tester]\n[adxl345]\n")
+            self.assertIsNone(configs.sensor_off())
+
 
 class BoardFiles(unittest.TestCase):
     def test_defaults(self):

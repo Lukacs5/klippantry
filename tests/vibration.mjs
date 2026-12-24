@@ -35,6 +35,12 @@ const base = { kinematics: 'corexy', accelerometers: [], probes: [], tester: nul
 const ids = (more) => advice({ ...base, ...more }).map((a) => a.id);
 assert.deepEqual(ids({}), ['no_accel']);
 assert.match(advice({ ...base, probes: [{ name: 'Beacon' }] })[0].copy, /accel_chip: beacon\nprobe_points: 175, 175, 20/);
+const set = { shaper_type: 'mzv', shaper_freq_x: 68.6, shaper_freq_y: 35.8 };
+const off = { file: 'inputShaper.cfg', sections: ['adxl345', 'resonance_tester'] };
+assert.deepEqual(ids({ off }), ['accel_off']);
+assert.deepEqual(ids({ shaper: set }), ['shaper_set']);
+assert.deepEqual(advice({ ...base, off, shaper: set })[0].vars, { list: 'X MZV 68.6 Hz, Y MZV 35.8 Hz', file: 'inputShaper.cfg' });
+assert.deepEqual(ids({ shaper: { shaper_type: 'mzv', shaper_freq_x: 0 } }), ['no_accel']);
 const chip = { accelerometers: [{ section: 'adxl345' }] };
 assert.deepEqual(ids(chip), ['no_tester']);
 const ready = { ...chip, tester: { accel_chip: 'adxl345' } };

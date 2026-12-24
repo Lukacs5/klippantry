@@ -2,11 +2,15 @@
 // saved runs. No page, no server: everything comes in through `f`.
 //   f.kinematics, f.accelerometers, f.probes, f.tester, f.shaper, f.maxAccel, f.center
 //   f.noise {worst}, f.belts {time, similarity, shift}, f.found {x: {name, freq, vibrations, maxAccel}, y}, f.foundAt
+//   f.off {file, sections}  accelerometer commented out in the configuration
 //   f.repaired  when work on the mechanics was last ticked off, f.missing(id) add-on not installed, f.drivers
 // → [{ id, level, vars, run | copy | addons | href }], most important first
 const GUIDE = 'https://www.klipper3d.org/Measuring_Resonances.html';
 const up = (s) => String(s || '').toUpperCase();
 const configured = (shaper, axis) => ({ name: shaper?.[`shaper_type_${axis}`] || shaper?.shaper_type || 'mzv', freq: +shaper?.[`shaper_freq_${axis}`] || 0 });
+
+export const shaperText = (shaper) => ['x', 'y'].filter((a) => configured(shaper, a).freq)
+  .map((a) => { const c = configured(shaper, a); return `${up(a)} ${up(c.name)} ${c.freq} Hz`; }).join(', ');
 
 export function advice(f) {
   const out = [];
@@ -17,6 +21,8 @@ export function advice(f) {
   if (!f.accelerometers.length) {
     if (has('Beacon')) say('beacon_accel', 'warn', {}, { copy: `[resonance_tester]\naccel_chip: beacon\n${point}` });
     else if (has('Cartographer')) say('carto_accel', 'warn', {}, { href: 'https://docs.cartographer3d.com' });
+    else if (shaperText(f.shaper)) say(f.off ? 'shaper_set_off' : 'shaper_set', '', { list: shaperText(f.shaper), file: f.off?.file }, f.off ? {} : { href: GUIDE });
+    else if (f.off) say('accel_off', 'warn', { file: f.off.file }, {});
     else say('no_accel', 'warn', {}, { href: GUIDE });
     return out;
   }
@@ -41,7 +47,7 @@ export function advice(f) {
   const set = ['x', 'y'].filter((a) => configured(f.shaper, a).freq);
   if (!axes.length) {
     if (!set.length) say('shaper', 'warn', {}, { run: 'shaper' });
-    else say('shaper_unknown', '', { list: set.map((a) => { const c = configured(f.shaper, a); return `${up(a)} ${up(c.name)} ${c.freq} Hz`; }).join(', ') }, { run: 'shaper' });
+    else say('shaper_unknown', '', { list: shaperText(f.shaper) }, { run: 'shaper' });
   } else if (f.repaired > f.foundAt) say('shaper_old', 'warn', {}, { run: 'shaper' });
   else {
     const differ = axes.filter((a) => { const c = configured(f.shaper, a); return c.name !== f.found[a].name || Math.abs(c.freq - f.found[a].freq) > 0.02 * f.found[a].freq; });

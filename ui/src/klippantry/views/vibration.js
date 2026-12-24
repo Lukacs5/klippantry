@@ -34,11 +34,11 @@ export default async function vibration(ctx, wanted) {
   const log = h('div', { class: 'console', hidden: true });
   const next = h('section', { class: 'panel' });
   const sensors = h('section', { class: 'panel' });
-  let items = []; let loose = []; let open = wanted;
+  let items = []; let loose = []; let off = null; let open = wanted;
 
   async function load(id) {
     const data = await api('measurements');
-    items = data.items.filter((m) => m.kind !== 'mesh'); loose = data.loose; S.measuring = data.running;
+    items = data.items.filter((m) => m.kind !== 'mesh'); loose = data.loose; off = data.sensor_off; S.measuring = data.running;
     open = items.find((m) => m.id === (id || open))?.id || items[0]?.id;
     drawRuns(); drawList(); drawSensors(); drawNext(); await show();
   }
@@ -51,7 +51,9 @@ export default async function vibration(ctx, wanted) {
   function drawRuns() {
     const ready = S.klippy === 'ready' && !isBusy() && !S.measuring;
     if (!hasSection('resonance_tester')) {
-      put(runs, h('h2', {}, t('vibration.no_sensor')), h('p', {}, t(accelerometers().length ? 'vibration.no_tester_text' : 'vibration.no_sensor_text')),
+      const gone = !accelerometers().length;
+      put(runs, h('h2', {}, t(gone && off ? 'vibration.sensor_off' : 'vibration.no_sensor')),
+        h('p', {}, gone && off ? t('vibration.sensor_off_text', { file: off.file, list: off.sections.map((s) => `[${s}]`).join(', ') }) : t(gone ? 'vibration.no_sensor_text' : 'vibration.no_tester_text')),
         h('div', {}, h('a', { class: 'btn', href: 'https://www.klipper3d.org/Measuring_Resonances.html', target: '_blank', rel: 'noopener noreferrer' }, icon('link', 16), t('vibration.guide'))));
       return;
     }
@@ -85,7 +87,7 @@ export default async function vibration(ctx, wanted) {
     const c = S.config || {}; const middle = (a) => ((c[`stepper_${a}`]?.position_max ?? 200) + Math.max(0, c[`stepper_${a}`]?.position_min ?? 0)) / 2;
     const care = setting('care'); const levels = noise1 ? noiseRows(noise1).flatMap((r) => r.slice(1)) : [];
     const list = S.klippy === 'disconnected' ? [] : advice({
-      kinematics: c.printer?.kinematics || '', accelerometers: accelerometers(), probes: probes(), tester: c.resonance_tester, shaper: c.input_shaper, maxAccel: c.printer?.max_accel,
+      kinematics: c.printer?.kinematics || '', accelerometers: accelerometers(), probes: probes(), tester: c.resonance_tester, off, shaper: c.input_shaper, maxAccel: c.printer?.max_accel,
       center: [middle('x'), middle('y')], noise: levels.length ? { worst: Math.max(...levels) } : null, belts: curves2 && { time: pair.time, ...compareBelts(...curves2) },
       found, foundAt, repaired: Math.max(0, ...MECHANICAL.filter((id) => id !== 'belt-check').map((id) => care[id]?.time || 0)),
       missing: (id) => !(id in S.installed), drivers: drivers().length > 0 });
