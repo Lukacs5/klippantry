@@ -1,0 +1,896 @@
+[
+ {
+  "id": "a-better-print-start-macro",
+  "name": "A better print_start macro (jontek2)",
+  "repo": "https://github.com/jontek2/A-better-print_start-macro",
+  "category": "macros",
+  "kind": "docs",
+  "summary": "A guide with a copy-paste print start macro for Voron printers that receives temperatures from the slicer and handles heat soak, gantry levelling, mesh and purge.",
+  "why": "For building your own readable start macro that you copy into the config and adapt.",
+  "stars": 764,
+  "last_push": "2025-11-23",
+  "license": null,
+  "status": "slow",
+  "archived": false,
+  "hardware": [
+   "chamber thermistor",
+   "Voron-style printer"
+  ],
+  "requires": [],
+  "recommends": [
+   {
+    "id": "klipper-adaptive-meshing-purging",
+    "reason": "Referenced for adaptive purge"
+   }
+  ],
+  "conflicts": [],
+  "replaces": [],
+  "touches": [
+   "printer.cfg"
+  ],
+  "firmware_support": {
+   "klipper": true,
+   "kalico": null
+  },
+  "printer_cfg": null,
+  "update_manager": null,
+  "install": {
+   "method": "manual",
+   "needs_sudo": false,
+   "guide": "https://github.com/jontek2/A-better-print_start-macro#readme"
+  },
+  "services": [],
+  "restart": "klipper",
+  "gcode_commands": [
+   "PRINT_START"
+  ],
+  "risk": "medium",
+  "caveats": "No installer and no license file. Assumes sections named chamber and nevermore. Must be edited per machine; not suitable for one-click install.",
+  "sources": [
+   "https://github.com/jontek2/A-better-print_start-macro"
+  ]
+ },
+ {
+  "id": "demon-klipper-essentials-unified",
+  "name": "Demon Klipper Essentials Unified",
+  "repo": "https://github.com/3DPrintDemon/Demon_Klipper_Essentials_Unified",
+  "category": "macros",
+  "kind": "macros",
+  "summary": "Large macro suite with adaptive print start, heat soak, purge, filament change and many safety and convenience features.",
+  "why": "For users who want one feature-rich macro system and are willing to spend time on setup and tuning.",
+  "stars": 333,
+  "last_push": "2026-12-15",
+  "license": "GPL-3.0",
+  "status": "active",
+  "archived": false,
+  "hardware": [],
+  "requires": [],
+  "recommends": [
+   {
+    "id": "gcode-shell-command",
+    "reason": "Optional: enables automatic user-file updates"
+   },
+   {
+    "id": "mainsail-config",
+    "reason": "Its _CLIENT_VARIABLE settings are used by the macros"
+   }
+  ],
+  "conflicts": [
+   {
+    "id": "klippain",
+    "reason": "Full macro pack that overrides the same base macros (start/end, pause, homing)"
+   },
+   {
+    "id": "klipper-macros",
+    "reason": "Full macro pack that overrides the same base macros (start/end, pause, homing)"
+   },
+   {
+    "id": "printcfg",
+    "reason": "Full macro pack that overrides the same base macros (start/end, pause, homing)"
+   }
+  ],
+  "replaces": [],
+  "touches": [
+   "printer.cfg",
+   "moonraker.conf"
+  ],
+  "firmware_support": {
+   "klipper": true,
+   "kalico": null
+  },
+  "printer_cfg": "[save_variables]\nfilename = ~/demon_vars.cfg\n\n[force_move]\nenable_force_move: True\n\n[include ./Demon_Klipper_Essentials_Unified/*.cfg]\n[include ./Demon_User_Files/*.cfg]",
+  "update_manager": "[update_manager Demon_Klipper_Essentials_Unified]\ntype: git_repo\npath: ~/printer_data/config/Demon_Klipper_Essentials_Unified\norigin: https://github.com/3DPrintDemon/Demon_Klipper_Essentials_Unified.git\nprimary_branch: main\nis_system_service: False\nmanaged_services: klipper",
+  "install": {
+   "method": "script",
+   "clone_dir": "~/printer_data/config/Demon_Klipper_Essentials_Unified",
+   "script": "Other_Files/Demon_Install_Script/Demon_Klipper_Essentials_Installer.sh",
+   "interactive": true,
+   "needs_sudo": false,
+   "guide": "https://github.com/3DPrintDemon/Demon_Klipper_Essentials_Unified/blob/main/Documentation/INSTALL_INSTRUCTIONS/General_Setup_For_All_Printers/INSTALL_INSTRUCTIONS.md"
+  },
+  "services": [],
+  "restart": "klipper",
+  "gcode_commands": [],
+  "risk": "high",
+  "caveats": "Installer only downloads files; many manual printer.cfg edits are required (idle_timeout, firmware_retraction, comment out other macro files and save_variables). Re-running moves the old folder aside and replaces Demon_User_Files (copies kept). Some features need OrcaSlicer 2.3.2. Installer is interactive (Installer_Bridge.sh prompts).",
+  "sources": [
+   "https://github.com/3DPrintDemon/Demon_Klipper_Essentials_Unified",
+   "https://raw.githubusercontent.com/3DPrintDemon/Demon_Klipper_Essentials_Unified/main/Other_Files/Demon_Install_Script/Demon_Klipper_Essentials_Installer.sh"
+  ]
+ },
+ {
+  "id": "dynamicmacros",
+  "name": "Dynamic Macros",
+  "repo": "https://github.com/3DCoded/DynamicMacros",
+  "category": "macros",
+  "kind": "klipper-extra",
+  "summary": "Klipper extra that reloads macro files without restarting Klipper and adds Python and recursion features to macros.",
+  "why": "Saves a lot of time while developing and debugging macros.",
+  "stars": 79,
+  "last_push": "2026-09-14",
+  "license": "GPL-3.0",
+  "status": "active",
+  "archived": false,
+  "hardware": [],
+  "requires": [],
+  "recommends": [],
+  "conflicts": [],
+  "replaces": [],
+  "touches": [
+   "klipper-extras",
+   "printer.cfg",
+   "moonraker.conf"
+  ],
+  "firmware_support": {
+   "klipper": true,
+   "kalico": null
+  },
+  "printer_cfg": "[dynamicmacros]\nconfigs: dynamic.cfg",
+  "update_manager": "[update_manager DynamicMacros]\ntype: git_repo\npath: ~/DynamicMacros\norigin: https://github.com/3DCoded/DynamicMacros.git\nprimary_branch: main\nis_system_service: False\ninstall_script: install.sh",
+  "install": {
+   "method": "script",
+   "clone_dir": "~/DynamicMacros",
+   "script": "install.sh",
+   "interactive": false,
+   "needs_sudo": false,
+   "links": [
+    {
+     "src": "dynamicmacros.py",
+     "dst": "klipper/klippy/extras/dynamicmacros.py"
+    }
+   ],
+   "guide": "https://docs.3dcoded.xyz/DynamicMacros/setup/"
+  },
+  "services": [],
+  "restart": "klipper",
+  "gcode_commands": [
+   "DYNAMIC_MACRO"
+  ],
+  "risk": "medium",
+  "caveats": "install.sh makes a hard link, so it must be re-run after updates (restart Klipper with sudo service klipper restart). Allows Python inside macros. Unofficial extension.",
+  "sources": [
+   "https://github.com/3DCoded/DynamicMacros",
+   "https://docs.3dcoded.xyz/DynamicMacros/setup/"
+  ],
+  "tested": "2026-12-23"
+ },
+ {
+  "id": "fluidd-config",
+  "name": "Fluidd config (client macros)",
+  "repo": "https://github.com/fluidd-core/fluidd-config",
+  "category": "macros",
+  "kind": "macros",
+  "summary": "Official Fluidd base macros for pause, resume, cancel and pause-at-layer.",
+  "why": "Provides the macros the Fluidd buttons rely on; many prebuilt images already include it.",
+  "stars": 25,
+  "last_push": "2024-11-24",
+  "license": "GPL-3.0",
+  "status": "slow",
+  "archived": false,
+  "hardware": [],
+  "requires": [],
+  "recommends": [],
+  "conflicts": [
+   {
+    "id": "mainsail-config",
+    "reason": "Defines the same PAUSE/RESUME/CANCEL_PRINT macros"
+   },
+   {
+    "id": "klippain",
+    "reason": "Ships its own versions of these macros"
+   }
+  ],
+  "replaces": [],
+  "touches": [
+   "printer.cfg",
+   "moonraker.conf"
+  ],
+  "firmware_support": {
+   "klipper": true,
+   "kalico": null
+  },
+  "printer_cfg": "[include fluidd.cfg]",
+  "update_manager": "[update_manager fluidd-config]\ntype: git_repo\nprimary_branch: master\npath: ~/fluidd-config\norigin: https://github.com/fluidd-core/fluidd-config.git\nmanaged_services: klipper",
+  "install": {
+   "method": "link",
+   "clone_dir": "~/fluidd-config",
+   "interactive": false,
+   "needs_sudo": false,
+   "links": [
+    {
+     "src": "fluidd.cfg",
+     "dst": "printer_data/config/fluidd.cfg"
+    }
+   ],
+   "guide": "https://github.com/fluidd-core/fluidd-config#readme"
+  },
+  "services": [],
+  "restart": "klipper",
+  "gcode_commands": [
+   "PAUSE",
+   "RESUME",
+   "CANCEL_PRINT",
+   "SET_PAUSE_NEXT_LAYER",
+   "SET_PAUSE_AT_LAYER"
+  ],
+  "risk": "low",
+  "caveats": "Included file is read-only by design; customise through _CLIENT_VARIABLE. Low commit activity because it is stable.",
+  "sources": [
+   "https://github.com/fluidd-core/fluidd-config"
+  ],
+  "tested": "2026-12-23"
+ },
+ {
+  "id": "gcode-shell-command",
+  "name": "G-Code Shell Command",
+  "repo": "https://github.com/dw-0/kiauh",
+  "category": "macros",
+  "kind": "klipper-extra",
+  "summary": "Klipper extension that lets G-code macros run Linux shell commands.",
+  "why": "Several add-ons (backup buttons, power-loss recovery) depend on it.",
+  "stars": 4633,
+  "last_push": "2026-11-10",
+  "license": "GPL-3.0",
+  "status": "active",
+  "archived": false,
+  "hardware": [],
+  "requires": [],
+  "recommends": [],
+  "conflicts": [
+   {
+    "id": "klippain",
+    "reason": "Klippain links its own copy of the same file"
+   }
+  ],
+  "replaces": [],
+  "touches": [
+   "klipper-extras",
+   "printer.cfg"
+  ],
+  "firmware_support": {
+   "klipper": true,
+   "kalico": null
+  },
+  "printer_cfg": null,
+  "update_manager": null,
+  "restart": "klipper",
+  "install": {
+   "method": "link",
+   "clone_dir": "~/kiauh",
+   "links": [
+    {
+     "src": "kiauh/extensions/gcode_shell_cmd/assets/gcode_shell_command.py",
+     "dst": "klipper/klippy/extras/gcode_shell_command.py"
+    }
+   ],
+   "guide": "https://github.com/dw-0/kiauh/blob/master/kiauh/extensions/gcode_shell_cmd/gcode_shell_cmd_extension.py"
+  },
+  "services": [],
+  "gcode_commands": [
+   "RUN_SHELL_COMMAND"
+  ],
+  "risk": "high",
+  "caveats": "Installed by copying a file from KIAUH into klippy/extras. Allows arbitrary commands from G-code. Several projects ship their own copy and overwrite each other. Repo stats are those of KIAUH, not a standalone project.",
+  "sources": [
+   "https://github.com/dw-0/kiauh"
+  ],
+  "tested": "2026-12-23"
+ },
+ {
+  "id": "hotend-fan-rpm-monitor",
+  "name": "Hotend fan failure monitor",
+  "repo": "https://github.com/AndrewEllis93/Print-Tuning-Guide",
+  "category": "macros",
+  "kind": "macros",
+  "summary": "Macro set that polls hotend fan RPM and pauses the print when the fan stops.",
+  "why": "A dead hotend fan can cause severe clogs and damage; this catches it in time.",
+  "stars": 2159,
+  "last_push": "2025-03-14",
+  "license": null,
+  "status": "slow",
+  "archived": false,
+  "hardware": [
+   "3-wire hotend fan with tachometer wire",
+   "free input pin"
+  ],
+  "requires": [],
+  "recommends": [],
+  "conflicts": [],
+  "replaces": [],
+  "touches": [
+   "printer.cfg"
+  ],
+  "firmware_support": {
+   "klipper": true,
+   "kalico": null
+  },
+  "printer_cfg": "[include fan_tach_monitor.cfg]",
+  "update_manager": null,
+  "install": {
+   "method": "manual",
+   "guide": "https://github.com/AndrewEllis93/Print-Tuning-Guide/blob/main/articles/useful_macros/hotend_fan_monitoring.md"
+  },
+  "services": [],
+  "restart": "klipper",
+  "gcode_commands": [],
+  "risk": "low",
+  "caveats": "Copy macros/fan_tach_monitor.cfg next to printer.cfg, set tachometer_pin (with pull-up), min_rpm and your stoppage G-code. Repository has no license. 2-wire fans cannot be monitored.",
+  "sources": [
+   "https://github.com/AndrewEllis93/Print-Tuning-Guide"
+  ]
+ },
+ {
+  "id": "klippain",
+  "name": "Klippain",
+  "repo": "https://github.com/Frix-x/klippain",
+  "category": "macros",
+  "kind": "macros",
+  "summary": "A complete modular Klipper configuration with standard macros, calibration routines and hardware options, replacing the existing config.",
+  "why": "Use it when you want a complete, maintained config instead of assembling macros by hand; you still have to define your own board and hardware.",
+  "stars": 1213,
+  "last_push": "2026-12-21",
+  "license": "GPL-3.0",
+  "status": "active",
+  "archived": false,
+  "hardware": [],
+  "requires": [
+   {
+    "id": "klippain-shaketune",
+    "reason": "Installer runs the Shake&Tune install script at the end"
+   }
+  ],
+  "recommends": [
+   {
+    "id": "spoolman",
+    "reason": "Optional update/config include shipped with Klippain"
+   },
+   {
+    "id": "klipper-tmc-autotune",
+    "reason": "Optional include shipped with Klippain"
+   }
+  ],
+  "conflicts": [
+   {
+    "id": "demon-klipper-essentials-unified",
+    "reason": "Full macro pack that overrides the same base macros (start/end, pause, homing)"
+   },
+   {
+    "id": "klipper-macros",
+    "reason": "Full macro pack that overrides the same base macros (start/end, pause, homing)"
+   },
+   {
+    "id": "printcfg",
+    "reason": "Full macro pack that overrides the same base macros (start/end, pause, homing)"
+   },
+   {
+    "id": "mainsail-config",
+    "reason": "Klippain ships its own pause/resume/cancel macros"
+   },
+   {
+    "id": "fluidd-config",
+    "reason": "Klippain ships its own pause/resume/cancel macros"
+   },
+   {
+    "id": "gcode-shell-command",
+    "reason": "Klippain symlinks its own gcode_shell_command.py into klippy/extras, overwriting that file"
+   }
+  ],
+  "replaces": [],
+  "touches": [
+   "printer.cfg",
+   "moonraker.conf",
+   "klipper-extras",
+   "systemd",
+   "apt",
+   "klippy-env-pip"
+  ],
+  "firmware_support": {
+   "klipper": true,
+   "kalico": null
+  },
+  "printer_cfg": null,
+  "update_manager": "[update_manager Klippain]\ntype: git_repo\npath: ~/klippain_config\norigin: https://github.com/Frix-x/klippain.git\nprimary_branch: main\nmanaged_services: moonraker klipper\ninstall_script: install.sh",
+  "install": {
+   "method": "script",
+   "clone_dir": "~/klippain_config",
+   "script": "install.sh",
+   "interactive": true,
+   "needs_sudo": true,
+   "guide": "https://github.com/Frix-x/klippain#readme",
+   "uninstall": "uninstall.sh"
+  },
+  "services": [],
+  "restart": "both",
+  "gcode_commands": [],
+  "risk": "high",
+  "caveats": "Wipes and replaces the whole printer config (backup in ~/klippain_config_backups). Run as normal user; prompts read from /dev/tty so a real PTY is required. Documented install is wget | bash. update_manager block comes from the repo moonraker/base.conf. apt/pip touches are assumed from the chained Shake&Tune installer and were not inspected.",
+  "sources": [
+   "https://github.com/Frix-x/klippain",
+   "https://raw.githubusercontent.com/Frix-x/klippain/main/install.sh",
+   "https://raw.githubusercontent.com/Frix-x/klippain/main/moonraker/base.conf"
+  ]
+ },
+ {
+  "id": "klipper-adaptive-meshing-purging",
+  "name": "KAMP",
+  "repo": "https://github.com/kyleisah/Klipper-Adaptive-Meshing-Purging",
+  "category": "macros",
+  "kind": "macros",
+  "summary": "Macros for print-area-only bed meshing, adaptive purge lines and smart parking next to the print.",
+  "why": "Saves time and gives a cleaner start; mainly useful today for the adaptive purge and park.",
+  "stars": 2234,
+  "last_push": "2026-09-14",
+  "license": "GPL-3.0",
+  "status": "active",
+  "archived": false,
+  "hardware": [
+   "bed probe (only for adaptive meshing)"
+  ],
+  "requires": [
+   {
+    "id": "preprocess-cancellation",
+    "reason": "Needs exclude_object and object-labelled g-code"
+   }
+  ],
+  "recommends": [
+   {
+    "id": "klipper-adaptive-mesh",
+    "reason": "built-in alternative for the meshing part"
+   }
+  ],
+  "conflicts": [],
+  "replaces": [],
+  "touches": [
+   "printer.cfg",
+   "moonraker.conf"
+  ],
+  "firmware_support": {
+   "klipper": true,
+   "kalico": null
+  },
+  "printer_cfg": "[include KAMP_Settings.cfg]",
+  "update_manager": "[update_manager Klipper-Adaptive-Meshing-Purging]\ntype: git_repo\nchannel: dev\npath: ~/Klipper-Adaptive-Meshing-Purging\norigin: https://github.com/kyleisah/Klipper-Adaptive-Meshing-Purging.git\nmanaged_services: klipper\nprimary_branch: main",
+  "moonraker_cfg": "[file_manager]\nenable_object_processing: True",
+  "restart": "both",
+  "install": {
+   "method": "link",
+   "clone_dir": "~/Klipper-Adaptive-Meshing-Purging",
+   "interactive": false,
+   "needs_sudo": false,
+   "links": [
+    {
+     "src": "Configuration",
+     "dst": "printer_data/config/KAMP"
+    }
+   ],
+   "guide": "https://github.com/kyleisah/Klipper-Adaptive-Meshing-Purging#installation",
+   "copies": [
+    {
+     "src": "Configuration/KAMP_Settings.cfg",
+     "dst": "printer_data/config/KAMP_Settings.cfg"
+    }
+   ]
+  },
+  "services": [],
+  "gcode_commands": [
+   "LINE_PURGE",
+   "VORON_PURGE",
+   "SMART_PARK"
+  ],
+  "risk": "low",
+  "caveats": "Also copy Configuration/KAMP_Settings.cfg to the config folder and uncomment wanted includes. Slicer must label objects; purge needs max_extrude_cross_section: 5. Klipper now has adaptive meshing built in (BED_MESH_CALIBRATE ADAPTIVE=1), so enable Adaptive_Meshing.cfg only if you want KAMP's variant.",
+  "sources": [
+   "https://github.com/kyleisah/Klipper-Adaptive-Meshing-Purging"
+  ],
+  "tested": "2026-12-23"
+ },
+ {
+  "id": "klipper-hardware-controls",
+  "name": "Klipper Hardware Controls",
+  "repo": "https://github.com/IdleStep/Klipper-Hardware-Controls",
+  "category": "macros",
+  "kind": "macros",
+  "summary": "Reusable fan, chamber heater, LED, filament sensor and stepper macros configured by device names.",
+  "why": "As a common base for hardware control macros; required by Chamber Cooldown.",
+  "stars": 0,
+  "last_push": "2026-11-17",
+  "license": "GPL-3.0",
+  "status": "active",
+  "archived": false,
+  "hardware": [],
+  "requires": [],
+  "recommends": [],
+  "conflicts": [],
+  "replaces": [],
+  "touches": [
+   "printer.cfg",
+   "moonraker.conf"
+  ],
+  "firmware_support": {
+   "klipper": true,
+   "kalico": true
+  },
+  "printer_cfg": null,
+  "update_manager": "[update_manager Klipper-Hardware-Controls]\ntype: git_repo\nchannel: dev\npath: ~/printer_data/config/Klipper-Hardware-Controls\norigin: https://github.com/IdleStep/Klipper-Hardware-Controls.git",
+  "install": {
+   "method": "script",
+   "clone_dir": "~/printer_data/config/Klipper-Hardware-Controls",
+   "script": "install.py --dev",
+   "needs_sudo": false,
+   "guide": "https://github.com/IdleStep/Klipper-Hardware-Controls/blob/main/README.md",
+   "uninstall": "install.py --uninstall --no-update"
+  },
+  "services": [],
+  "restart": "both",
+  "gcode_commands": [],
+  "risk": "low",
+  "caveats": "Zero stars, new. Follows the main branch, because the latest release (v3.4.0) has no installer or uninstaller. Name your devices below the include in printer.cfg.",
+  "sources": [
+   "https://github.com/IdleStep/Klipper-Hardware-Controls",
+   "https://github.com/IdleStep/Klipper-Hardware-Controls/blob/main/README.md"
+  ],
+  "tested": "2026-12-23"
+ },
+ {
+  "id": "klipper-m300-beeper",
+  "name": "M300 beeper tunes (Klipper sample macro)",
+  "repo": "https://github.com/Klipper3d/klipper",
+  "category": "macros",
+  "kind": "macros",
+  "summary": "The official sample macro that adds M300 so a piezo buzzer can play tones and simple melodies.",
+  "why": "Audible notification at print end or on errors, plus simple tunes for fun.",
+  "builtin": "klipper",
+  "license": "GPL-3.0",
+  "status": "active",
+  "archived": false,
+  "hardware": [
+   "passive piezo buzzer on a PWM-capable pin"
+  ],
+  "requires": [],
+  "recommends": [],
+  "conflicts": [],
+  "replaces": [],
+  "touches": [
+   "printer.cfg"
+  ],
+  "firmware_support": {
+   "klipper": true,
+   "kalico": null
+  },
+  "printer_cfg": "[pwm_cycle_time BEEPER_pin]\npin: ar37\nvalue: 0\nshutdown_value: 0\ncycle_time: 0.001\n\n[gcode_macro M300]\ngcode:\n    {% set S = params.S|default(1000)|int %}\n    {% set P = params.P|default(100)|int %}\n    SET_PIN PIN=BEEPER_pin VALUE=0.5 CYCLE_TIME={ 1.0/S if S > 0 else 1 }\n    G4 P{P}\n    SET_PIN PIN=BEEPER_pin VALUE=0",
+  "update_manager": null,
+  "install": {
+   "method": "config-only",
+   "guide": "https://github.com/Klipper3d/klipper/blob/master/config/sample-macros.cfg"
+  },
+  "services": [],
+  "restart": "klipper",
+  "gcode_commands": [
+   "M300"
+  ],
+  "risk": "low",
+  "caveats": "Built into Klipper/Moonraker: nothing to clone; stars and push date are those of the host repo. The pin ar37 is a RAMPS example and must be changed. Pitch is not exact; active buzzers only beep. Fast melodies lag because G4 goes through the motion queue.",
+  "sources": [
+   "https://github.com/Klipper3d/klipper/blob/master/config/sample-macros.cfg"
+  ],
+  "tested": "2026-12-23"
+ },
+ {
+  "id": "klipper-macros",
+  "name": "klipper-macros (jschuh)",
+  "repo": "https://github.com/jschuh/klipper-macros",
+  "category": "macros",
+  "kind": "macros",
+  "summary": "Well-known macro collection with print start/end, purge lines, bed surface selection, layer-triggered commands and Marlin g-code compatibility.",
+  "why": "Gives a consistent, documented macro base, including pause at layer and per-build-sheet Z offsets.",
+  "stars": 1281,
+  "last_push": "2024-07-27",
+  "license": "GPL-3.0",
+  "status": "slow",
+  "archived": false,
+  "hardware": [],
+  "requires": [],
+  "recommends": [],
+  "conflicts": [
+   {
+    "id": "klippain",
+    "reason": "Full macro pack that overrides the same base macros (start/end, pause, homing)"
+   },
+   {
+    "id": "demon-klipper-essentials-unified",
+    "reason": "Full macro pack that overrides the same base macros (start/end, pause, homing)"
+   },
+   {
+    "id": "printcfg",
+    "reason": "Full macro pack that overrides the same base macros (start/end, pause, homing)"
+   },
+   {
+    "id": "mainsail-config",
+    "reason": "Overrides the same base macros"
+   },
+   {
+    "id": "fluidd-config",
+    "reason": "Overrides the same base macros"
+   }
+  ],
+  "replaces": [],
+  "touches": [
+   "printer.cfg",
+   "moonraker.conf"
+  ],
+  "firmware_support": {
+   "klipper": true,
+   "kalico": null
+  },
+  "printer_cfg": "[include klipper-macros/*.cfg]\n[pause_resume]\n[respond]\n[save_variables]\nfilename: ~/printer_data/variables.cfg\n[idle_timeout]\ngcode:\n  _KM_IDLE_TIMEOUT\n[virtual_sdcard]\npath: ~/gcode_files\non_error_gcode: CANCEL_PRINT\n[display_status]",
+  "update_manager": "[update_manager klipper-macros]\ntype: git_repo\norigin: https://github.com/jschuh/klipper-macros.git\npath: ~/printer_data/config/klipper-macros\nprimary_branch: main\nis_system_service: False\nmanaged_services: klipper",
+  "install": {
+   "method": "link",
+   "clone_dir": "~/printer_data/config/klipper-macros",
+   "interactive": false,
+   "needs_sudo": false,
+   "guide": "https://github.com/jschuh/klipper-macros#readme"
+  },
+  "services": [],
+  "restart": "klipper",
+  "gcode_commands": [
+   "PRINT_START",
+   "PRINT_END",
+   "CHECK_KM_CONFIG"
+  ],
+  "risk": "medium",
+  "caveats": "Forces a Klipper shutdown if required sections are missing. virtual_sdcard path in the sample must be adapted. homing_override users must rename G28 calls. Needs slicer start g-code changes. No commits since mid 2024.",
+  "sources": [
+   "https://github.com/jschuh/klipper-macros"
+  ],
+  "tested": "2026-12-23"
+ },
+ {
+  "id": "mainsail-config",
+  "name": "Mainsail config (client macros)",
+  "repo": "https://github.com/mainsail-crew/mainsail-config",
+  "category": "macros",
+  "kind": "macros",
+  "summary": "Official Mainsail base macros for pause, resume, cancel and pause-at-layer.",
+  "why": "Provides the macros the Mainsail buttons rely on; many prebuilt images already include it.",
+  "stars": 130,
+  "last_push": "2024-11-24",
+  "license": "GPL-3.0",
+  "status": "slow",
+  "archived": false,
+  "hardware": [],
+  "requires": [],
+  "recommends": [],
+  "conflicts": [
+   {
+    "id": "fluidd-config",
+    "reason": "Defines the same PAUSE/RESUME/CANCEL_PRINT macros"
+   },
+   {
+    "id": "klippain",
+    "reason": "Ships its own versions of these macros"
+   }
+  ],
+  "replaces": [],
+  "touches": [
+   "printer.cfg",
+   "moonraker.conf"
+  ],
+  "firmware_support": {
+   "klipper": true,
+   "kalico": null
+  },
+  "printer_cfg": "[include mainsail.cfg]",
+  "update_manager": "[update_manager mainsail-config]\ntype: git_repo\nprimary_branch: master\npath: ~/mainsail-config\norigin: https://github.com/mainsail-crew/mainsail-config.git\nmanaged_services: klipper",
+  "install": {
+   "method": "link",
+   "clone_dir": "~/mainsail-config",
+   "interactive": false,
+   "needs_sudo": false,
+   "links": [
+    {
+     "src": "mainsail.cfg",
+     "dst": "printer_data/config/mainsail.cfg"
+    }
+   ],
+   "guide": "https://github.com/mainsail-crew/mainsail-config#readme"
+  },
+  "services": [],
+  "restart": "klipper",
+  "gcode_commands": [
+   "PAUSE",
+   "RESUME",
+   "CANCEL_PRINT",
+   "SET_PAUSE_NEXT_LAYER",
+   "SET_PAUSE_AT_LAYER"
+  ],
+  "risk": "low",
+  "caveats": "Included file is read-only by design; customise through _CLIENT_VARIABLE. Low commit activity because it is stable.",
+  "sources": [
+   "https://github.com/mainsail-crew/mainsail-config"
+  ],
+  "tested": "2026-12-23"
+ },
+ {
+  "id": "preprocess-cancellation",
+  "name": "Exclude Object preprocessor",
+  "repo": "https://github.com/kageurufu/preprocess_cancellation",
+  "category": "macros",
+  "kind": "moonraker-component",
+  "summary": "Adds object definitions to g-code so single failed objects can be cancelled; Moonraker ships it and runs it on upload.",
+  "why": "Lets you cancel one failed part on a multi-part plate; KAMP also relies on it.",
+  "stars": 175,
+  "last_push": "2025-05-13",
+  "license": "GPL-3.0",
+  "status": "slow",
+  "archived": false,
+  "hardware": [],
+  "requires": [],
+  "recommends": [],
+  "conflicts": [],
+  "replaces": [],
+  "touches": [
+   "moonraker.conf",
+   "printer.cfg"
+  ],
+  "firmware_support": {
+   "klipper": true,
+   "kalico": null
+  },
+  "printer_cfg": "[exclude_object]",
+  "update_manager": null,
+  "moonraker_cfg": "[file_manager]\nenable_object_processing: True",
+  "install": {
+   "method": "moonraker-only",
+   "interactive": false,
+   "needs_sudo": false,
+   "guide": "https://github.com/Arksine/moonraker/blob/master/docs/configuration.md"
+  },
+  "services": [],
+  "restart": "both",
+  "gcode_commands": [
+   "EXCLUDE_OBJECT"
+  ],
+  "risk": "low",
+  "caveats": "Nothing to clone for the Moonraker route; merge into an existing [file_manager] section instead of duplicating it. File processing is I/O heavy (not advised on Pi Zero). OrcaSlicer/PrusaSlicer can label objects natively, which avoids it.",
+  "sources": [
+   "https://github.com/kageurufu/preprocess_cancellation",
+   "https://github.com/Arksine/moonraker/blob/master/docs/configuration.md"
+  ],
+  "tested": "2026-12-23"
+ },
+ {
+  "id": "printcfg",
+  "name": "PrintCFG Klipper Suite",
+  "repo": "https://github.com/rootiest/printcfg",
+  "category": "macros",
+  "kind": "macros",
+  "summary": "Profile-driven macro suite covering start/end, meshing, filament change, fans, LEDs, parking and nozzle cleaning.",
+  "why": "Lets you configure a full macro suite from a user profile file without editing the macros.",
+  "stars": 186,
+  "last_push": "2025-09-15",
+  "license": "GPL-3.0",
+  "status": "slow",
+  "archived": false,
+  "hardware": [],
+  "requires": [],
+  "recommends": [],
+  "conflicts": [
+   {
+    "id": "klippain",
+    "reason": "Full macro pack that overrides the same base macros (start/end, pause, homing)"
+   },
+   {
+    "id": "demon-klipper-essentials-unified",
+    "reason": "Full macro pack that overrides the same base macros (start/end, pause, homing)"
+   },
+   {
+    "id": "klipper-macros",
+    "reason": "Full macro pack that overrides the same base macros (start/end, pause, homing)"
+   }
+  ],
+  "replaces": [],
+  "touches": [
+   "printer.cfg",
+   "moonraker.conf",
+   "systemd",
+   "apt"
+  ],
+  "firmware_support": {
+   "klipper": true,
+   "kalico": null
+  },
+  "printer_cfg": "[include user_config.cfg]",
+  "update_manager": null,
+  "install": {
+   "method": "manual",
+   "guide": "https://github.com/rootiest/printcfg/wiki"
+  },
+  "services": [
+   "printcfg"
+  ],
+  "restart": "both",
+  "gcode_commands": [],
+  "risk": "high",
+  "caveats": "Its installer stops with 'log4bash not added to PATH' on a fresh system, because the file it downloads is not executable (seen in December 2026). Installs apt packages, a service and links in /usr/local/bin. The author marks it work in progress.",
+  "sources": [
+   "https://github.com/rootiest/printcfg/wiki",
+   "https://raw.githubusercontent.com/rootiest/printcfg/master/scripts/install.sh"
+  ]
+ },
+ {
+  "id": "relax",
+  "name": "RELAX (release and destress)",
+  "repo": "https://github.com/interias/RELAX",
+  "category": "macros",
+  "kind": "macros",
+  "summary": "End-of-print macro that runs a bed temperature cycle to release parts and reduce thermal stress marks.",
+  "why": "Helps when parts warp, stick or show white stress marks, especially in ABS.",
+  "stars": 29,
+  "last_push": "2025-02-06",
+  "license": "MIT",
+  "status": "slow",
+  "archived": false,
+  "hardware": [
+   "heated bed"
+  ],
+  "requires": [],
+  "recommends": [],
+  "conflicts": [],
+  "replaces": [],
+  "touches": [
+   "printer.cfg",
+   "moonraker.conf"
+  ],
+  "firmware_support": {
+   "klipper": true,
+   "kalico": null
+  },
+  "printer_cfg": "[include RELAX/relax.cfg]",
+  "update_manager": "[update_manager relax]\ntype: git_repo\norigin: https://github.com/interias/RELAX.git\npath: ~/RELAX\nmanaged_services: klipper",
+  "install": {
+   "method": "link",
+   "clone_dir": "~/RELAX",
+   "interactive": false,
+   "needs_sudo": false,
+   "links": [
+    {
+     "src": ".",
+     "dst": "printer_data/config/RELAX"
+    }
+   ],
+   "guide": "https://github.com/interias/RELAX#readme"
+  },
+  "services": [],
+  "restart": "klipper",
+  "gcode_commands": [
+   "RELAX"
+  ],
+  "risk": "low",
+  "caveats": "Link source is the repo root. Add RELAX to PRINT_END yourself. Keeps the bed hot unattended for several minutes.",
+  "sources": [
+   "https://github.com/interias/RELAX"
+  ],
+  "tested": "2026-12-23"
+ }
+]

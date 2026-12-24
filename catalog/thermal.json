@@ -1,0 +1,564 @@
+[
+ {
+  "id": "beaconprintertools",
+  "name": "Beacon nozzle expansion compensation macros",
+  "repo": "https://github.com/YanceyA/BeaconPrinterTools",
+  "category": "thermal",
+  "kind": "macros",
+  "summary": "Macros that measure how much the hotend grows with temperature using Beacon contact and apply a matching Z offset at print start, plus Beacon print start/end examples.",
+  "why": "One Z offset that works from PLA to high temperature materials.",
+  "stars": 61,
+  "last_push": "2025-08-31",
+  "license": null,
+  "status": "slow",
+  "archived": false,
+  "hardware": [
+   "Beacon probe with contact support"
+  ],
+  "requires": [
+   {
+    "id": "beacon-klipper",
+    "reason": "uses Beacon contact probing"
+   }
+  ],
+  "recommends": [],
+  "conflicts": [],
+  "replaces": [],
+  "touches": [
+   "printer.cfg"
+  ],
+  "firmware_support": {
+   "klipper": true,
+   "kalico": null
+  },
+  "printer_cfg": "[save_variables]\nfilename: ~/printer_data/config/variables.txt\n\n[respond]\n\n[beacon]\ncontact_max_hotend_temperature: 275",
+  "update_manager": null,
+  "install": {
+   "method": "config-only",
+   "guide": "https://github.com/YanceyA/BeaconPrinterTools/blob/main/Tools/Thermal_Expansion_Compensation/Thermal_expansion_compensation.md"
+  },
+  "services": [],
+  "restart": "klipper",
+  "gcode_commands": [
+   "BEACON_CALIBRATE_NOZZLE_TEMP_OFFSET"
+  ],
+  "risk": "high",
+  "caveats": "Copy the macro file and edit PRINT_START/END. Calibration touches the plate at 250C, which can damage some surfaces. No license.",
+  "sources": [
+   "https://github.com/YanceyA/BeaconPrinterTools"
+  ],
+  "tested": "2026-12-23"
+ },
+ {
+  "id": "cpap-flap",
+  "name": "CFlap CPAP flap mode",
+  "repo": "https://github.com/jaak0b/cpap-flap",
+  "category": "thermal",
+  "kind": "klipper-extra",
+  "summary": "Keeps a CPAP blower at constant speed and controls part cooling with a fast servo flap.",
+  "why": "When a CPAP blower reacts too slowly to fan speed changes.",
+  "stars": 1,
+  "last_push": "2026-11-08",
+  "license": "GPL-3.0",
+  "status": "active",
+  "archived": false,
+  "hardware": [
+   "CPAP blower",
+   "servo",
+   "printed flap/diverter"
+  ],
+  "requires": [
+   {
+    "id": "kalico",
+    "reason": "uses klippy/plugins and MPC"
+   }
+  ],
+  "recommends": [],
+  "conflicts": [],
+  "replaces": [],
+  "touches": [
+   "klipper-extras",
+   "printer.cfg"
+  ],
+  "firmware_support": {
+   "klipper": false,
+   "kalico": true
+  },
+  "printer_cfg": "[include printer_cfg_flap_block.cfg]",
+  "update_manager": null,
+  "install": {
+   "method": "link",
+   "clone_dir": "~/cpap-flap",
+   "interactive": false,
+   "needs_sudo": false,
+   "links": [
+    {
+     "src": "cpap_flap.py",
+     "dst": "klipper/klippy/plugins/cpap_flap.py"
+    }
+   ],
+   "guide": "https://github.com/jaak0b/cpap-flap/blob/main/README.md"
+  },
+  "services": [],
+  "restart": "klipper",
+  "gcode_commands": [
+   "CPAP_FLAP"
+  ],
+  "risk": "medium",
+  "caveats": "Kalico only (mainline untested). No update_manager. 1 star.",
+  "sources": [
+   "https://github.com/jaak0b/cpap-flap",
+   "https://github.com/jaak0b/cpap-flap/blob/main/README.md"
+  ]
+ },
+ {
+  "id": "fdc",
+  "name": "FDC frame deformation compensation",
+  "repo": "https://github.com/JiMcNulty/FDC",
+  "category": "thermal",
+  "kind": "macros",
+  "summary": "Measures frame deformation and then adjusts Z, bed mesh and optionally Z tilt by gantry temperature.",
+  "why": "Advanced option for bimetal frames that deform non-linearly.",
+  "stars": 83,
+  "last_push": "2023-05-26",
+  "license": "GPL-3.0",
+  "status": "abandoned",
+  "archived": false,
+  "hardware": [
+   "gantry thermistor"
+  ],
+  "requires": [
+   {
+    "id": "klipper-z-thermal-adjust",
+    "reason": "FDC drives z_thermal_adjust with temp_coeff 0"
+   }
+  ],
+  "recommends": [],
+  "conflicts": [
+   {
+    "id": "vgb",
+    "reason": "README says to remove VGB"
+   }
+  ],
+  "replaces": [
+   {
+    "id": "vgb",
+    "reason": "described as an improved VGB"
+   }
+  ],
+  "touches": [
+   "printer.cfg",
+   "klipper-core-patch"
+  ],
+  "firmware_support": {
+   "klipper": true,
+   "kalico": null
+  },
+  "printer_cfg": "[include FDC.cfg]",
+  "update_manager": null,
+  "install": {
+   "method": "manual",
+   "guide": "https://github.com/JiMcNulty/FDC#readme"
+  },
+  "services": [],
+  "restart": "klipper",
+  "gcode_commands": [
+   "SET_FDC",
+   "QUERY_FDC"
+  ],
+  "risk": "high",
+  "caveats": "Unmaintained since 2023; the dynamic tramming mode replaces klippy/extras/bed_mesh.py with an old copy, which is likely to break current Klipper. Z offset must be redone or the nozzle may crash.",
+  "sources": [
+   "https://github.com/JiMcNulty/FDC"
+  ]
+ },
+ {
+  "id": "gantry-bowing-induced-z-offset-correction",
+  "name": "Gantry bowing guide (mesh reference point)",
+  "repo": "https://github.com/Deutherius/Gantry-bowing-induced-Z-offset-correction-through-relative-reference-index",
+  "category": "thermal",
+  "kind": "docs",
+  "summary": "Guide showing how moving the mesh zero reference to a corner reduces Z offset drift caused by gantry bowing.",
+  "why": "Free fix when first layer height differs between a cold and a heat soaked printer.",
+  "stars": 23,
+  "last_push": "2021-09-24",
+  "license": "GPL-3.0",
+  "status": "abandoned",
+  "archived": false,
+  "hardware": [],
+  "requires": [],
+  "recommends": [],
+  "conflicts": [],
+  "replaces": [],
+  "touches": [
+   "printer.cfg"
+  ],
+  "firmware_support": {
+   "klipper": true,
+   "kalico": null
+  },
+  "printer_cfg": null,
+  "update_manager": null,
+  "install": {
+   "method": "manual",
+   "guide": "https://github.com/Deutherius/Gantry-bowing-induced-Z-offset-correction-through-relative-reference-index#readme"
+  },
+  "services": [],
+  "restart": "klipper",
+  "gcode_commands": [],
+  "risk": "high",
+  "caveats": "Old: relative_reference_index has since been replaced by bed_mesh zero_reference_position. Recalibrate Z offset at the new reference point or risk a nozzle strike.",
+  "sources": [
+   "https://github.com/Deutherius/Gantry-bowing-induced-Z-offset-correction-through-relative-reference-index"
+  ]
+ },
+ {
+  "id": "klipper-chamber-cooldown",
+  "name": "Chamber Cooldown",
+  "repo": "https://github.com/IdleStep/Klipper-Chamber-Cooldown",
+  "category": "thermal",
+  "kind": "macros",
+  "summary": "Slow, material-aware cooldown of chamber and bed after a print, in five phases.",
+  "why": "To reduce warping and cracking of ABS/ASA parts in enclosed printers.",
+  "stars": 0,
+  "last_push": "2026-11-07",
+  "license": "GPL-3.0",
+  "status": "active",
+  "archived": false,
+  "hardware": [
+   "enclosure with chamber sensor/fans"
+  ],
+  "requires": [
+   {
+    "id": "klipper-hardware-controls",
+    "reason": "provides device names and commands (2.0.0+)"
+   }
+  ],
+  "recommends": [],
+  "conflicts": [],
+  "replaces": [],
+  "touches": [
+   "printer.cfg",
+   "moonraker.conf"
+  ],
+  "firmware_support": {
+   "klipper": true,
+   "kalico": true
+  },
+  "printer_cfg": "[include Klipper-Chamber-Cooldown/cooldown.cfg]\n[include cooldown-local.cfg]",
+  "update_manager": "[update_manager Klipper-Chamber-Cooldown]\ntype: git_repo\nchannel: dev\npath: ~/printer_data/config/Klipper-Chamber-Cooldown\norigin: https://github.com/IdleStep/Klipper-Chamber-Cooldown.git",
+  "install": {
+   "method": "script",
+   "clone_dir": "~/printer_data/config/Klipper-Chamber-Cooldown",
+   "script": "install.py --dev",
+   "interactive": false,
+   "needs_sudo": false,
+   "guide": "https://github.com/IdleStep/Klipper-Chamber-Cooldown/blob/main/README.md",
+   "uninstall": "install.py --uninstall --no-update"
+  },
+  "services": [],
+  "restart": "both",
+  "gcode_commands": [
+   "START_COOLDOWN"
+  ],
+  "risk": "low",
+  "caveats": "Needs [respond]. Zero stars, new. Follows the main branch, because the latest release has no installer or uninstaller.",
+  "sources": [
+   "https://github.com/IdleStep/Klipper-Chamber-Cooldown",
+   "https://github.com/IdleStep/Klipper-Chamber-Cooldown/blob/main/README.md"
+  ],
+  "tested": "2026-12-23"
+ },
+ {
+  "id": "klipper-z-thermal-adjust",
+  "name": "Frame thermal expansion compensation (built-in)",
+  "repo": "https://github.com/Klipper3d/klipper",
+  "category": "thermal",
+  "kind": "docs",
+  "summary": "Shifts Z in real time as a frame temperature sensor warms up.",
+  "why": "Fixes first-layer to later-layer height drift on enclosed printers that warm up during the print.",
+  "builtin": "klipper",
+  "license": "GPL-3.0",
+  "status": "active",
+  "archived": false,
+  "hardware": [
+   "thermistor on a vertical frame extrusion"
+  ],
+  "requires": [],
+  "recommends": [
+   {
+    "id": "measure-thermal-behavior",
+    "reason": "measures temp_coeff"
+   }
+  ],
+  "conflicts": [],
+  "replaces": [],
+  "touches": [
+   "printer.cfg"
+  ],
+  "firmware_support": {
+   "klipper": true,
+   "kalico": null
+  },
+  "printer_cfg": "[z_thermal_adjust]\ntemp_coeff: <mm/degC, measured>\nsensor_type: <type>\nsensor_pin: <pin>\nmin_temp: 0\nmax_temp: 100",
+  "update_manager": null,
+  "install": {
+   "method": "config-only",
+   "interactive": false,
+   "needs_sudo": false,
+   "guide": "https://www.klipper3d.org/Config_Reference.html#z_thermal_adjust"
+  },
+  "services": [],
+  "restart": "klipper",
+  "gcode_commands": [
+   "SET_Z_THERMAL_ADJUST"
+  ],
+  "risk": "medium",
+  "caveats": "Built into mainline Klipper; nothing to download. stars/last_push refer to the whole Klipper repo. temp_coeff must be measured on your machine (see measure_thermal_behavior).",
+  "sources": [
+   "https://www.klipper3d.org/Config_Reference.html#z_thermal_adjust"
+  ],
+  "tested": "2026-12-23"
+ },
+ {
+  "id": "measure-thermal-behavior",
+  "name": "Thermal profiling scripts",
+  "repo": "https://github.com/alchemyEngine/measure_thermal_behavior",
+  "category": "thermal",
+  "kind": "script",
+  "summary": "Runs a multi-hour heat-up test through Moonraker and plots Z growth and mesh change with temperature.",
+  "why": "Use to quantify gantry bowing and find the frame expansion coefficient.",
+  "stars": 91,
+  "last_push": "2024-07-23",
+  "license": null,
+  "status": "slow",
+  "archived": false,
+  "hardware": [
+   "bed probe",
+   "optional frame temperature sensor"
+  ],
+  "requires": [],
+  "recommends": [
+   {
+    "id": "klipper-z-thermal-adjust",
+    "reason": "consumes the measured coefficient"
+   }
+  ],
+  "conflicts": [],
+  "replaces": [],
+  "touches": [
+   "klippy-env-pip"
+  ],
+  "firmware_support": {
+   "klipper": true,
+   "kalico": null
+  },
+  "printer_cfg": null,
+  "update_manager": null,
+  "install": {
+   "method": "manual",
+   "clone_dir": "~/measure_thermal_behavior",
+   "needs_sudo": false,
+   "guide": "https://github.com/alchemyEngine/measure_thermal_behavior#readme"
+  },
+  "services": [],
+  "restart": "none",
+  "gcode_commands": [],
+  "risk": "medium",
+  "caveats": "Edit variables inside the script first; run with cold printer, about 3 hours, heats bed to 105C by default. README also suggests apt/pip installs for plotting. No license.",
+  "sources": [
+   "https://github.com/alchemyEngine/measure_thermal_behavior"
+  ]
+ },
+ {
+  "id": "pandabreath-klipper",
+  "name": "Panda Breath for Klipper",
+  "repo": "https://github.com/justinh-rahb/pandabreath-klipper",
+  "category": "thermal",
+  "kind": "klipper-extra",
+  "summary": "Makes the BIQU Panda Breath chamber heater/filter behave like a normal Klipper heater over WiFi.",
+  "why": "For heating an enclosure for ABS/ASA with an off-the-shelf unit, controlled from Klipper.",
+  "stars": 12,
+  "last_push": "2026-07-21",
+  "license": "GPL-3.0",
+  "status": "active",
+  "archived": false,
+  "hardware": [
+   "BIQU Panda Breath (OEM firmware 1.0.3+)"
+  ],
+  "requires": [],
+  "recommends": [],
+  "conflicts": [],
+  "replaces": [],
+  "touches": [
+   "klipper-extras",
+   "printer.cfg"
+  ],
+  "firmware_support": {
+   "klipper": true,
+   "kalico": null
+  },
+  "printer_cfg": "[panda_breath]\nfirmware: stock\nhost: PandaBreath.local\nport: 80\n\n[heater_generic panda_breath]\nheater_pin: panda_breath:pwm\nsensor_type: panda_breath\ncontrol: watermark\nmax_delta: 0.5\nmin_temp: 15\nmax_temp: 80\n\n[verify_heater panda_breath]\ncheck_gain_time: 360\nhysteresis: 5\nheating_gain: 1",
+  "update_manager": null,
+  "install": {
+   "method": "manual",
+   "needs_sudo": false,
+   "guide": "https://github.com/justinh-rahb/pandabreath-klipper#quick-start"
+  },
+  "services": [],
+  "restart": "klipper",
+  "gcode_commands": [
+   "PANDA_BREATH_AUTO",
+   "PANDA_BREATH_DRY_START",
+   "PANDA_BREATH_DRY_STOP",
+   "M141",
+   "M191"
+  ],
+  "risk": "high",
+  "caveats": "Third-party, reverse-engineered protocol for a 300 W mains heater. The README itself notes it is unclear whether a thermal cutoff removed in OEM v1.0.2 is fully restored. Unauthenticated WebSocket API. Installer needs --host, copies (not links) the module, binds the device, and does not restart Klipper unless --restart. No update_manager block documented.",
+  "sources": [
+   "https://github.com/justinh-rahb/pandabreath-klipper"
+  ]
+ },
+ {
+  "id": "smart-heated-chamber",
+  "name": "Smart Chamber Heater",
+  "repo": "https://github.com/Nesquirt/Smart_Heated_Chamber_For_Klipper",
+  "category": "thermal",
+  "kind": "macros",
+  "summary": "Adaptive chamber heating controller written as Klipper macros with automatic mode and safety checks.",
+  "why": "When a plain thermostat heats the chamber slowly or overshoots.",
+  "stars": 17,
+  "last_push": "2026-07-25",
+  "license": "MIT",
+  "status": "slow",
+  "archived": false,
+  "hardware": [
+   "chamber heater",
+   "chamber thermistor",
+   "fans"
+  ],
+  "requires": [],
+  "recommends": [],
+  "conflicts": [],
+  "replaces": [],
+  "touches": [
+   "printer.cfg"
+  ],
+  "firmware_support": {
+   "klipper": true,
+   "kalico": null
+  },
+  "printer_cfg": "[include chamber_heater.cfg]",
+  "update_manager": null,
+  "install": {
+   "method": "manual",
+   "needs_sudo": false,
+   "guide": "https://github.com/Nesquirt/Smart_Heated_Chamber_For_Klipper/blob/main/usage.md"
+  },
+  "services": [],
+  "restart": "klipper",
+  "gcode_commands": [],
+  "risk": "high",
+  "caveats": "Controls a heater: hardware thermal protection is essential. No updater, tested breadth unknown.",
+  "sources": [
+   "https://github.com/Nesquirt/Smart_Heated_Chamber_For_Klipper",
+   "https://github.com/Nesquirt/Smart_Heated_Chamber_For_Klipper/blob/main/usage.md"
+  ]
+ },
+ {
+  "id": "vgb",
+  "name": "Virtual Gantry Backers",
+  "repo": "https://github.com/Deutherius/VGB",
+  "category": "thermal",
+  "kind": "macros",
+  "summary": "Switches between interpolated bed meshes as the frame temperature changes to counter bimetal gantry bowing.",
+  "why": "For large enclosed printers where the steel rail on aluminium bows during long heat-up.",
+  "stars": 66,
+  "last_push": "2023-09-22",
+  "license": "GPL-3.0",
+  "status": "abandoned",
+  "archived": false,
+  "hardware": [
+   "frame thermistor"
+  ],
+  "requires": [],
+  "recommends": [
+   {
+    "id": "measure-thermal-behavior",
+    "reason": "to check the effect"
+   }
+  ],
+  "conflicts": [
+   {
+    "id": "fdc",
+    "reason": "both load meshes by temperature; FDC says remove VGB"
+   }
+  ],
+  "replaces": [],
+  "touches": [
+   "printer.cfg"
+  ],
+  "firmware_support": {
+   "klipper": true,
+   "kalico": null
+  },
+  "printer_cfg": "[include VGB.cfg]",
+  "update_manager": null,
+  "install": {
+   "method": "manual",
+   "guide": "https://github.com/Deutherius/VGB#readme"
+  },
+  "services": [],
+  "restart": "klipper",
+  "gcode_commands": [
+   "SET_VGB",
+   "QUERY_VGB"
+  ],
+  "risk": "high",
+  "caveats": "Unmaintained since 2023. Needs a PC python/numpy step that rewrites printer.cfg with many meshes; bed mesh fade must be disabled; a plate change invalidates it.",
+  "sources": [
+   "https://github.com/Deutherius/VGB"
+  ]
+ },
+ {
+  "id": "whopping-voron-mods",
+  "name": "Extrusion backers (bimetal bowing fix)",
+  "repo": "https://github.com/tanaes/whopping_Voron_mods",
+  "category": "thermal",
+  "kind": "docs",
+  "summary": "Explanation and drawings for mechanical gantry backers that counter steel-on-aluminium thermal bowing.",
+  "why": "The hardware cure for bimetal gantry bowing.",
+  "stars": 797,
+  "last_push": "2024-08-27",
+  "license": "GPL-3.0",
+  "status": "abandoned",
+  "archived": false,
+  "hardware": [
+   "titanium or steel backer strips"
+  ],
+  "requires": [],
+  "recommends": [],
+  "conflicts": [],
+  "replaces": [],
+  "touches": [],
+  "firmware_support": {
+   "klipper": true,
+   "kalico": null
+  },
+  "printer_cfg": null,
+  "update_manager": null,
+  "install": {
+   "method": "manual",
+   "guide": "https://github.com/tanaes/whopping_Voron_mods/tree/main/extrusion_backers"
+  },
+  "services": [],
+  "restart": "none",
+  "gcode_commands": [],
+  "risk": "low",
+  "caveats": "Hardware documentation only; inactive since 2024 but still widely referenced.",
+  "sources": [
+   "https://github.com/tanaes/whopping_Voron_mods"
+  ]
+ }
+]

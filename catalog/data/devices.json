@@ -1,0 +1,108 @@
+[
+ {
+  "id": "beacon", "name": "Beacon", "kind": "probe",
+  "match": [{"by_id": "^usb-Beacon_Beacon_Rev[A-Z0-9]+(?:_.+)?-if00$"}, {"manufacturer": "^Beacon$"}, {"usb": "04d8:*", "product": "^Beacon Rev"}],
+  "plan": "beacon-klipper",
+  "addons": ["beacon-klipper", "beaconprintertools"],
+  "config": "[beacon]\nserial: {path}\nx_offset: <x>\ny_offset: <y>\nmesh_main_direction: x\nmesh_runs: 2",
+  "source": "aldis/tests/moonraker_inventory.rs, beacon-klipper/update_firmware.py, beacon-klipper/beacon.py and catalog/probe-bed.json"
+ },
+ {
+  "id": "cartographer", "name": "Cartographer", "kind": "probe",
+  "match": [{"by_id": "^usb-cartographer_.+-if00$"}],
+  "addons": ["cartographer3d-plugin", "cartographer-klipper"],
+  "config": "[mcu cartographer]\nserial: {path}\n\n[cartographer]\nmcu: cartographer\nx_offset: <x>\ny_offset: <y>",
+  "source": "klipper-wire-configurator/reference/config/Toolhead/sample-fysetc-H36-combo-V2-onekeytest-usb.cfg"
+ },
+ {
+  "id": "idm", "name": "IDM", "kind": "probe",
+  "match": [{"by_id": "^usb-idm_idm_.+-if00$"}],
+  "plan": "idm",
+  "addons": ["idm"],
+  "config": "[idm]\nserial: {path}\nx_offset: <x>\ny_offset: <y>",
+  "source": "idm/README.md, Configure Klipper for IDM"
+ },
+ {
+  "id": "ace", "name": "Anycubic ACE Pro", "kind": "filament",
+  "match": [{"by_id": "^usb-ANYCUBIC_ACE_.+-if00$"}],
+  "addons": ["valgace", "acepro"],
+  "source": "valgace/docs/en/CONFIGURATION.md and ace.cfg.sample"
+ },
+ {
+  "id": "nevermore", "name": "Nevermore controller", "kind": "filter",
+  "match": [{"by_id": "^usb-Nevermore_Filter_"}, {"product": "Nevermore"}],
+  "plan": "nevermore-controller",
+  "addons": ["nevermore-controller"],
+  "serial_suffix": "-if02",
+  "config": "[nevermore]\nserial: {path}",
+  "source": "nevermore-controller/README.adoc, Minimal Example (if02 for Klipper, if00 for console)"
+ },
+ {
+  "id": "can", "name": "USB–CAN adapter", "kind": "can",
+  "match": [{"usb": "1d50:606f"}],
+  "addons": ["voron-canbus", "klipperfleet"],
+  "source": "Klippantry USB board IDs, aldis/src/flash/usb_sysfs.rs and catalog/firmware.json"
+ },
+ {
+  "id": "android", "name": "Android device", "kind": "display",
+  "match": [{"interface": "ff:42:01"}],
+  "addons": ["droidklipp", "klippocket"],
+  "source": "Android ADB USB interface descriptor, droidklipp/README.md and catalog/system.json"
+ },
+ {
+  "id": "camera", "name": "USB camera", "kind": "camera",
+  "match": [{"class": "0e"}],
+  "addons": ["crowsnest", "moonraker-timelapse", "moonraker-obico", "ktamv", "axiscope"],
+  "source": "USB Video class (UVC), catalog hardware requirements for webcams and nozzle cameras"
+ },
+ {
+  "id": "nfc", "name": "USB smart card reader", "kind": "reader",
+  "match": [{"class": "0b"}],
+  "addons": ["nfc2klipper", "happy-hare", "spoolman"],
+  "source": "USB Smart Card class (CCID), catalog/filament.json hardware requirements. CCID does not establish NFC or PN532 support."
+ },
+ {
+  "id": "touch", "name": "USB touch device", "kind": "display",
+  "match": [{"class": "03", "product": "touch"}],
+  "addons": ["klipperscreen", "helixscreen", "guppyscreen"],
+  "source": "USB HID class with touch in the product string, catalog/ui.json touchscreen requirements"
+ },
+ {
+  "id": "keyboard", "name": "USB keyboard or keypad", "kind": "input", "quiet": true,
+  "match": [{"interface": "03:01:01"}],
+  "addons": ["jogpad"],
+  "source": "USB HID boot keyboard interface, jogpad/README.md"
+ },
+ {
+  "id": "storage", "name": "USB storage", "kind": "storage", "quiet": true,
+  "match": [{"class": "08"}],
+  "addons": ["klipper-usb-copy-gcode"],
+  "source": "USB Mass Storage class and klipper-usb-copy-gcode catalog entry"
+ },
+ {
+  "id": "rp2040", "name": "Klipper RP2040", "kind": "mcu", "ask": true,
+  "match": [{"state": "klipper", "chip": "rp2040"}],
+  "addons": ["eddy", "eddy-ng", "kusba"],
+  "options": [
+   {"id": "eddy", "name": "BTT Eddy USB / Duo", "addons": ["eddy", "eddy-ng"], "config": "[mcu eddy]\nserial: {path}\nrestart_method: command"},
+   {"id": "accel", "name": "USB accelerometer (KUSBA, BTT ADXL345 V2)", "addons": ["kusba"], "config": "[mcu accel]\nserial: {path}"},
+   {"id": "mcu", "name": "Klipper MCU", "addons": []}
+  ],
+  "source": "eddy-ng/docs/btt-eddy.md, klipper-wire-configurator/reference/config/Accelerometer/sample-bigtreetech-adxl345-v2.0.cfg and KUSBA catalog entry"
+ },
+ {
+  "id": "serial", "name": "USB serial device", "kind": "serial", "ask": true,
+  "match": [{"usb": "1a86:*"}, {"usb": "10c4:*"}, {"usb": "0403:*"}, {"usb": "303a:*"}],
+  "addons": ["nfc2klipper", "happy-hare", "spoolsense-scanner", "spoolsense-middleware", "knomi_serial", "cyd-klipper", "klipper-btt-tft-bridge", "valgace", "acepro"],
+  "options": [
+   {"id": "printer", "name": "Printer main board (Klipper)", "addons": [], "config": "[mcu]\nserial: {path}"},
+   {"id": "pn532", "name": "PN532 NFC reader", "addons": ["nfc2klipper", "happy-hare"]},
+   {"id": "scanner", "name": "ESP32 NFC scanner", "addons": ["spoolsense-scanner", "spoolsense-middleware"]},
+   {"id": "knomi", "name": "KNOMI V2", "addons": ["knomi_serial"]},
+   {"id": "cyd", "name": "CYD display", "addons": ["cyd-klipper"]},
+   {"id": "tft", "name": "BTT TFT", "addons": ["klipper-btt-tft-bridge"], "config": "[tftbridge]\ntft_device: {path}\ntft_baud: 115200"},
+   {"id": "ace", "name": "Anycubic ACE Pro / ACE 2 Pro", "addons": ["valgace", "acepro"]}
+  ],
+  "source": "USB vendor IDs (WCH, Silicon Labs, FTDI, Espressif), klipper-wire-configurator/backend/services/flash_targets.py, acepro/PROTOCOL_REDETECTION.md and catalog hardware fields"
+ }
+]

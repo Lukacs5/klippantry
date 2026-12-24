@@ -1,0 +1,841 @@
+diff --git a/src/App.vue b/src/App.vue
+index fef98b0..041d2fc 100644
+--- a/src/App.vue
++++ b/src/App.vue
+@@ -19,6 +19,8 @@
+             <the-bed-screws-dialog />
+             <the-screws-tilt-adjust-dialog />
+             <the-macro-prompt />
++            <appearance />
++        <klippantry-boards />
+         </template>
+         <the-select-printer-dialog v-else-if="instancesDB !== 'moonraker'" />
+         <the-connecting-dialog v-else />
+@@ -47,9 +49,13 @@ import TheScrewsTiltAdjustDialog from '@/components/dialogs/TheScrewsTiltAdjustD
+ import { setAndLoadLocale } from './plugins/i18n'
+ import TheMacroPrompt from '@/components/dialogs/TheMacroPrompt.vue'
+ import { AppRoute } from '@/routes'
++import Appearance from '@/klippantry/Appearance.vue'
++import KlippantryBoards from '@/components/KlippantryBoards.vue'
+ 
+ @Component({
+     components: {
++        Appearance,
++        KlippantryBoards,
+         TheMacroPrompt,
+         TheTimelapseRenderingSnackbar,
+         TheEditor,
+@@ -187,6 +193,13 @@ export default class App extends Mixins(BaseMixin, ThemeMixin) {
+         return this.$store.state.gui.uiSettings.progressAsFavicon
+     }
+ 
++    // Read by TheSelectPrinterDialog on the next visit.
++    @Watch('guiIsReady')
++    rememberPrinter(ready: boolean) {
++        if (ready && this.instancesDB === 'json')
++            localStorage.setItem('klippantry-printer', this.$store.state.socket?.path ?? '')
++    }
++
+     @Watch('title', { immediate: true })
+     titleChanged(newVal: string): void {
+         document.title = newVal
+@@ -220,7 +233,7 @@ export default class App extends Mixins(BaseMixin, ThemeMixin) {
+         this.$store.dispatch('files/fetchMetadata', newVal)
+     }
+ 
+-    @Watch('primaryColor')
++    @Watch('primaryColor', { immediate: true })
+     primaryColorChanged(newVal: string): void {
+         this.$nextTick(() => {
+             this.$vuetify.theme.currentTheme.primary = newVal
+@@ -231,6 +244,7 @@ export default class App extends Mixins(BaseMixin, ThemeMixin) {
+     modeChanged(newVal: string): void {
+         const dark = newVal !== 'light'
+         this.$vuetify.theme.dark = dark
++        this.primaryColorChanged(this.primaryColor)
+ 
+         const doc = document.documentElement
+         doc.className = dark ? 'theme--dark' : 'theme--light'
+@@ -352,7 +366,7 @@ export default class App extends Mixins(BaseMixin, ThemeMixin) {
+         this.drawFavicon(this.print_percent)
+     }
+ 
+-    @Watch('themeCss')
++    @Watch('themeCss', { immediate: true })
+     themeCssChanged(newVal: string | null): void {
+         // remove linked CSS file if it exists
+         const style = document.getElementById('theme-css')
+diff --git a/src/components/TheConnectingDialog.vue b/src/components/TheConnectingDialog.vue
+index c7fa2e3..958e655 100644
+--- a/src/components/TheConnectingDialog.vue
++++ b/src/components/TheConnectingDialog.vue
+@@ -36,7 +36,7 @@
+ 
+ <script lang="ts">
+ import Component from 'vue-class-component'
+-import { Mixins } from 'vue-property-decorator'
++import { Mixins, Watch } from 'vue-property-decorator'
+ import BaseMixin from '@/components/mixins/base'
+ 
+ import ThemeMixin from '@/components/mixins/theme'
+@@ -132,6 +132,19 @@ export default class TheConnectingDialog extends Mixins(BaseMixin, ThemeMixin) {
+         return `https://docs.mainsail.xyz/faq/mainsail_errors/connection-${slug}`
+     }
+ 
++    // Moonraker answers before all its parts are loaded, e.g. when an installation restarts it.
++    retry: number | undefined
++
++    @Watch('initializationError', { immediate: true })
++    retryLater(message: string | null) {
++        window.clearTimeout(this.retry)
++        if (message) this.retry = window.setTimeout(() => this.reconnect(), 4000)
++    }
++
++    beforeDestroy() {
++        window.clearTimeout(this.retry)
++    }
++
+     reconnect() {
+         this.counter++
+         this.$store.dispatch('socket/resetInitialization')
+diff --git a/src/components/TheSelectPrinterDialog.vue b/src/components/TheSelectPrinterDialog.vue
+index 2ef8252..d947122 100644
+--- a/src/components/TheSelectPrinterDialog.vue
++++ b/src/components/TheSelectPrinterDialog.vue
+@@ -528,7 +528,16 @@ export default class TheSelectPrinterDialog extends Mixins(BaseMixin) {
+     async mounted() {
+         await this.$store.dispatch('gui/remoteprinters/initFromLocalstorage')
+ 
+-        if (!('printer' in this.$route.query)) return
++        if (!('printer' in this.$route.query)) {
++            // Several printers behind one address: open the one used last on this device.
++            const last = localStorage.getItem('klippantry-printer')
++            const printer =
++                this.instancesDB === 'json' &&
++                this.printers.find((printer: GuiRemoteprintersStatePrinter) => (printer.path ?? '') === last)
++            if (printer) this.connect(printer)
++
++            return
++        }
+ 
+         const name = this.$route.query.printer.toString().toLowerCase()
+         const matching = this.printers.filter(
+diff --git a/src/components/TheSidebar.vue b/src/components/TheSidebar.vue
+index 89c76cb..1ea78ee 100644
+--- a/src/components/TheSidebar.vue
++++ b/src/components/TheSidebar.vue
+@@ -102,9 +102,7 @@ export default class TheSidebar extends Mixins(NavigationMixin, BaseMixin, Theme
+     }
+ 
+     get printerName(): string {
+-        if (this.$store.state.gui.general.printername.length) return this.$store.state.gui.general.printername
+-
+-        return this.$store.state.printer.hostname ?? ''
++        return this.$store.getters.getPrinterTitle
+     }
+ 
+     get logoCssVars() {
+diff --git a/src/components/TheTopbar.vue b/src/components/TheTopbar.vue
+index 61c1e2b..33f6219 100644
+--- a/src/components/TheTopbar.vue
++++ b/src/components/TheTopbar.vue
+@@ -174,9 +174,7 @@ export default class TheTopbar extends Mixins(BaseMixin, ThemeMixin) {
+     }
+ 
+     get printerName(): string {
+-        if (this.$store.state.gui.general.printername.length) return this.$store.state.gui.general.printername
+-
+-        return this.$store.state.printer.hostname ?? ''
++        return this.$store.getters.getPrinterTitle
+     }
+ 
+     get countPrinters() {
+diff --git a/src/components/mixins/dashboard.ts b/src/components/mixins/dashboard.ts
+index 7da3685..634dd0e 100644
+--- a/src/components/mixins/dashboard.ts
++++ b/src/components/mixins/dashboard.ts
+@@ -3,6 +3,7 @@ import BaseMixin from '@/components/mixins/base'
+ import { capitalize } from '@/plugins/helpers'
+ import { GuiMacrosStateMacrogroup } from '@/store/gui/macros/types'
+ import {
++    mdiBellCheckOutline,
+     mdiArrowCollapseVertical,
+     mdiCodeTags,
+     mdiConsoleLine,
+@@ -53,6 +54,8 @@ export default class DashboardMixin extends BaseMixin {
+         if (name.startsWith('macrogroup_')) return mdiCodeTags
+ 
+         switch (name) {
++            case 'klippantry':
++                return mdiBellCheckOutline
+             case 'webcam':
+                 return mdiWebcam
+             case 'zoffset':
+diff --git a/src/components/mixins/navigation.ts b/src/components/mixins/navigation.ts
+index 9d69d03..5b6fb8a 100644
+--- a/src/components/mixins/navigation.ts
++++ b/src/components/mixins/navigation.ts
+@@ -82,7 +82,7 @@ export default class NavigationMixin extends Mixins(BaseMixin) {
+                     title: this.$t(`Router.${element.title}`),
+                     orgTitle: element.title,
+                     icon: element.icon,
+-                    to: element.path,
++                    to: element.path.replace(/\/:.*$/, ''),
+                     position,
+                     visible,
+                 } as NaviPoint)
+@@ -90,6 +90,9 @@ export default class NavigationMixin extends Mixins(BaseMixin) {
+ 
+         if (this.customNaviLinks.length) {
+             this.customNaviLinks.forEach((element) => {
++                // The link that leads here from an ordinary Mainsail or Fluidd.
++                if (element.title === 'Klippantry') return
++
+                 const [position, visible] = this.getUiSettings({
+                     type: 'link',
+                     title: element.title ?? 'unknown',
+@@ -183,12 +186,19 @@ export default class NavigationMixin extends Mixins(BaseMixin) {
+             return
+         }
+ 
++        const otherPrinter = !!this.$store.state.socket.path
+         content.forEach((item: NaviPoint) => {
++            // An add-on's own page on this site: shown inside, so the menu stays. Those pages
++            // talk to the first printer, so another printer's menu must not offer them.
++            const local = /^\/(?!\/)/.test(item.href ?? '')
++            if (local && otherPrinter) return
++            const href = item.href === '/printer-klipperfleet.html' ? '/printer-klipperfleet/' : item.href
++            const target = local && item.target === '_self' ? NAVI_TARGET_EMBED : item.target
+             this.customNaviLinks.push({
+                 title: item.title ?? 'Unknown',
+                 icon: item.icon ?? mdiLinkVariant,
+-                href: item.href ?? '#',
+-                target: item.target ?? undefined,
++                href: href ?? '#',
++                target: target ?? undefined,
+                 position: item.position ?? 999,
+             } as NaviPoint)
+         })
+diff --git a/src/components/settings/SettingsUiSettingsTab.vue b/src/components/settings/SettingsUiSettingsTab.vue
+index 2962f25..9d94249 100644
+--- a/src/components/settings/SettingsUiSettingsTab.vue
++++ b/src/components/settings/SettingsUiSettingsTab.vue
+@@ -56,6 +56,61 @@
+                     </v-menu>
+                 </settings-row>
+                 <v-divider class="my-2" />
++                <settings-row
++                    :title="$t('Settings.UiSettingsTab.CornerRadius')"
++                    :sub-title="$t('Settings.UiSettingsTab.CornerRadiusDescription')">
++                    <v-btn v-if="cornerRadiusIsSet" small text class="minwidth-0" @click="saveLook('cornerRadius', null)">
++                        <v-icon small>{{ mdiRestart }}</v-icon>
++                    </v-btn>
++                    <v-slider
++                        :value="cornerRadius"
++                        min="0"
++                        max="28"
++                        thumb-label
++                        hide-details
++                        @change="saveLook('cornerRadius', $event)" />
++                </settings-row>
++                <v-divider class="my-2" />
++                <settings-row
++                    :title="$t('Settings.UiSettingsTab.PanelOpacity')"
++                    :sub-title="$t('Settings.UiSettingsTab.PanelOpacityDescription')">
++                    <v-slider
++                        :value="panelOpacity"
++                        min="20"
++                        max="100"
++                        step="5"
++                        thumb-label
++                        hide-details
++                        @change="saveLook('panelOpacity', $event)" />
++                </settings-row>
++                <template v-if="panelOpacity < 100">
++                    <v-divider class="my-2" />
++                    <settings-row
++                        :title="$t('Settings.UiSettingsTab.PanelBlur')"
++                        :sub-title="$t('Settings.UiSettingsTab.PanelBlurDescription')">
++                        <v-slider
++                            :value="panelBlur"
++                            min="0"
++                            max="20"
++                            thumb-label
++                            hide-details
++                            @change="saveLook('panelBlur', $event)" />
++                    </settings-row>
++                </template>
++                <v-divider class="my-2" />
++                <settings-row
++                    :title="$t('Settings.UiSettingsTab.PagePattern')"
++                    :sub-title="$t('Settings.UiSettingsTab.PagePatternDescription')">
++                    <v-select
++                        :value="pagePattern"
++                        :items="pagePatterns"
++                        class="mt-0"
++                        hide-details
++                        outlined
++                        dense
++                        @change="saveLook('pagePattern', $event)" />
++                </settings-row>
++                <v-divider class="my-2" />
+                 <settings-row
+                     :title="$t('Settings.UiSettingsTab.GcodeThumbnails')"
+                     :sub-title="$t('Settings.UiSettingsTab.GcodeThumbnailsDescription')"
+@@ -345,6 +400,7 @@ import { Debounce } from 'vue-debounce-decorator'
+ import { mdiRestart, mdiTimerOutline } from '@mdi/js'
+ import type { PowerDevice } from '@/types/moonraker/DevicesRPC'
+ import ThemeMixin from '@/components/mixins/theme'
++import { patterns } from '@/klippantry/infill'
+ import { clearColorObject, ColorPickerValue } from '@/plugins/helpers'
+ 
+ @Component({
+@@ -381,6 +437,37 @@ export default class SettingsUiSettingsTab extends Mixins(BaseMixin, ThemeMixin)
+         this.$store.dispatch('gui/saveSetting', { name: 'uiSettings.theme', value: newVal })
+     }
+ 
++    get cornerRadiusIsSet() {
++        return this.$store.state.gui.uiSettings.cornerRadius !== null
++    }
++
++    get cornerRadius() {
++        return this.$store.state.gui.uiSettings.cornerRadius ?? this.theme.corners ?? 4
++    }
++
++    get panelOpacity() {
++        return this.$store.state.gui.uiSettings.panelOpacity
++    }
++
++    get panelBlur() {
++        return this.$store.state.gui.uiSettings.panelBlur
++    }
++
++    get pagePattern() {
++        return this.$store.state.gui.uiSettings.pagePattern
++    }
++
++    get pagePatterns() {
++        return ['', ...patterns].map((value) => ({
++            text: this.$t(`Settings.UiSettingsTab.Pattern.${value || 'none'}`),
++            value,
++        }))
++    }
++
++    saveLook(name: string, value: string | number | null) {
++        this.$store.dispatch('gui/saveSetting', { name: `uiSettings.${name}`, value })
++    }
++
+     get modes() {
+         return [
+             {
+diff --git a/src/locales/en.json b/src/locales/en.json
+index 0a6b3da..8f43293 100644
+--- a/src/locales/en.json
++++ b/src/locales/en.json
+@@ -725,6 +725,10 @@
+             "SwitchToPrinter": "Switch to Printer",
+             "WebcamOff": "Off"
+         },
++        "KlippantryPanel": {
++            "Headline": "Attention",
++            "Usage": "Filament and axis travel"
++        },
+         "KlippyStatePanel": {
+             "CheckKlippyAndUdsAddress": "Please check if the Klipper service is running and klippy_uds_address is correctly configured in the moonraker.conf.",
+             "FirmwareRestart": "Firmware Restart",
+@@ -1108,15 +1112,24 @@
+         "TurnDeviceOn": "Turn {device} on"
+     },
+     "Router": {
++        "Add-on Store": "Add-on Store",
++        "Calibration": "Calibration",
+         "Console": "Console",
+         "Dashboard": "Dashboard",
+         "G-Code Files": "G-Code Files",
+         "G-Code Viewer": "G-Code Viewer",
++        "Heat and Warp": "Heat and Warp",
+         "Heightmap": "Heightmap",
+         "History": "History",
++        "Klippantry": "Klippantry",
+         "Machine": "Machine",
++        "Maintenance": "Maintenance",
++        "Motors": "Motors",
+         "Printers": "Printers",
++        "Spools": "Spools",
++        "Terminal": "Terminal",
+         "Timelapse": "Timelapse",
++        "Vibration": "Vibration",
+         "Webcam": "Webcam"
+     },
+     "ScrewsTiltAdjust": {
+@@ -1490,6 +1503,8 @@
+             "ConfirmOnEmergencyStopDescription": "Show a confirmation dialog on Emergency Stop",
+             "ConfirmOnPowerDeviceChange": "Require confirm on Device Power changes",
+             "ConfirmOnPowerDeviceChangeDescription": "Show a confirmation dialog on Device Power changes",
++            "CornerRadius": "Corner radius",
++            "CornerRadiusDescription": "Panels, buttons and fields, in pixels.",
+             "DashboardFilesFilter": "Dashboard Files Filter",
+             "DashboardFilesFilterCompleted": "Completed",
+             "DashboardFilesFilterDescription": "Filter the files in the Dashbord Status Panel by their last status.",
+@@ -1532,6 +1547,21 @@
+             "NavigationStyleDescription": "Change navigation appearance",
+             "NavigationStyleIconsAndText": "Icons + Text",
+             "NavigationStyleIconsOnly": "Icons only",
++            "PagePattern": "Page background",
++            "PagePatternDescription": "Infill pattern behind the panels. A background image in .theme takes precedence.",
++            "PanelBlur": "Blur behind panels",
++            "PanelBlurDescription": "Costs graphics power on old phones and tablets.",
++            "PanelOpacity": "Panel opacity",
++            "PanelOpacityDescription": "Lower values let the page background through.",
++            "Pattern": {
++                "cubic": "Cubic",
++                "grid": "Grid",
++                "gyroid": "Gyroid",
++                "honeycomb": "Honeycomb",
++                "lines": "Lines",
++                "none": "None",
++                "triangles": "Triangles"
++            },
+             "PowerDeviceName": "Printer power device",
+             "PowerDeviceNameDescription": "Select which Moonraker power device should be used to power on the printer.",
+             "Primary": "Primary",
+diff --git a/src/pages/Dashboard.vue b/src/pages/Dashboard.vue
+index 7327676..f359a73 100644
+--- a/src/pages/Dashboard.vue
++++ b/src/pages/Dashboard.vue
+@@ -80,6 +80,7 @@
+ </template>
+ 
+ <script lang="ts">
++import KlippantryPanel from '@/components/panels/KlippantryPanel.vue'
+ import Component from 'vue-class-component'
+ import { Mixins } from 'vue-property-decorator'
+ import AfcPanel from '@/components/panels/AfcPanel.vue'
+@@ -104,6 +105,7 @@ import WebcamPanel from '@/components/panels/WebcamPanel.vue'
+     components: {
+         AfcPanel,
+         ExtruderControlPanel,
++        KlippantryPanel,
+         KlippyStatePanel,
+         LedEffectsPanel,
+         MachineSettingsPanel,
+diff --git a/src/pages/History.vue b/src/pages/History.vue
+index 4a304f4..8134bdc 100644
+--- a/src/pages/History.vue
++++ b/src/pages/History.vue
+@@ -5,6 +5,11 @@
+                 <history-statistics-panel />
+             </v-col>
+         </v-row>
++        <v-row class="mt-0">
++            <v-col>
++                <klippantry-panel view="usage" headline="Usage" :icon="mdiPrinter3dNozzle" />
++            </v-col>
++        </v-row>
+         <v-row class="mt-0">
+             <v-col>
+                 <history-list-panel />
+@@ -15,11 +20,15 @@
+ <script lang="ts">
+ import { Component, Mixins } from 'vue-property-decorator'
+ import BaseMixin from '@/components/mixins/base'
++import KlippantryPanel from '@/components/panels/KlippantryPanel.vue'
+ import HistoryListPanel from '@/components/panels/HistoryListPanel.vue'
+ import HistoryStatisticsPanel from '@/components/panels/HistoryStatisticsPanel.vue'
++import { mdiPrinter3dNozzle } from '@mdi/js'
+ 
+ @Component({
+-    components: { HistoryListPanel, HistoryStatisticsPanel },
++    components: { HistoryListPanel, HistoryStatisticsPanel, KlippantryPanel },
+ })
+-export default class PageHistory extends Mixins(BaseMixin) {}
++export default class PageHistory extends Mixins(BaseMixin) {
++    mdiPrinter3dNozzle = mdiPrinter3dNozzle
++}
+ </script>
+diff --git a/src/routes/index.ts b/src/routes/index.ts
+index 211e6fa..9e1282d 100644
+--- a/src/routes/index.ts
++++ b/src/routes/index.ts
+@@ -19,8 +19,19 @@ import {
+     mdiHistory,
+     mdiTimelapse,
+     mdiWrench,
++    mdiAdjust,
++    mdiArchiveCogOutline,
++    mdiCheckAll,
++    mdiClipboardCheckOutline,
++    mdiConsole,
++    mdiEngine,
++    mdiSineWave,
++    mdiStorefrontOutline,
++    mdiThermometerLines,
+ } from '@mdi/js'
+ 
++const Klippantry = () => import('../pages/Klippantry.vue')
++
+ const routes: AppRoute[] = [
+     {
+         name: 'dashboard',
+@@ -138,6 +149,96 @@ const routes: AppRoute[] = [
+         fullscreen: true,
+         noPadding: true,
+     },
++    {
++        name: 'vibration',
++        title: 'Vibration',
++        path: ROUTE_PATHS.vibration,
++        icon: mdiSineWave,
++        component: Klippantry,
++        alwaysShow: true,
++        showInNavi: true,
++        position: 81,
++    },
++    {
++        name: 'motors',
++        title: 'Motors',
++        path: ROUTE_PATHS.motors,
++        icon: mdiEngine,
++        component: Klippantry,
++        alwaysShow: true,
++        showInNavi: true,
++        position: 82,
++    },
++    {
++        name: 'thermal',
++        title: 'Heat and Warp',
++        path: ROUTE_PATHS.thermal,
++        icon: mdiThermometerLines,
++        component: Klippantry,
++        alwaysShow: true,
++        showInNavi: true,
++        position: 83,
++    },
++    {
++        name: 'calibrate',
++        title: 'Calibration',
++        path: ROUTE_PATHS.calibrate,
++        icon: mdiCheckAll,
++        component: Klippantry,
++        alwaysShow: true,
++        showInNavi: true,
++        position: 84,
++    },
++    {
++        name: 'care',
++        title: 'Maintenance',
++        path: ROUTE_PATHS.care,
++        icon: mdiClipboardCheckOutline,
++        component: Klippantry,
++        alwaysShow: true,
++        showInNavi: true,
++        position: 85,
++    },
++    {
++        name: 'spools',
++        title: 'Spools',
++        path: ROUTE_PATHS.spools,
++        icon: mdiAdjust,
++        component: Klippantry,
++        alwaysShow: true,
++        showInNavi: true,
++        position: 86,
++    },
++    {
++        name: 'store',
++        title: 'Add-on Store',
++        path: ROUTE_PATHS.store,
++        icon: mdiStorefrontOutline,
++        component: Klippantry,
++        alwaysShow: true,
++        showInNavi: true,
++        position: 87,
++    },
++    {
++        name: 'terminal',
++        title: 'Terminal',
++        path: ROUTE_PATHS.terminal,
++        icon: mdiConsole,
++        component: Klippantry,
++        alwaysShow: true,
++        showInNavi: true,
++        position: 92,
++    },
++    {
++        name: 'pantry',
++        title: 'Klippantry',
++        path: ROUTE_PATHS.pantry,
++        icon: mdiArchiveCogOutline,
++        component: Klippantry,
++        alwaysShow: true,
++        showInNavi: true,
++        position: 93,
++    },
+ ]
+ 
+ export default routes
+diff --git a/src/routes/paths.ts b/src/routes/paths.ts
+index ea07aa2..c5db47b 100644
+--- a/src/routes/paths.ts
++++ b/src/routes/paths.ts
+@@ -15,4 +15,13 @@ export const ROUTE_PATHS = {
+     timelapse: '/timelapse',
+     machine: '/config',
+     embed: '/embed/:slug',
++    vibration: '/vibration',
++    motors: '/motors',
++    thermal: '/thermal',
++    calibrate: '/calibrate/:id?',
++    care: '/care',
++    spools: '/spools',
++    store: '/store/:kind?/:id?',
++    terminal: '/terminal',
++    pantry: '/klippantry-settings',
+ } as const
+diff --git a/src/store/farm/printer/getters.ts b/src/store/farm/printer/getters.ts
+index c92b3a5..8cf0409 100644
+--- a/src/store/farm/printer/getters.ts
++++ b/src/store/farm/printer/getters.ts
+@@ -34,10 +34,13 @@ export const getters: GetterTree<FarmPrinterState, RootState> = {
+     webUrl: (state): string => `${window.location.protocol}//${state.socket.hostname}`,
+ 
+     isCurrentPrinter: (state, _getters, rootState): boolean =>
+-        rootState.socket?.hostname === state.socket.hostname && rootState.socket.port === state.socket.port,
++        rootState.socket?.hostname === state.socket.hostname &&
++        rootState.socket.port === state.socket.port &&
++        (rootState.socket.path ?? '').replace(/^\/+|\/+$/g, '') === (state.socket.path ?? '').replace(/^\/+|\/+$/g, ''),
+ 
+-    printerName: (state): string => {
+-        if (state.mainsail.printername !== '') return state.mainsail.printername
++    printerName: (state, _getters, _rootState, rootGetters): string => {
++        const name = state.mainsail.printername || rootGetters.getInstanceName(state.socket)
++        if (name) return name
+ 
+         const port = state.socket.port !== 80 ? `:${state.socket.port}` : ''
+         return `${state.socket.hostname}${port}${state.socket.path}`
+diff --git a/src/store/getters.ts b/src/store/getters.ts
+index 0d0ceb2..03ca0a0 100644
+--- a/src/store/getters.ts
++++ b/src/store/getters.ts
+@@ -1,10 +1,26 @@
+ import { GetterTree } from 'vuex'
+-import { RootState, RootStateDependency } from '@/store/types'
++import { ConfigJsonInstance, RootState, RootStateDependency } from '@/store/types'
+ import semver from 'semver'
+ import { minKlipperVersion, minMoonrakerVersion } from '@/store/variables'
+ import i18n from '@/plugins/i18n'
+ 
++const trimPath = (path?: string | null) => (path ?? '').replace(/^\/+|\/+$/g, '')
++
+ export const getters: GetterTree<RootState, RootState> = {
++    /** The name a printer has in the config.json, for hosts with several printers. */
++    getInstanceName:
++        (state) =>
++        (socket?: { hostname?: string; port?: number; path?: string | null }): string =>
++            (state.configInstances ?? []).find(
++                (instance: ConfigJsonInstance) =>
++                    instance.hostname === socket?.hostname &&
++                    instance.port === socket?.port &&
++                    trimPath(instance.path) === trimPath(socket?.path)
++            )?.name ?? '',
++
++    getPrinterTitle: (state, getters): string =>
++        state.gui?.general.printername || getters.getInstanceName(state.socket) || (state.printer?.hostname ?? ''),
++
+     getVersion: (state) => {
+         return state.packageVersion
+     },
+@@ -13,6 +29,8 @@ export const getters: GetterTree<RootState, RootState> = {
+         if (!state.socket?.isConnected) return 'Mainsail'
+         if (state.server?.klippy_state !== 'ready') return i18n.t('App.Titles.Error')
+ 
++        const name = state.gui?.general.printername || getters.getInstanceName(state.socket)
++
+         // get printer_state
+         let printer_state = state.printer?.print_stats?.state ?? ''
+         // skip pause, if timelapse is active
+@@ -29,7 +47,7 @@ export const getters: GetterTree<RootState, RootState> = {
+             })
+ 
+             // add printer name to title if it exists
+-            if (state.gui?.general.printername) output += `- ${state.gui?.general.printername}`
++            if (name) output += `- ${name}`
+ 
+             return output
+         }
+@@ -47,7 +65,7 @@ export const getters: GetterTree<RootState, RootState> = {
+                 })
+ 
+                 // add printer name to title if it exists
+-                if (state.gui?.general.printername) output += `- ${state.gui?.general.printername}`
++                if (name) output += `- ${name}`
+ 
+                 return output
+             }
+@@ -58,12 +76,12 @@ export const getters: GetterTree<RootState, RootState> = {
+             })
+ 
+             // add printer name to title if it exists
+-            if (state.gui?.general.printername) output += `- ${state.gui?.general.printername}`
++            if (name) output += `- ${name}`
+ 
+             return output
+         }
+ 
+-        return state.gui?.general.printername ?? state.printer?.hostname ?? 'Mainsail'
++        return getters.getPrinterTitle || 'Mainsail'
+     },
+ 
+     getDependencies: (state) => {
+diff --git a/src/store/gui/index.ts b/src/store/gui/index.ts
+index 97431dd..8f871a3 100644
+--- a/src/store/gui/index.ts
++++ b/src/store/gui/index.ts
+@@ -6,8 +6,6 @@ import { mutations } from '@/store/gui/mutations'
+ import { getters } from '@/store/gui/getters'
+ import {
+     defaultTheme,
+-    defaultLogoColor,
+-    defaultPrimaryColor,
+     defaultBigThumbnailBackground,
+     defaultMode,
+ } from '@/store/variables'
+@@ -79,6 +77,7 @@ export const getDefaultState = (): GuiState => {
+                 { name: 'miscellaneous', visible: true },
+                 { name: 'temperature', visible: true },
+                 { name: 'miniconsole', visible: false },
++                { name: 'klippantry', visible: true },
+             ],
+             tabletLayout1: [
+                 { name: 'webcam', visible: true },
+@@ -89,6 +88,7 @@ export const getDefaultState = (): GuiState => {
+                 { name: 'miscellaneous', visible: true },
+             ],
+             tabletLayout2: [
++                { name: 'klippantry', visible: true },
+                 { name: 'temperature', visible: true },
+                 { name: 'miniconsole', visible: true },
+             ],
+@@ -101,6 +101,7 @@ export const getDefaultState = (): GuiState => {
+                 { name: 'miscellaneous', visible: true },
+             ],
+             desktopLayout2: [
++                { name: 'klippantry', visible: true },
+                 { name: 'temperature', visible: true },
+                 { name: 'miniconsole', visible: true },
+             ],
+@@ -111,6 +112,7 @@ export const getDefaultState = (): GuiState => {
+                 { name: 'miscellaneous', visible: true },
+             ],
+             widescreenLayout2: [
++                { name: 'klippantry', visible: true },
+                 { name: 'temperature', visible: true },
+                 { name: 'machine-settings', visible: true },
+             ],
+@@ -162,8 +164,8 @@ export const getDefaultState = (): GuiState => {
+         uiSettings: {
+             mode: defaultMode,
+             theme: defaultTheme,
+-            logo: defaultLogoColor,
+-            primary: defaultPrimaryColor,
++            logo: '#F6C90E',
++            primary: '#F6C90E',
+             displayCancelPrint: false,
+             lockSlidersOnTouchDevices: true,
+             lockSlidersDelay: 1.5,
+@@ -179,6 +181,10 @@ export const getDefaultState = (): GuiState => {
+             defaultNavigationStateSetting: 'alwaysOpen',
+             powerDeviceName: null,
+             progressAsFavicon: true,
++            cornerRadius: null,
++            panelOpacity: 100,
++            panelBlur: 0,
++            pagePattern: '',
+             hideSaveConfigForBedMash: false,
+             disableFanAnimation: false,
+             boolManualProbeDialog: true,
+diff --git a/src/store/gui/types.ts b/src/store/gui/types.ts
+index fa8fb57..38779fc 100644
+--- a/src/store/gui/types.ts
++++ b/src/store/gui/types.ts
+@@ -121,6 +121,10 @@ export interface GuiState {
+         defaultNavigationStateSetting: 'alwaysOpen' | 'alwaysClosed' | 'lastState'
+         powerDeviceName: string | null
+         progressAsFavicon: boolean
++        cornerRadius: number | null
++        panelOpacity: number
++        panelBlur: number
++        pagePattern: string
+         hideSaveConfigForBedMash: boolean
+         disableFanAnimation: boolean
+         boolManualProbeDialog: boolean
+diff --git a/src/store/types.ts b/src/store/types.ts
+index 0d2b7a3..6f4f5e5 100644
+--- a/src/store/types.ts
++++ b/src/store/types.ts
+@@ -47,6 +47,7 @@ export interface ConfigJsonInstance {
+     hostname: string
+     port?: number
+     path?: string
++    name?: string
+ }
+ 
+ export interface Theme {
+@@ -67,6 +68,8 @@ export interface Theme {
+         light: boolean
+     }
+     css?: boolean
++    /** corner radius of cards and controls in px, if the owner has not chosen one */
++    corners?: number
+ }
+ 
+ export interface KlipperRepos {
+diff --git a/src/store/variables.ts b/src/store/variables.ts
+index 842308c..cc11f87 100644
+--- a/src/store/variables.ts
++++ b/src/store/variables.ts
+@@ -2,7 +2,7 @@ import { KlipperRepos, Theme } from '@/store/types'
+ import type { PrinterTempHistoryDatasetType } from '@/store/printer/tempHistory/types'
+ 
+ export const defaultMode = 'dark'
+-export const defaultTheme = 'mainsail'
++export const defaultTheme = 'klippantry'
+ export const defaultLogoColor = '#D41216'
+ export const defaultPrimaryColor = '#2196f3'
+ export const defaultBigThumbnailBackground = '#1e1e1e'
+@@ -80,6 +80,7 @@ export const allDashboardPanels = [
+     'afc',
+     'toolhead-control',
+     'extruder-control',
++    'klippantry',
+     'macros',
+     'led-effects',
+     'machine-settings',
+@@ -153,6 +154,14 @@ export const excludeKeys = [
+  */
+ export const themes: Theme[] = [
+     { name: 'mainsail', displayName: 'Mainsail', colorLogo: defaultLogoColor },
++    {
++        name: 'klippantry',
++        displayName: 'Klippantry',
++        colorLogo: '#F6C90E',
++        colorPrimary: '#F6C90E',
++        corners: 3,
++        css: true,
++    },
+     {
+         name: 'klipper',
+         displayName: 'Klipper',
+diff --git a/vite.config.ts b/vite.config.ts
+index 872bfdd..8b5b40c 100644
+--- a/vite.config.ts
++++ b/vite.config.ts
+@@ -59,7 +59,7 @@ const PWAConfig: Partial<VitePWAOptions> = {
+     workbox: {
+         globPatterns: ['**/*.{js,css,html,woff,woff2,png,svg}'],
+         navigateFallbackAllowlist: [navigateFallbackRegex],
+-        navigateFallbackDenylist: [/^\/(access|api|printer|server|websocket)/, /^\/webcam[2-4]?/],
++        navigateFallbackDenylist: [/^\/(access|api|klippantry\/|printers?\/|printer|server|websocket)/, /^\/webcam[2-4]?/],
+         runtimeCaching: [
+             {
+                 urlPattern: /\/config\.json$/,

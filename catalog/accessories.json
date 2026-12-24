@@ -1,0 +1,693 @@
+[
+ {
+  "id": "ejectionassistedpurge",
+  "name": "Ejection Assisted Purge",
+  "repo": "https://github.com/bombela/EjectionAssistedPurge",
+  "category": "accessories",
+  "kind": "macros",
+  "summary": "Servo-operated purge tray with nozzle brush that solidifies and ejects purge blobs.",
+  "why": "Gives a clean nozzle before prints and at filament changes, especially with a multi-material unit.",
+  "stars": 73,
+  "last_push": "2023-02-03",
+  "license": "GPL-3.0",
+  "status": "abandoned",
+  "archived": false,
+  "hardware": [
+   "printed tray, MG90S servo, brush; designed for Voron 2.4/Trident"
+  ],
+  "requires": [],
+  "recommends": [],
+  "conflicts": [],
+  "replaces": [],
+  "touches": [
+   "printer.cfg"
+  ],
+  "firmware_support": {
+   "klipper": true,
+   "kalico": null
+  },
+  "printer_cfg": null,
+  "update_manager": null,
+  "install": {
+   "method": "manual",
+   "guide": "https://github.com/bombela/EjectionAssistedPurge"
+  },
+  "services": [],
+  "restart": "klipper",
+  "gcode_commands": [],
+  "risk": "medium",
+  "caveats": "No commits since early 2023. Manual copy and editing of eap.cfg coordinates required; wrong coordinates crash the toolhead.",
+  "sources": [
+   "https://github.com/bombela/EjectionAssistedPurge"
+  ]
+ },
+ {
+  "id": "jogpad",
+  "name": "jogpad",
+  "repo": "https://github.com/Aitch-ko/jogpad",
+  "category": "accessories",
+  "kind": "service",
+  "summary": "Jog the printer with a USB numpad or macro pad and knobs, configured through a web page.",
+  "why": "For Z-offset paper test and manual moves where touchscreens are fiddly.",
+  "stars": 2,
+  "last_push": "2026-12-06",
+  "license": "MIT",
+  "status": "active",
+  "archived": false,
+  "hardware": [
+   "USB numpad or macro pad"
+  ],
+  "requires": [],
+  "recommends": [],
+  "conflicts": [],
+  "replaces": [],
+  "touches": [
+   "systemd",
+   "moonraker.conf",
+   "apt"
+  ],
+  "firmware_support": {
+   "klipper": true,
+   "kalico": null
+  },
+  "printer_cfg": null,
+  "update_manager": "[update_manager jogpad]\ntype: python\nvirtualenv: <jogpad venv>\nproject_name: jogpad\nmanaged_services: jogpad",
+  "install": {
+   "method": "script",
+   "clone_dir": "~/jogpad",
+   "script": "scripts/install.sh",
+   "interactive": true,
+   "needs_sudo": true,
+   "guide": "https://github.com/Aitch-ko/jogpad/blob/main/README.md"
+  },
+  "services": [
+   "jogpad"
+  ],
+  "restart": "moonraker",
+  "gcode_commands": [],
+  "risk": "low",
+  "caveats": "Young, 2 stars. STOP key is not an emergency stop. Installer adds udev rule and input group. Port 7150.",
+  "sources": [
+   "https://github.com/Aitch-ko/jogpad",
+   "https://github.com/Aitch-ko/jogpad/blob/main/README.md"
+  ],
+  "tested": "2026-12-23"
+ },
+ {
+  "id": "klipper-auto-light",
+  "name": "Klipper Auto Light",
+  "repo": "https://github.com/Niiikoc/Klipper_Auto_Light",
+  "category": "accessories",
+  "kind": "klipper-extra",
+  "summary": "Drives case lights and LED strips by time of day and print state, with fades and no macros.",
+  "why": "When you want automatic lighting without writing SET_LED macros.",
+  "stars": 29,
+  "last_push": "2026-12-01",
+  "license": null,
+  "status": "active",
+  "archived": false,
+  "hardware": [
+   "LED or output pin light"
+  ],
+  "requires": [],
+  "recommends": [
+   {
+    "id": "klipper-led_effect",
+    "reason": "optional animations"
+   }
+  ],
+  "conflicts": [],
+  "replaces": [],
+  "touches": [
+   "klipper-extras",
+   "printer.cfg",
+   "moonraker.conf"
+  ],
+  "firmware_support": {
+   "klipper": true,
+   "kalico": null
+  },
+  "printer_cfg": "[auto_light]\nlights: caselight\nschedule_1: 07:00-19:00=1.0",
+  "update_manager": "[update_manager auto_light]\ntype: git_repo\npath: ~/Klipper_Auto_Light\norigin: https://github.com/Niiikoc/Klipper_Auto_Light.git\nprimary_branch: main\nmanaged_services: klipper\ninstall_script: install.sh",
+  "install": {
+   "method": "script",
+   "clone_dir": "~/Klipper_Auto_Light",
+   "script": "install.sh",
+   "interactive": false,
+   "needs_sudo": false,
+   "links": [
+    {
+     "src": "auto_light.py",
+     "dst": "klipper/klippy/extras/auto_light.py"
+    },
+    {
+     "src": "auto_light_macros.cfg",
+     "dst": "printer_data/config/auto_light_macros.cfg"
+    }
+   ],
+   "guide": "https://github.com/Niiikoc/Klipper_Auto_Light/blob/main/README.md"
+  },
+  "services": [],
+  "restart": "klipper",
+  "gcode_commands": [],
+  "risk": "low",
+  "caveats": "No license file. No uninstaller. Remove own SET_LED/SET_PIN calls for the same lights.",
+  "sources": [
+   "https://github.com/Niiikoc/Klipper_Auto_Light",
+   "https://github.com/Niiikoc/Klipper_Auto_Light/blob/main/README.md"
+  ],
+  "tested": "2026-12-23"
+ },
+ {
+  "id": "klipper-filter-monitor",
+  "name": "Filter Monitor",
+  "repo": "https://github.com/blankhaus/klipper-filter_monitor",
+  "category": "accessories",
+  "kind": "klipper-extra",
+  "summary": "Counts air filter fan runtime and days and warns when the carbon needs replacing.",
+  "why": "For enclosed printers with a Nevermore or similar filter.",
+  "stars": 42,
+  "last_push": "2024-08-24",
+  "license": "GPL-3.0",
+  "status": "slow",
+  "archived": false,
+  "hardware": [
+   "filter fan"
+  ],
+  "requires": [],
+  "recommends": [],
+  "conflicts": [],
+  "replaces": [],
+  "touches": [
+   "klipper-extras",
+   "printer.cfg"
+  ],
+  "firmware_support": {
+   "klipper": true,
+   "kalico": true
+  },
+  "printer_cfg": "[filter_monitor air_filter]\nfan: fan_generic bed_fans",
+  "update_manager": "[update_manager filter_monitor]\ntype: git_repo\npath: ~/klipper-filter_monitor\norigin: https://github.com/blankhaus/klipper-filter_monitor.git\ninstall_script: install.sh",
+  "install": {
+   "method": "script",
+   "clone_dir": "~/klipper-filter_monitor",
+   "script": "install.sh",
+   "interactive": false,
+   "needs_sudo": true,
+   "links": [
+    {
+     "src": "filter_monitor.py",
+     "dst": "klipper/klippy/extras/filter_monitor.py"
+    }
+   ],
+   "guide": "https://github.com/blankhaus/klipper-filter_monitor/blob/main/README.md",
+   "uninstall": "uninstall.sh"
+  },
+  "services": [],
+  "restart": "klipper",
+  "gcode_commands": [],
+  "risk": "low",
+  "caveats": "Small and unchanged since 2024; may still work. Installer restarts Klipper.",
+  "sources": [
+   "https://github.com/blankhaus/klipper-filter_monitor",
+   "https://github.com/blankhaus/klipper-filter_monitor/blob/main/README.md"
+  ],
+  "tested": "2026-12-23"
+ },
+ {
+  "id": "klipper-knock-macros",
+  "name": "Knock Macros",
+  "repo": "https://github.com/shawn-makes-stuff/Klipper-Knock-Macros",
+  "category": "accessories",
+  "kind": "klipper-extra",
+  "summary": "Knock a rhythm on the printer and the accelerometer triggers a macro while idle.",
+  "why": "A fun way to start homing or other actions without touching a screen.",
+  "stars": 1,
+  "last_push": "2026-10-15",
+  "license": "GPL-3.0",
+  "status": "active",
+  "archived": false,
+  "hardware": [
+   "Accelerometer (LIS2DW, LIS3DH or ADXL345)"
+  ],
+  "requires": [],
+  "recommends": [],
+  "conflicts": [],
+  "replaces": [],
+  "touches": [
+   "klipper-extras",
+   "printer.cfg",
+   "moonraker.conf"
+  ],
+  "firmware_support": {
+   "klipper": true,
+   "kalico": true
+  },
+  "printer_cfg": "[knock]\naccel_chip: lis2dw",
+  "update_manager": "[update_manager knock]\ntype: git_repo\npath: ~/knock\nprimary_branch: main\norigin: https://github.com/shawn-makes-stuff/Klipper-Knock-Macros.git\nmanaged_services: klipper",
+  "install": {
+   "method": "link",
+   "clone_dir": "~/knock",
+   "interactive": false,
+   "needs_sudo": false,
+   "links": [
+    {
+     "src": ".",
+     "dst": "klipper/klippy/extras/knock"
+    }
+   ],
+   "guide": "https://github.com/shawn-makes-stuff/Klipper-Knock-Macros#readme"
+  },
+  "services": [],
+  "restart": "klipper",
+  "gcode_commands": [
+   "KNOCK"
+  ],
+  "risk": "medium",
+  "caveats": "Tiny project; only LIS2DW12 tested. Can start motion from a knock while idle, so choose macros carefully. Folder must be named knock.",
+  "sources": [
+   "https://github.com/shawn-makes-stuff/Klipper-Knock-Macros"
+  ],
+  "tested": "2026-12-23"
+ },
+ {
+  "id": "klipper-led_effect",
+  "name": "LED Effects",
+  "repo": "https://github.com/julianschill/klipper-led_effect",
+  "category": "accessories",
+  "kind": "klipper-extra",
+  "summary": "Adds animations (breathing, gradients, comets, temperature and progress bars) to addressable LEDs.",
+  "why": "Makes printer lighting show what the machine is doing: heating, printing, done or in error.",
+  "stars": 941,
+  "last_push": "2026-05-30",
+  "license": "GPL-3.0",
+  "status": "active",
+  "archived": false,
+  "hardware": [
+   "addressable LEDs (WS2812/SK6812/Neopixel)"
+  ],
+  "requires": [],
+  "recommends": [],
+  "conflicts": [],
+  "replaces": [],
+  "touches": [
+   "klipper-extras",
+   "printer.cfg",
+   "moonraker.conf"
+  ],
+  "firmware_support": {
+   "klipper": true,
+   "kalico": null
+  },
+  "printer_cfg": "[led_effect panel_idle]\nautostart: true\nframe_rate: 24\nleds:\n    neopixel:panel_ring\nlayers:\n    breathing 10 1 top (.5,.5,1)",
+  "update_manager": "[update_manager led_effect]\ntype: git_repo\npath: ~/klipper-led_effect\norigin: https://github.com/julianschill/klipper-led_effect.git\nis_system_service: False",
+  "install": {
+   "method": "script",
+   "clone_dir": "~/klipper-led_effect",
+   "script": "install-led_effect.sh",
+   "interactive": false,
+   "needs_sudo": true,
+   "links": [
+    {
+     "src": "src/led_effect.py",
+     "dst": "klipper/klippy/extras/led_effect.py"
+    }
+   ],
+   "guide": "https://github.com/julianschill/klipper-led_effect#installation",
+   "uninstall": "install-led_effect.sh -u"
+  },
+  "services": [],
+  "restart": "klipper",
+  "gcode_commands": [
+   "SET_LED_EFFECT",
+   "STOP_LED_EFFECTS"
+  ],
+  "risk": "low",
+  "caveats": "Installer stops and restarts Klipper (do not run during a print). The author labels it beta. The example needs an existing [neopixel panel_ring].",
+  "sources": [
+   "https://github.com/julianschill/klipper-led_effect",
+   "https://github.com/julianschill/klipper-led_effect/blob/master/docs/LED_Effect.md"
+  ],
+  "tested": "2026-12-23"
+ },
+ {
+  "id": "klipper-load-cell",
+  "name": "Load cell / filament scale (Klipper built-in)",
+  "repo": "https://github.com/Klipper3d/klipper",
+  "category": "accessories",
+  "kind": "klipper-extra",
+  "summary": "Mainline Klipper reads load cell ADCs (HX711, HX717, ADS1220, CS1237) as a digital scale.",
+  "why": "Tells you how much filament is left on the spool before starting a long print.",
+  "builtin": "klipper",
+  "license": "GPL-3.0",
+  "status": "active",
+  "archived": false,
+  "hardware": [
+   "load cell",
+   "HX711/HX717/ADS1220/CS1237 amplifier wired to an MCU"
+  ],
+  "requires": [],
+  "recommends": [],
+  "conflicts": [],
+  "replaces": [],
+  "touches": [
+   "printer.cfg"
+  ],
+  "firmware_support": {
+   "klipper": true,
+   "kalico": null
+  },
+  "printer_cfg": "[load_cell]\nsensor_type: hx711\nsclk_pin:\ndout_pin:",
+  "update_manager": null,
+  "install": {
+   "method": "config-only",
+   "guide": "https://github.com/Klipper3d/klipper/blob/master/docs/Load_Cell.md"
+  },
+  "services": [],
+  "restart": "klipper",
+  "gcode_commands": [
+   "LOAD_CELL_DIAGNOSTIC",
+   "LOAD_CELL_CALIBRATE",
+   "LOAD_CELL_TARE",
+   "LOAD_CELL_READ"
+  ],
+  "risk": "low",
+  "caveats": "Built into Klipper/Moonraker: nothing to clone; stars and push date are those of the host repo. Pins must be filled in. Load cell probing is a separate, riskier [load_cell_probe] feature. Kalico support not checked.",
+  "sources": [
+   "https://github.com/Klipper3d/klipper/blob/master/docs/Config_Reference.md",
+   "https://github.com/Klipper3d/klipper/blob/master/docs/Load_Cell.md"
+  ],
+  "tested": "2026-12-23"
+ },
+ {
+  "id": "klipper-sgp40-voc",
+  "name": "SGP40 air quality sensor (Klipper built-in)",
+  "repo": "https://github.com/Klipper3d/klipper",
+  "category": "accessories",
+  "kind": "klipper-extra",
+  "summary": "Mainline Klipper can read an SGP40 VOC gas sensor and expose an air quality index to macros and dashboards.",
+  "why": "Lets you see chamber VOC levels and drive a filter or exhaust fan from a macro.",
+  "builtin": "klipper",
+  "license": "GPL-3.0",
+  "status": "active",
+  "archived": false,
+  "hardware": [
+   "SGP40 I2C sensor"
+  ],
+  "requires": [],
+  "recommends": [
+   {
+    "id": "nevermore-controller",
+    "reason": "complete filter solution if you want automation out of the box"
+   }
+  ],
+  "conflicts": [],
+  "replaces": [],
+  "touches": [
+   "printer.cfg"
+  ],
+  "firmware_support": {
+   "klipper": true,
+   "kalico": null
+  },
+  "printer_cfg": "[temperature_sensor voc]\nsensor_type: SGP40",
+  "update_manager": null,
+  "install": {
+   "method": "config-only",
+   "guide": "https://github.com/Klipper3d/klipper/blob/master/docs/Config_Reference.md"
+  },
+  "services": [],
+  "restart": "klipper",
+  "gcode_commands": [],
+  "risk": "low",
+  "caveats": "Built into Klipper/Moonraker: nothing to clone; stars and push date are those of the host repo. Older Klipper builds lack it. I2C pins/bus must be set for your board. The VOC index has a 45 s warm-up; it is a relative indicator, not a safety instrument. Kalico support not checked.",
+  "sources": [
+   "https://github.com/Klipper3d/klipper/blob/master/docs/Config_Reference.md"
+  ],
+  "tested": "2026-12-23"
+ },
+ {
+  "id": "kusba",
+  "name": "KUSBA USB accelerometer",
+  "repo": "https://github.com/xbst/KUSBA",
+  "category": "accessories",
+  "kind": "docs",
+  "summary": "Open hardware USB ADXL345 board that runs Klipper as a second MCU for resonance measurements.",
+  "why": "Use it if your toolhead has no accelerometer and you want plug-and-measure wiring.",
+  "stars": 245,
+  "last_push": "2026-07-23",
+  "license": "GPL-3.0",
+  "status": "active",
+  "archived": false,
+  "hardware": [
+   "KUSBA board and USB-C cable"
+  ],
+  "requires": [],
+  "recommends": [],
+  "conflicts": [],
+  "replaces": [],
+  "touches": [
+   "mcu-firmware",
+   "printer.cfg"
+  ],
+  "firmware_support": {
+   "klipper": true,
+   "kalico": null
+  },
+  "printer_cfg": null,
+  "update_manager": null,
+  "install": {
+   "method": "manual",
+   "guide": "https://docs.isiks.tech/KUSBA/KUSBA-manual/"
+  },
+  "services": [],
+  "restart": "firmware",
+  "gcode_commands": [],
+  "risk": "low",
+  "caveats": "Hardware, not a software add-on: flashing Klipper firmware and config steps are in the external manual, which was not verified here.",
+  "sources": [
+   "https://github.com/xbst/KUSBA"
+  ]
+ },
+ {
+  "id": "moonraker-timelapse",
+  "name": "Moonraker Timelapse",
+  "repo": "https://github.com/mainsail-crew/moonraker-timelapse",
+  "category": "accessories",
+  "kind": "moonraker-component",
+  "summary": "Captures frames during a print and renders them into a video.",
+  "why": "Make timelapse videos of prints from the web UI.",
+  "stars": 451,
+  "last_push": "2026-07-31",
+  "license": "GPL-3.0",
+  "status": "active",
+  "archived": false,
+  "hardware": [
+   "webcam"
+  ],
+  "requires": [],
+  "recommends": [
+   {
+    "id": "crowsnest",
+    "reason": "Camera source"
+   }
+  ],
+  "conflicts": [],
+  "replaces": [],
+  "touches": [
+   "printer.cfg",
+   "moonraker.conf",
+   "systemd",
+   "apt"
+  ],
+  "firmware_support": {
+   "klipper": true,
+   "kalico": null
+  },
+  "printer_cfg": "[include timelapse.cfg]",
+  "update_manager": "[update_manager timelapse]\ntype: git_repo\npath: ~/moonraker-timelapse\norigin: https://github.com/mainsail-crew/moonraker-timelapse.git\nprimary_branch: main\nmanaged_services: klipper moonraker",
+  "moonraker_cfg": "[timelapse]",
+  "install": {
+   "method": "script",
+   "clone_dir": "~/moonraker-timelapse",
+   "script": "scripts/install.sh",
+   "interactive": true,
+   "needs_sudo": true,
+   "links": [
+    {
+     "src": "component/timelapse.py",
+     "dst": "moonraker/moonraker/components/timelapse.py"
+    },
+    {
+     "src": "klipper_macro/timelapse.cfg",
+     "dst": "printer_data/config/timelapse.cfg"
+    }
+   ],
+   "guide": "https://github.com/mainsail-crew/moonraker-timelapse/blob/main/docs/installation.md",
+   "uninstall": "scripts/uninstall.sh"
+  },
+  "services": [],
+  "restart": "both",
+  "gcode_commands": [
+   "TIMELAPSE_TAKE_FRAME"
+  ],
+  "risk": "low",
+  "caveats": "'make install' runs the script. Needs ffmpeg in /usr/bin; layer mode needs TIMELAPSE_TAKE_FRAME in slicer layer-change G-code.",
+  "sources": [
+   "https://github.com/mainsail-crew/moonraker-timelapse"
+  ]
+ },
+ {
+  "id": "moonraker-wled",
+  "name": "WLED control (Moonraker built-in)",
+  "repo": "https://github.com/Arksine/moonraker",
+  "category": "accessories",
+  "kind": "moonraker-component",
+  "summary": "Moonraker can switch and preset WLED strips over the network or serial, callable from Klipper macros.",
+  "why": "For LED strips driven by a WLED controller that should react to printer events without using an MCU pin.",
+  "builtin": "moonraker",
+  "license": "GPL-3.0",
+  "status": "active",
+  "archived": false,
+  "hardware": [
+   "ESP board running WLED",
+   "LED strip"
+  ],
+  "requires": [],
+  "recommends": [],
+  "conflicts": [],
+  "replaces": [],
+  "touches": [
+   "moonraker.conf",
+   "printer.cfg"
+  ],
+  "firmware_support": {
+   "klipper": true,
+   "kalico": null
+  },
+  "printer_cfg": null,
+  "update_manager": null,
+  "install": {
+   "method": "manual",
+   "guide": "https://github.com/Arksine/moonraker/blob/master/docs/configuration.md"
+  },
+  "services": [],
+  "restart": "moonraker",
+  "gcode_commands": [],
+  "risk": "low",
+  "caveats": "Built into Klipper/Moonraker: nothing to clone; stars and push date are those of the host repo. Put a [wled name] section in moonraker.conf (type: http + address, or serial). Macros use action_call_remote_method('set_wled_state', ...).",
+  "sources": [
+   "https://github.com/Arksine/moonraker/blob/master/docs/configuration.md"
+  ]
+ },
+ {
+  "id": "nevermore-controller",
+  "name": "Nevermore Controller",
+  "repo": "https://github.com/SanaaHamel/nevermore-controller",
+  "category": "accessories",
+  "kind": "klipper-extra",
+  "summary": "Firmware and Klipper module for a dedicated controller that runs a Nevermore carbon filter based on VOC, temperature and humidity sensors.",
+  "why": "Cuts fumes when printing ABS/ASA and runs the filter fan only as hard as the air quality requires.",
+  "stars": 154,
+  "last_push": "2026-02-17",
+  "license": "AGPL-3.0",
+  "status": "slow",
+  "archived": false,
+  "hardware": [
+   "Raspberry Pi Pico W / RP2040 controller board",
+   "Nevermore filter with blower",
+   "SGP40 and temperature/humidity sensors"
+  ],
+  "requires": [],
+  "recommends": [],
+  "conflicts": [],
+  "replaces": [],
+  "touches": [
+   "klipper-extras",
+   "printer.cfg",
+   "moonraker.conf",
+   "klippy-env-pip",
+   "mcu-firmware"
+  ],
+  "firmware_support": {
+   "klipper": true,
+   "kalico": null
+  },
+  "printer_cfg": "[nevermore]\n# serial: /dev/serial/by-id/usb-Nevermore_Filter_<board>_<device-id>-if02\nfan_power_coefficient: 0.8",
+  "update_manager": "[update_manager nevermore]\ntype: git_repo\npath: ~/nevermore-controller\norigin: https://github.com/sanaahamel/nevermore-controller.git\nprimary_branch: main\nis_system_service: False\nmanaged_services: klipper",
+  "install": {
+   "method": "script",
+   "clone_dir": "~/nevermore-controller",
+   "script": "install-klipper-module.bash",
+   "interactive": true,
+   "needs_sudo": true,
+   "links": [
+    {
+     "src": "klipper/nevermore.py",
+     "dst": "klipper/klippy/extras/nevermore.py"
+    }
+   ],
+   "guide": "https://github.com/SanaaHamel/nevermore-controller#setup-guide-for-dummies",
+   "uninstall": "install-klipper-module.bash -u"
+  },
+  "services": [],
+  "restart": "klipper",
+  "gcode_commands": [
+   "NEVERMORE_STATUS",
+   "NEVERMORE_TEMPERATURE_WAIT",
+   "NEVERMORE_VENT_SERVO_SET",
+   "NEVERMORE_RESET",
+   "NEVERMORE_REBOOT"
+  ],
+  "risk": "medium",
+  "caveats": "Controller UF2 must be flashed by hand (USB/OTA); controller and module versions must match. Installer may ask to enable Bluetooth (edits /boot/config.txt) or to rebuild klippy-env for Python 3; its stop_klipper function actually calls 'start'. Bluetooth reliability issues are documented.",
+  "sources": [
+   "https://github.com/SanaaHamel/nevermore-controller"
+  ],
+  "tested": "2026-12-23"
+ },
+ {
+  "id": "resonance-player",
+  "name": "Resonance Player",
+  "repo": "https://github.com/t-ihmels/Resonance-Player",
+  "category": "accessories",
+  "kind": "klipper-extra",
+  "summary": "Plays tunes with the steppers and includes a browser sequencer with MIDI import.",
+  "why": "For fun, e.g. a melody at the end of a print.",
+  "stars": 0,
+  "last_push": "2026-12-13",
+  "license": "GPL-3.0",
+  "status": "active",
+  "archived": false,
+  "hardware": [],
+  "requires": [],
+  "recommends": [],
+  "conflicts": [],
+  "replaces": [],
+  "touches": [
+   "klipper-extras",
+   "printer.cfg"
+  ],
+  "firmware_support": {
+   "klipper": true,
+   "kalico": null
+  },
+  "printer_cfg": "[resonance_player]",
+  "update_manager": null,
+  "install": {
+   "method": "manual",
+   "guide": "https://github.com/t-ihmels/Resonance-Player#readme"
+  },
+  "services": [],
+  "restart": "klipper",
+  "gcode_commands": [
+   "PLAY_RESONANCE_TONE",
+   "PLAY_RESONANCE_SEQ"
+  ],
+  "risk": "medium",
+  "caveats": "Brand new, 0 stars. Excites the axes with high accelerations; wrong settings can skip steps or shake parts loose. Documented install is a file copy, no updater.",
+  "sources": [
+   "https://github.com/t-ihmels/Resonance-Player"
+  ]
+ }
+]

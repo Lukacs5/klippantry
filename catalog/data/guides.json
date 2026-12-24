@@ -1,0 +1,1181 @@
+[
+ {
+  "id": "pid",
+  "order": 1,
+  "title": "PID tuning (hotend and bed)",
+  "goal": "Stable temperatures.",
+  "needs_sections": [
+   "extruder",
+   "heater_bed"
+  ],
+  "needs_printer": null,
+  "moves_printer": false,
+  "heats": true,
+  "commands": [
+   {
+    "gcode": "PID_CALIBRATE HEATER=extruder TARGET={temp}",
+    "label": "Tune hotend",
+    "params": [
+     {
+      "name": "temp",
+      "label": "Nozzle temperature",
+      "default": 210,
+      "min": 150,
+      "max": 300,
+      "unit": "C"
+     }
+    ]
+   },
+   {
+    "gcode": "PID_CALIBRATE HEATER=heater_bed TARGET={bed}",
+    "label": "Tune bed",
+    "params": [
+     {
+      "name": "bed",
+      "label": "Bed temperature",
+      "default": 60,
+      "min": 30,
+      "max": 120,
+      "unit": "C"
+     }
+    ]
+   },
+   {
+    "gcode": "SAVE_CONFIG",
+    "label": "Save and restart Klipper",
+    "params": []
+   }
+  ],
+  "manual_steps": [
+   "First check that temperatures read correctly and M112 works.",
+   "Use your usual printing temperature.",
+   "Run one heater at a time, then save."
+  ],
+  "saves_config": true,
+  "read_result": "The console reports pid_Kp, pid_Ki and pid_Kd; after saving, the temperature graph should settle with little overshoot.",
+  "warnings": "Heaters get hot; do not leave unattended. A mechanically switched (relay) bed may not be suitable for PID.",
+  "source": "https://www.klipper3d.org/Config_checks.html",
+  "category": "thermal"
+ },
+ {
+  "id": "extruder-rotation-distance",
+  "order": 2,
+  "title": "Extruder rotation distance",
+  "goal": "The extruder feeds exactly the requested length.",
+  "needs_sections": [
+   "extruder"
+  ],
+  "needs_printer": null,
+  "moves_printer": true,
+  "heats": true,
+  "commands": [
+   {
+    "gcode": "M109 S{temp}",
+    "label": "Heat hotend and wait",
+    "params": [
+     {
+      "name": "temp",
+      "label": "Nozzle temperature",
+      "default": 210,
+      "min": 150,
+      "max": 300,
+      "unit": "C"
+     }
+    ]
+   },
+   {
+    "gcode": "G91",
+    "label": "Relative mode",
+    "params": []
+   },
+   {
+    "gcode": "G1 E50 F60",
+    "label": "Extrude 50 mm slowly",
+    "params": []
+   },
+   {
+    "gcode": "G90",
+    "label": "Absolute mode",
+    "params": []
+   }
+  ],
+  "manual_steps": [
+   "Load filament and mark it about 70 mm from the extruder inlet; measure the exact distance.",
+   "Run the commands (the move takes about 50 s). Do not use the UI's extrude button.",
+   "Measure again. actual = first measurement - second measurement.",
+   "new rotation_distance = old * actual / 50, rounded to 3 decimals; edit [extruder] and RESTART.",
+   "Repeat if the error was more than about 2 mm."
+  ],
+  "saves_config": false,
+  "read_result": "Actual extrusion close to 50 mm means the value is good.",
+  "warnings": "Do not use this measure-and-trim method for X, Y or Z.",
+  "source": "https://www.klipper3d.org/Rotation_Distance.html",
+  "category": "filament"
+ },
+ {
+  "id": "probe-offset-accuracy",
+  "order": 3,
+  "title": "Probe XY offset and accuracy",
+  "goal": "Correct probe position and repeatable readings.",
+  "needs_sections": [
+   "probe"
+  ],
+  "needs_printer": null,
+  "moves_printer": true,
+  "heats": false,
+  "commands": [
+   {
+    "gcode": "G28",
+    "label": "Home all axes",
+    "params": []
+   },
+   {
+    "gcode": "PROBE",
+    "label": "Probe once",
+    "params": []
+   },
+   {
+    "gcode": "GET_POSITION",
+    "label": "Show position",
+    "params": []
+   },
+   {
+    "gcode": "PROBE_ACCURACY",
+    "label": "Ten-sample accuracy test",
+    "params": []
+   }
+  ],
+  "manual_steps": [
+   "Put tape on the bed near the centre, run PROBE, mark the spot under the probe and note the position.",
+   "Jog the nozzle above the mark and note that position.",
+   "x_offset = nozzle X - probe X (same for Y). Edit the config and RESTART.",
+   "Run PROBE_ACCURACY at the bed centre."
+  ],
+  "saves_config": false,
+  "read_result": "A range of one Z step distance or up to about 0.005 mm is normal; above 0.025 mm the probe is not accurate enough.",
+  "warnings": "Watch the first homing and probing; be ready to stop with M112.",
+  "source": "https://www.klipper3d.org/Probe_Calibrate.html",
+  "category": "probe-bed"
+ },
+ {
+  "id": "qgl",
+  "order": 4,
+  "title": "Quad gantry level (QGL)",
+  "goal": "Level the gantry relative to the bed with four Z motors.",
+  "needs_sections": [
+   "quad_gantry_level",
+   "probe"
+  ],
+  "needs_printer": "four independent Z motors (e.g. Voron 2.4)",
+  "moves_printer": true,
+  "heats": false,
+  "commands": [
+   {
+    "gcode": "G28",
+    "label": "Home all axes",
+    "params": []
+   },
+   {
+    "gcode": "QUAD_GANTRY_LEVEL",
+    "label": "Level the gantry",
+    "params": []
+   },
+   {
+    "gcode": "G28 Z",
+    "label": "Re-home Z",
+    "params": []
+   }
+  ],
+  "manual_steps": [
+   "Clean the nozzle and probe, remove objects from the bed.",
+   "Home, run QGL, then home Z again."
+  ],
+  "saves_config": false,
+  "read_result": "The probed range should shrink and end within the configured retry_tolerance.",
+  "warnings": "The gantry moves; if it is badly skewed or the range grows, stop and check wiring and motor order.",
+  "source": "https://www.klipper3d.org/G-Codes.html",
+  "category": "probe-bed"
+ },
+ {
+  "id": "z-tilt",
+  "order": 5,
+  "title": "Z tilt adjust",
+  "goal": "Remove tilt between independent Z motors.",
+  "needs_sections": [
+   "z_tilt",
+   "probe"
+  ],
+  "needs_printer": "two or more independent Z motors",
+  "moves_printer": true,
+  "heats": false,
+  "commands": [
+   {
+    "gcode": "G28",
+    "label": "Home all axes",
+    "params": []
+   },
+   {
+    "gcode": "Z_TILT_ADJUST",
+    "label": "Adjust Z tilt",
+    "params": []
+   },
+   {
+    "gcode": "G28 Z",
+    "label": "Re-home Z",
+    "params": []
+   }
+  ],
+  "manual_steps": [
+   "Clean the nozzle and probe.",
+   "Home, run Z_TILT_ADJUST, home Z again."
+  ],
+  "saves_config": false,
+  "read_result": "The probed range should end within retry_tolerance.",
+  "warnings": "Check motor order first; a wrong order makes the tilt worse.",
+  "source": "https://www.klipper3d.org/G-Codes.html",
+  "category": "probe-bed"
+ },
+ {
+  "id": "screws-tilt",
+  "order": 6,
+  "title": "Bed screw adjustment (screws tilt)",
+  "goal": "Level a bed with manual screws using the probe.",
+  "needs_sections": [
+   "screws_tilt_adjust",
+   "probe"
+  ],
+  "needs_printer": "manual bed levelling screws",
+  "moves_printer": true,
+  "heats": false,
+  "commands": [
+   {
+    "gcode": "G28",
+    "label": "Home all axes",
+    "params": []
+   },
+   {
+    "gcode": "SCREWS_TILT_CALCULATE",
+    "label": "Calculate screw turns",
+    "params": []
+   }
+  ],
+  "manual_steps": [
+   "Turn each screw as reported (01:15 = one and a quarter turns; CW clockwise, CCW counter-clockwise).",
+   "Do not turn the base screw. Repeat until all are below about 6 minutes."
+  ],
+  "saves_config": false,
+  "read_result": "Values are clock-face minutes: 00:15 is a quarter turn.",
+  "warnings": "Re-check Z offset afterwards; tilting the bed invalidates it for offset probes.",
+  "source": "https://www.klipper3d.org/Manual_Level.html",
+  "category": "probe-bed"
+ },
+ {
+  "id": "axis-twist",
+  "order": 7,
+  "title": "Axis twist compensation",
+  "goal": "Correct probe error caused by a twisted X (or Y) rail.",
+  "needs_sections": [
+   "axis_twist_compensation",
+   "probe"
+  ],
+  "needs_printer": "non-dockable probe; printers with rail twist",
+  "moves_printer": true,
+  "heats": false,
+  "commands": [
+   {
+    "gcode": "G28",
+    "label": "Home all axes",
+    "params": []
+   },
+   {
+    "gcode": "AXIS_TWIST_COMPENSATION_CALIBRATE AXIS={axis} SAMPLE_COUNT={count}",
+    "label": "Start calibration",
+    "params": [
+     {
+      "name": "axis",
+      "label": "Axis (X or Y)",
+      "default": "X",
+      "min": null,
+      "max": null,
+      "unit": ""
+     },
+     {
+      "name": "count",
+      "label": "Sample points",
+      "default": 3,
+      "min": 2,
+      "max": 10,
+      "unit": ""
+     }
+    ]
+   },
+   {
+    "gcode": "TESTZ Z={step}",
+    "label": "Move nozzle by step (negative = closer)",
+    "params": [
+     {
+      "name": "step",
+      "label": "Step",
+      "default": -0.1,
+      "min": -1,
+      "max": 1,
+      "unit": "mm"
+     }
+    ]
+   },
+   {
+    "gcode": "ACCEPT",
+    "label": "Accept height",
+    "params": []
+   },
+   {
+    "gcode": "ABORT",
+    "label": "Abort",
+    "params": []
+   },
+   {
+    "gcode": "SAVE_CONFIG",
+    "label": "Save and restart Klipper",
+    "params": []
+   }
+  ],
+  "manual_steps": [
+   "Fix a significant twist mechanically first.",
+   "Make sure probe XY offsets are correct.",
+   "At each point do the paper test with TESTZ, then ACCEPT.",
+   "Save, then redo Z offset."
+  ],
+  "saves_config": true,
+  "read_result": "Afterwards, bed mesh and first layer should no longer show a slope along that axis.",
+  "warnings": "Not compatible with dockable probes: it would probe without attaching the probe.",
+  "source": "https://www.klipper3d.org/Axis_Twist_Compensation.html",
+  "category": "probe-bed"
+ },
+ {
+  "id": "z-offset",
+  "order": 8,
+  "title": "Z offset (probe or endstop)",
+  "goal": "Correct first layer height.",
+  "needs_sections": [
+   "probe"
+  ],
+  "needs_printer": null,
+  "moves_printer": true,
+  "heats": false,
+  "commands": [
+   {
+    "gcode": "G28",
+    "label": "Home all axes",
+    "params": []
+   },
+   {
+    "gcode": "PROBE_CALIBRATE",
+    "label": "With a probe",
+    "params": []
+   },
+   {
+    "gcode": "Z_ENDSTOP_CALIBRATE",
+    "label": "With a Z endstop switch",
+    "params": []
+   },
+   {
+    "gcode": "TESTZ Z={step}",
+    "label": "Move nozzle by step (negative = closer)",
+    "params": [
+     {
+      "name": "step",
+      "label": "Step",
+      "default": -0.1,
+      "min": -1,
+      "max": 1,
+      "unit": "mm"
+     }
+    ]
+   },
+   {
+    "gcode": "ACCEPT",
+    "label": "Accept height",
+    "params": []
+   },
+   {
+    "gcode": "ABORT",
+    "label": "Abort",
+    "params": []
+   },
+   {
+    "gcode": "SAVE_CONFIG",
+    "label": "Save and restart Klipper",
+    "params": []
+   }
+  ],
+  "manual_steps": [
+   "Run only the command that matches your printer.",
+   "Clean nozzle and bed; do the paper test at room temperature as Klipper describes.",
+   "Move with TESTZ until the paper drags slightly, then ACCEPT and save."
+  ],
+  "saves_config": true,
+  "read_result": "Paper moves with slight friction. Fine-tune from the first layer.",
+  "warnings": "Too large a step can crash into the bed. Redo after nozzle, probe, hotend or bed level changes.",
+  "source": "https://www.klipper3d.org/Probe_Calibrate.html",
+  "category": "probe-bed"
+ },
+ {
+  "id": "bed-mesh",
+  "order": 9,
+  "title": "Bed mesh, cold and hot",
+  "goal": "Map the bed shape and see how heat changes it.",
+  "needs_sections": [
+   "bed_mesh"
+  ],
+  "needs_printer": null,
+  "moves_printer": true,
+  "heats": true,
+  "commands": [
+   {
+    "gcode": "G28",
+    "label": "Home all axes",
+    "params": []
+   },
+   {
+    "gcode": "BED_MESH_CALIBRATE PROFILE=cold",
+    "label": "Measure cold mesh",
+    "params": []
+   },
+   {
+    "gcode": "M190 S{bed}",
+    "label": "Heat bed and wait",
+    "params": [
+     {
+      "name": "bed",
+      "label": "Bed temperature",
+      "default": 60,
+      "min": 30,
+      "max": 120,
+      "unit": "C"
+     }
+    ]
+   },
+   {
+    "gcode": "BED_MESH_CALIBRATE PROFILE=hot",
+    "label": "Measure hot mesh",
+    "params": []
+   },
+   {
+    "gcode": "SAVE_CONFIG",
+    "label": "Save and restart Klipper",
+    "params": []
+   }
+  ],
+  "manual_steps": [
+   "Level the gantry or bed first and set Z offset.",
+   "Measure cold.",
+   "Heat the bed, let it soak (often 10-30 min, longer in an enclosure), home again, measure hot.",
+   "Compare the maps and use the profile that matches printing conditions."
+  ],
+  "saves_config": true,
+  "read_result": "Check range and shape in the web UI heightmap. If cold and hot differ a lot, always mesh hot. Load a saved profile with BED_MESH_PROFILE LOAD=hot.",
+  "warnings": "Hot bed; the soak time is a rule of thumb.",
+  "source": "https://www.klipper3d.org/Bed_Mesh.html",
+  "category": "probe-bed"
+ },
+ {
+  "id": "thermal-drift",
+  "order": 10,
+  "title": "Frame / gantry thermal drift check",
+  "goal": "See how much heights move as the machine warms up.",
+  "needs_sections": [
+   "probe",
+   "bed_mesh"
+  ],
+  "needs_printer": null,
+  "moves_printer": true,
+  "heats": true,
+  "commands": [
+   {
+    "gcode": "G28",
+    "label": "Home all axes",
+    "params": []
+   },
+   {
+    "gcode": "PROBE_ACCURACY",
+    "label": "Probe cold",
+    "params": []
+   },
+   {
+    "gcode": "M190 S{bed}",
+    "label": "Heat bed",
+    "params": [
+     {
+      "name": "bed",
+      "label": "Bed temperature",
+      "default": 60,
+      "min": 30,
+      "max": 120,
+      "unit": "C"
+     }
+    ]
+   },
+   {
+    "gcode": "BED_MESH_CALIBRATE PROFILE=soak_start",
+    "label": "Mesh at start of soak",
+    "params": []
+   },
+   {
+    "gcode": "BED_MESH_CALIBRATE PROFILE=soak_end",
+    "label": "Mesh after soak",
+    "params": []
+   }
+  ],
+  "manual_steps": [
+   "Run the first mesh right after reaching temperature.",
+   "Wait 30-60 minutes, home (and level) again, then run the second mesh.",
+   "Compare. This is a community method, not an official Klipper calibration."
+  ],
+  "saves_config": false,
+  "read_result": "If the mesh shape changes clearly over the soak, use a longer heat soak. Klipper's [z_thermal_adjust] can compensate frame-height expansion using a frame temperature sensor.",
+  "warnings": "Hot bed. Many probes drift with temperature themselves, which can distort the result.",
+  "source": "https://www.klipper3d.org/Probe_Calibrate.html",
+  "category": "probe-bed"
+ },
+ {
+  "id": "tmc",
+  "order": 11,
+  "title": "TMC current and driver check",
+  "goal": "Enough torque without overheating.",
+  "needs_sections": [
+   "tmc2209 stepper_x"
+  ],
+  "needs_printer": "Trinamic TMC drivers",
+  "moves_printer": false,
+  "heats": false,
+  "commands": [
+   {
+    "gcode": "DUMP_TMC STEPPER={stepper}",
+    "label": "Read driver status",
+    "params": [
+     {
+      "name": "stepper",
+      "label": "Stepper section",
+      "default": "stepper_x",
+      "min": null,
+      "max": null,
+      "unit": ""
+     }
+    ]
+   },
+   {
+    "gcode": "SET_TMC_CURRENT STEPPER={stepper} CURRENT={current}",
+    "label": "Set run current (temporary)",
+    "params": [
+     {
+      "name": "stepper",
+      "label": "Stepper section",
+      "default": "stepper_x",
+      "min": null,
+      "max": null,
+      "unit": ""
+     },
+     {
+      "name": "current",
+      "label": "Run current",
+      "default": 0.8,
+      "min": 0.1,
+      "max": 2.0,
+      "unit": "A"
+     }
+    ]
+   }
+  ],
+  "manual_steps": [
+   "Check the motor's rated current and the driver's limit first.",
+   "Change in small steps and test-print.",
+   "Touch the motors with care: warm is fine, painfully hot is not.",
+   "Write the final value to run_current and RESTART. Klipper advises not to set hold_current."
+  ],
+  "saves_config": false,
+  "read_result": "No driver warnings (ot, otpw, short) and motors not painfully hot.",
+  "warnings": "Too high current can overheat motors and soften printed mounts. The default in this form is only an example; prefill from the printer's configured run_current.",
+  "source": "https://www.klipper3d.org/TMC_Drivers.html",
+  "category": "motors"
+ },
+ {
+  "id": "driver-autotune",
+  "order": 11.1,
+  "title": "Driver setup from the motor model",
+  "goal": "Chopper timing calculated from the motor data.",
+  "category": "motors",
+  "addon": "klipper-tmc-autotune",
+  "needs_sections": [
+   "tmc2209 stepper_x"
+  ],
+  "needs_printer": null,
+  "moves_printer": false,
+  "heats": false,
+  "commands": [
+   {
+    "gcode": "AUTOTUNE_TMC STEPPER={stepper}",
+    "label": "Apply again to one motor",
+    "params": [
+     {
+      "name": "stepper",
+      "label": "Stepper section",
+      "default": "stepper_x",
+      "min": null,
+      "max": null,
+      "unit": ""
+     }
+    ]
+   }
+  ],
+  "manual_steps": [
+   "Give every motor its [autotune_tmc] section with the model from the motor database.",
+   "Remove other driver_ values from the [tmc...] sections; autotune writes its own.",
+   "For phase correction later, set semin: 0 for X and Y (CoolStep off).",
+   "Restart Klipper. Autotune runs at every start."
+  ],
+  "saves_config": false,
+  "read_result": "klippy.log lists every register it set, on lines that begin with autotune_tmc.",
+  "warnings": "Sensorless homing has to be tuned again. Drivers can run hotter.",
+  "source": "https://github.com/andrewmcgr/klipper_tmc_autotune#autotune-configuration"
+ },
+ {
+  "id": "chopper-speed",
+  "order": 11.2,
+  "title": "Find the resonant speed",
+  "goal": "The speed at which the motors shake most.",
+  "category": "motors",
+  "addon": "chopper-resonance-tuner",
+  "needs_sections": [
+   "tmc2209 stepper_x",
+   "adxl345"
+  ],
+  "needs_printer": null,
+  "moves_printer": true,
+  "heats": false,
+  "commands": [
+   {
+    "gcode": "G28",
+    "label": "Home all axes",
+    "params": []
+   },
+   {
+    "gcode": "CHOPPER_TUNE FIND_VIBRATIONS=1",
+    "label": "Measure vibration over speed",
+    "params": []
+   }
+  ],
+  "manual_steps": [
+   "Accelerometer on the motor is the most exact; on the toolhead works on a well built printer.",
+   "Open the newest interactive_plot in adxl_results/chopper_magnitude.",
+   "The graph usually has two peaks. Note the lower one, often near 50 mm/s."
+  ],
+  "saves_config": false,
+  "read_result": "One speed in mm/s, for the next step.",
+  "warnings": "The toolhead moves across the whole axis. Clear the bed.",
+  "source": "https://github.com/MRX8024/chopper-resonance-tuner/blob/main/wiki/chopper_tuning_guide_english.md"
+ },
+ {
+  "id": "chopper-registers",
+  "order": 11.3,
+  "title": "Sweep the chopper registers",
+  "goal": "TBL, TOFF, HSTRT and HEND with the least vibration.",
+  "category": "motors",
+  "addon": "chopper-resonance-tuner",
+  "needs_sections": [
+   "tmc2209 stepper_x",
+   "adxl345"
+  ],
+  "needs_printer": null,
+  "moves_printer": true,
+  "heats": false,
+  "commands": [
+   {
+    "gcode": "G28",
+    "label": "Home all axes",
+    "params": []
+   },
+   {
+    "gcode": "CHOPPER_TUNE MIN_SPEED={speed} MAX_SPEED={speed}",
+    "label": "Try every combination",
+    "params": [
+     {
+      "name": "speed",
+      "label": "Resonant speed from the first sweep",
+      "default": 55,
+      "min": 5,
+      "max": 300,
+      "unit": "mm/s"
+     }
+    ],
+    "minutes": 120
+   }
+  ],
+  "manual_steps": [
+   "Check that about 700 MB is free for the raw data.",
+   "Start the sweep at the speed you found.",
+   "Take the combination with the lowest magnitude. High TBL and TOFF can whistle; choose a neighbour if that bothers you.",
+   "Write driver_TBL, driver_TOFF, driver_HSTRT and driver_HEND into the [tmc...] section and restart.",
+   "TMC2240 and TMC5160: tune TPFD (0 to 15) afterwards with the four values fixed."
+  ],
+  "saves_config": false,
+  "read_result": "Four register values for the driver section.",
+  "warnings": "Takes about two hours.",
+  "source": "https://github.com/MRX8024/chopper-resonance-tuner/blob/main/wiki/chopper_tuning_guide_english.md",
+  "minutes": 120
+ },
+ {
+  "id": "sync-motors",
+  "order": 11.4,
+  "title": "Synchronise paired motors",
+  "goal": "Two motors on one belt stop pulling against each other.",
+  "category": "motors",
+  "addon": "motors-sync",
+  "needs_sections": [
+   "adxl345"
+  ],
+  "needs_printer": null,
+  "moves_printer": true,
+  "heats": false,
+  "commands": [
+   {
+    "gcode": "G28",
+    "label": "Home all axes",
+    "params": []
+   },
+   {
+    "gcode": "SYNC_MOTORS",
+    "label": "Synchronise",
+    "params": []
+   }
+  ],
+  "manual_steps": [
+   "Only for printers with two motors on one belt (AWD).",
+   "Tension the belts first; re-tensioning undoes it."
+  ],
+  "saves_config": false,
+  "read_result": "The console reports the result.",
+  "warnings": "Not for one motor per belt.",
+  "source": "https://github.com/MRX8024/motors-sync/blob/main/wiki/EN.md"
+ },
+ {
+  "id": "accel-noise",
+  "order": 12,
+  "title": "Accelerometer and noise check",
+  "goal": "Confirm the sensor works before measuring resonances.",
+  "needs_sections": [
+   "resonance_tester",
+   "adxl345"
+  ],
+  "needs_printer": null,
+  "moves_printer": false,
+  "heats": false,
+  "commands": [
+   {
+    "gcode": "ACCELEROMETER_QUERY",
+    "label": "Read accelerometer",
+    "params": []
+   },
+   {
+    "gcode": "MEASURE_AXES_NOISE",
+    "label": "Measure noise",
+    "params": []
+   }
+  ],
+  "manual_steps": [
+   "Mount the sensor rigidly; it and its screws must not touch metal parts of the printer (ground loop risk).",
+   "Keep the printer still and fans off."
+  ],
+  "saves_config": false,
+  "read_result": "Gravity (about 9800 mm/s^2) appears on one axis; noise of about 1-100 is normal, 1000 or more points to a problem.",
+  "warnings": "Bed slingers need separate measurements on toolhead and bed.",
+  "source": "https://www.klipper3d.org/Measuring_Resonances.html",
+  "category": "resonance"
+ },
+ {
+  "id": "belt-comparison",
+  "order": 13,
+  "title": "Belt comparison (CoreXY)",
+  "goal": "Match the tension and behaviour of the two belts.",
+  "needs_sections": [
+   "resonance_tester"
+  ],
+  "needs_printer": "corexy only",
+  "moves_printer": true,
+  "heats": false,
+  "commands": [
+   {
+    "gcode": "G28",
+    "label": "Home all axes",
+    "params": []
+   },
+   {
+    "gcode": "TEST_RESONANCES AXIS=1,1 OUTPUT=raw_data",
+    "label": "Test first diagonal",
+    "params": []
+   },
+   {
+    "gcode": "TEST_RESONANCES AXIS=1,-1 OUTPUT=raw_data",
+    "label": "Test second diagonal",
+    "params": []
+   }
+  ],
+  "manual_steps": [
+   "Accelerometer on the toolhead.",
+   "On the host run: ~/klipper/scripts/graph_accelerometer.py -c /tmp/raw_data_axis*.csv -o /tmp/resonances.png",
+   "Delete old CSV files between runs; adjust tension and repeat."
+  ],
+  "saves_config": false,
+  "read_result": "The two curves should have peaks at similar frequencies and a similar shape.",
+  "warnings": "Strong vibration; watch the printer and use M112 if needed. Needs the resonance software (numpy, matplotlib).",
+  "source": "https://www.klipper3d.org/Measuring_Resonances.html",
+  "category": "resonance"
+ },
+ {
+  "id": "input-shaper",
+  "order": 14,
+  "title": "Input shaper calibration",
+  "goal": "Reduce ringing.",
+  "needs_sections": [
+   "resonance_tester",
+   "adxl345"
+  ],
+  "needs_printer": null,
+  "moves_printer": true,
+  "heats": false,
+  "commands": [
+   {
+    "gcode": "G28",
+    "label": "Home all axes",
+    "params": []
+   },
+   {
+    "gcode": "SHAPER_CALIBRATE",
+    "label": "Calibrate X and Y",
+    "params": []
+   },
+   {
+    "gcode": "SHAPER_CALIBRATE AXIS={axis}",
+    "label": "Calibrate one axis (bed slinger)",
+    "params": [
+     {
+      "name": "axis",
+      "label": "Axis",
+      "default": "Y",
+      "min": null,
+      "max": null,
+      "unit": ""
+     }
+    ]
+   },
+   {
+    "gcode": "SAVE_CONFIG",
+    "label": "Save and restart Klipper",
+    "params": []
+   }
+  ],
+  "manual_steps": [
+   "Fix belts and loose parts first; switch fans off.",
+   "Bed slinger: measure X on the toolhead and Y on the bed.",
+   "Save, then set max_accel manually, not above the suggested values."
+  ],
+  "saves_config": true,
+  "read_result": "Klipper recommends a shaper type and frequency per axis, with remaining vibration, smoothing and a max_accel suggestion.",
+  "warnings": "Violent vibration; observe the first run, M112 to stop. Do not run it very often.",
+  "source": "https://www.klipper3d.org/Measuring_Resonances.html",
+  "category": "resonance"
+ },
+ {
+  "id": "max-speed",
+  "order": 15,
+  "title": "Maximum acceleration and speed test",
+  "goal": "Find limits without skipped steps.",
+  "needs_sections": [
+   "gcode_macro TEST_SPEED"
+  ],
+  "needs_printer": null,
+  "moves_printer": true,
+  "heats": false,
+  "commands": [
+   {
+    "gcode": "TEST_SPEED ACCEL={accel} ITERATIONS={n}",
+    "label": "Test acceleration",
+    "params": [
+     {
+      "name": "accel",
+      "label": "Acceleration",
+      "default": 5000,
+      "min": 500,
+      "max": 30000,
+      "unit": "mm/s^2"
+     },
+     {
+      "name": "n",
+      "label": "Iterations",
+      "default": 2,
+      "min": 1,
+      "max": 50,
+      "unit": ""
+     }
+    ]
+   },
+   {
+    "gcode": "TEST_SPEED SPEED={speed} ITERATIONS={n}",
+    "label": "Test speed",
+    "params": [
+     {
+      "name": "speed",
+      "label": "Speed",
+      "default": 200,
+      "min": 50,
+      "max": 1000,
+      "unit": "mm/s"
+     },
+     {
+      "name": "n",
+      "label": "Iterations",
+      "default": 2,
+      "min": 1,
+      "max": 50,
+      "unit": ""
+     }
+    ]
+   }
+  ],
+  "manual_steps": [
+   "Install the TEST_SPEED macro from Ellis' guide (not part of Klipper).",
+   "Raise values step by step, acceleration first.",
+   "Compare the stepper positions printed before and after; more than one full step of difference means skipping.",
+   "Use about 15% less than the limit."
+  ],
+  "saves_config": false,
+  "read_result": "No shudder or unusual noise and unchanged homing positions.",
+  "warnings": "Can collide or loosen parts. Level first and be ready with M112. A mechanical maximum is not a good print setting.",
+  "source": "https://ellis3dp.com/Print-Tuning-Guide/articles/determining_max_speeds_accels.html",
+  "category": "resonance"
+ },
+ {
+  "id": "pressure-advance",
+  "order": 16,
+  "title": "Pressure advance",
+  "goal": "Sharp corners and less ooze.",
+  "needs_sections": [
+   "extruder"
+  ],
+  "needs_printer": null,
+  "moves_printer": true,
+  "heats": true,
+  "commands": [
+   {
+    "gcode": "SET_VELOCITY_LIMIT SQUARE_CORNER_VELOCITY=1 ACCEL=500",
+    "label": "Prepare test limits",
+    "params": []
+   },
+   {
+    "gcode": "TUNING_TOWER COMMAND=SET_PRESSURE_ADVANCE PARAMETER=ADVANCE START=0 FACTOR={factor}",
+    "label": "Start tuning tower",
+    "params": [
+     {
+      "name": "factor",
+      "label": "Factor (direct drive 0.005, bowden 0.020)",
+      "default": 0.005,
+      "min": 0.001,
+      "max": 0.05,
+      "unit": ""
+     }
+    ]
+   },
+   {
+    "gcode": "RESTART",
+    "label": "Clear test state (after the print)",
+    "params": []
+   }
+  ],
+  "manual_steps": [
+   "Slice Klipper's square_tower.stl: about 100 mm/s, no infill, layer height about 75% of nozzle size, no dynamic acceleration or scarf seams.",
+   "Send the two commands, then start the print.",
+   "Measure the height with the best corners: pressure_advance = height * factor.",
+   "Set it in [extruder] and RESTART."
+  ],
+  "saves_config": false,
+  "read_result": "Low layers bulge at corners, high layers have rounded corners and gaps; when unsure take the lower value.",
+  "warnings": "Do not send RESTART while printing. The value depends on filament, nozzle and temperature.",
+  "source": "https://www.klipper3d.org/Pressure_Advance.html",
+  "category": "filament"
+ },
+ {
+  "id": "phase-correction",
+  "order": 16,
+  "title": "Cancel the motor ripple",
+  "goal": "Less buzz and less fine banding on walls.",
+  "category": "motors",
+  "addon": "klipper-phase-correction",
+  "needs_sections": [
+   "tmc2209 stepper_x",
+   "adxl345"
+  ],
+  "needs_printer": null,
+  "moves_printer": true,
+  "heats": false,
+  "commands": [
+   {
+    "gcode": "G28",
+    "label": "Home all axes",
+    "params": []
+   },
+   {
+    "gcode": "PHASE_CORRECTION_CALIBRATE",
+    "label": "Measure and switch on",
+    "params": [],
+    "minutes": 12
+   },
+   {
+    "gcode": "PHASE_CORRECTION_VERIFY",
+    "label": "Compare off and on",
+    "params": [],
+    "minutes": 7
+   }
+  ],
+  "manual_steps": [
+   "Finish current, microsteps and chopper first. A later change switches the correction off.",
+   "CoolStep off on X and Y.",
+   "Clear the whole bed.",
+   "Calibrate, then verify."
+  ],
+  "saves_config": false,
+  "read_result": "The verification shows motor vibration with the correction off and on, for each motor.",
+  "warnings": "Moves fast across the bed and cannot be paused.",
+  "source": "https://github.com/tetsu97/klipper-phase-correction#quick-start",
+  "minutes": 20
+ },
+ {
+  "id": "flow",
+  "order": 17,
+  "title": "Flow (extrusion multiplier)",
+  "goal": "Smooth top surfaces for each filament.",
+  "needs_sections": [],
+  "needs_printer": null,
+  "moves_printer": true,
+  "heats": true,
+  "commands": [],
+  "manual_steps": [
+   "Calibrate rotation distance and pressure advance first.",
+   "In the slicer print 30x30x3 mm cubes with flow varied by 1-2%.",
+   "Pick the smoothest top without gaps (optionally refine in 0.5% steps).",
+   "Save the value in the filament profile."
+  ],
+  "saves_config": false,
+  "read_result": "Too high feels rough, too low shows gaps between lines.",
+  "warnings": "Set per filament; do not compensate a wrong rotation distance with flow.",
+  "source": "https://ellis3dp.com/Print-Tuning-Guide/articles/extrusion_multiplier.html",
+  "category": "filament"
+ },
+ {
+  "id": "skew",
+  "order": 18,
+  "title": "Skew correction",
+  "goal": "Correct non-square XY axes in software.",
+  "needs_sections": [
+   "skew_correction"
+  ],
+  "needs_printer": null,
+  "moves_printer": false,
+  "heats": false,
+  "commands": [
+   {
+    "gcode": "SET_SKEW CLEAR=1",
+    "label": "Disable correction before the test print",
+    "params": []
+   },
+   {
+    "gcode": "SET_SKEW XY={ac},{bd},{ad}",
+    "label": "Apply measurements",
+    "params": [
+     {
+      "name": "ac",
+      "label": "AC length",
+      "default": 140.4,
+      "min": 10,
+      "max": 1000,
+      "unit": "mm"
+     },
+     {
+      "name": "bd",
+      "label": "BD length",
+      "default": 142.8,
+      "min": 10,
+      "max": 1000,
+      "unit": "mm"
+     },
+     {
+      "name": "ad",
+      "label": "AD length",
+      "default": 99.8,
+      "min": 10,
+      "max": 1000,
+      "unit": "mm"
+     }
+    ]
+   },
+   {
+    "gcode": "SKEW_PROFILE SAVE={name}",
+    "label": "Save profile",
+    "params": [
+     {
+      "name": "name",
+      "label": "Profile name",
+      "default": "my_skew_profile",
+      "min": null,
+      "max": null,
+      "unit": ""
+     }
+    ]
+   },
+   {
+    "gcode": "SAVE_CONFIG",
+    "label": "Save and restart Klipper",
+    "params": []
+   },
+   {
+    "gcode": "CALC_MEASURED_SKEW AC={ac} BD={bd} AD={ad}",
+    "label": "Evaluate verification print",
+    "params": [
+     {
+      "name": "ac",
+      "label": "AC length",
+      "default": 141.0,
+      "min": 10,
+      "max": 1000,
+      "unit": "mm"
+     },
+     {
+      "name": "bd",
+      "label": "BD length",
+      "default": 141.0,
+      "min": 10,
+      "max": 1000,
+      "unit": "mm"
+     },
+     {
+      "name": "ad",
+      "label": "AD length",
+      "default": 99.8,
+      "min": 10,
+      "max": 1000,
+      "unit": "mm"
+     }
+    ]
+   }
+  ],
+  "manual_steps": [
+   "Square the frame mechanically first.",
+   "Print the calibration object linked in Klipper's guide with correction off.",
+   "Measure AC, BD and AD (replace the example numbers with yours).",
+   "Load the profile in the start g-code with SKEW_PROFILE LOAD=<name> and clear it in the end g-code."
+  ],
+  "saves_config": true,
+  "read_result": "On the verification print AC and BD should be nearly equal.",
+  "warnings": "Correction can push moves past the bed limits; keep parts away from edges.",
+  "source": "https://www.klipper3d.org/Skew_Correction.html",
+  "category": "calibration"
+ }
+]

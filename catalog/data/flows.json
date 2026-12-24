@@ -1,0 +1,247 @@
+{
+ "flows": [
+  {
+   "id": "quiet-motors",
+   "title": "Quiet motors, smooth walls",
+   "goal": "Driver setup, then the shaper, then phase correction.",
+   "steps": [
+    "accel-noise",
+    "belt-comparison",
+    "tmc",
+    {
+     "either": [
+      [
+       "driver-autotune"
+      ],
+      [
+       "chopper-speed",
+       "chopper-registers"
+      ]
+     ]
+    },
+    "input-shaper",
+    "phase-correction"
+   ]
+  },
+  {
+   "id": "first-layer",
+   "title": "Even first layer",
+   "goal": "Probe, level, height and mesh.",
+   "steps": [
+    "probe-offset-accuracy",
+    {
+     "either": [
+      [
+       "qgl"
+      ],
+      [
+       "z-tilt"
+      ],
+      [
+       "screws-tilt"
+      ]
+     ]
+    },
+    "axis-twist",
+    "z-offset",
+    "bed-mesh",
+    "thermal-drift"
+   ]
+  },
+  {
+   "id": "sharp-corners",
+   "title": "Less ringing, sharper corners",
+   "goal": "Belts, shaper, then pressure advance.",
+   "steps": [
+    "accel-noise",
+    "belt-comparison",
+    "input-shaper",
+    "max-speed",
+    "pressure-advance"
+   ]
+  },
+  {
+   "id": "exact-extrusion",
+   "title": "Exact extrusion",
+   "goal": "Temperature, feed, pressure advance, flow.",
+   "steps": [
+    "pid",
+    "extruder-rotation-distance",
+    "pressure-advance",
+    "flow"
+   ]
+  }
+ ],
+ "rules": [
+  {
+   "first": "accel-noise",
+   "then": "belt-comparison",
+   "reason": "Shows that the sensor works before you rely on it."
+  },
+  {
+   "first": "accel-noise",
+   "then": "input-shaper",
+   "reason": "Shows that the sensor works before you rely on it."
+  },
+  {
+   "first": "accel-noise",
+   "then": "chopper-speed",
+   "reason": "Shows that the sensor works before you rely on it."
+  },
+  {
+   "first": "accel-noise",
+   "then": "sync-motors",
+   "reason": "Shows that the sensor works before you rely on it."
+  },
+  {
+   "first": "accel-noise",
+   "then": "phase-correction",
+   "reason": "Shows that the sensor works before you rely on it."
+  },
+  {
+   "first": "tmc",
+   "then": "driver-autotune",
+   "reason": "Autotune calculates with the run current."
+  },
+  {
+   "first": "tmc",
+   "then": "chopper-speed",
+   "reason": "The sweep is measured at the run current."
+  },
+  {
+   "first": "tmc",
+   "then": "phase-correction",
+   "reason": "The correction is measured with these driver settings and switches off when they change."
+  },
+  {
+   "first": "driver-autotune",
+   "then": "phase-correction",
+   "reason": "The correction is measured with these driver settings and switches off when they change."
+  },
+  {
+   "first": "chopper-registers",
+   "then": "phase-correction",
+   "reason": "The correction is measured with these driver settings and switches off when they change."
+  },
+  {
+   "first": "chopper-speed",
+   "then": "chopper-registers",
+   "reason": "The sweep runs at the speed found here."
+  },
+  {
+   "first": "belt-comparison",
+   "then": "input-shaper",
+   "reason": "Belt tension moves the resonances."
+  },
+  {
+   "first": "belt-comparison",
+   "then": "sync-motors",
+   "reason": "Re-tensioning a belt undoes the synchronisation."
+  },
+  {
+   "first": "belt-comparison",
+   "then": "phase-correction",
+   "reason": "The correction is measured with tensioned belts."
+  },
+  {
+   "first": "input-shaper",
+   "then": "phase-correction",
+   "reason": "Its authors ask for input shaping first."
+  },
+  {
+   "first": "input-shaper",
+   "then": "pressure-advance",
+   "reason": "Input shaping changes the best pressure advance."
+  },
+  {
+   "first": "pid",
+   "then": "extruder-rotation-distance",
+   "reason": "Extrusion is measured at a steady temperature."
+  },
+  {
+   "first": "extruder-rotation-distance",
+   "then": "pressure-advance",
+   "reason": "Needs the exact feed."
+  },
+  {
+   "first": "extruder-rotation-distance",
+   "then": "flow",
+   "reason": "Needs the exact feed."
+  },
+  {
+   "first": "pressure-advance",
+   "then": "flow",
+   "reason": "Flow is judged with pressure advance set."
+  },
+  {
+   "first": "probe-offset-accuracy",
+   "then": "qgl",
+   "reason": "Uses the probe position."
+  },
+  {
+   "first": "probe-offset-accuracy",
+   "then": "z-tilt",
+   "reason": "Uses the probe position."
+  },
+  {
+   "first": "probe-offset-accuracy",
+   "then": "screws-tilt",
+   "reason": "Uses the probe position."
+  },
+  {
+   "first": "probe-offset-accuracy",
+   "then": "axis-twist",
+   "reason": "Uses the probe position."
+  },
+  {
+   "first": "probe-offset-accuracy",
+   "then": "z-offset",
+   "reason": "Uses the probe position."
+  },
+  {
+   "first": "probe-offset-accuracy",
+   "then": "bed-mesh",
+   "reason": "Uses the probe position."
+  },
+  {
+   "first": "qgl",
+   "then": "z-offset",
+   "reason": "Levelling changes the heights."
+  },
+  {
+   "first": "qgl",
+   "then": "bed-mesh",
+   "reason": "Levelling changes the heights."
+  },
+  {
+   "first": "z-tilt",
+   "then": "z-offset",
+   "reason": "Levelling changes the heights."
+  },
+  {
+   "first": "z-tilt",
+   "then": "bed-mesh",
+   "reason": "Levelling changes the heights."
+  },
+  {
+   "first": "screws-tilt",
+   "then": "z-offset",
+   "reason": "Levelling changes the heights."
+  },
+  {
+   "first": "screws-tilt",
+   "then": "bed-mesh",
+   "reason": "Levelling changes the heights."
+  },
+  {
+   "first": "axis-twist",
+   "then": "bed-mesh",
+   "reason": "The mesh uses the corrected probe."
+  },
+  {
+   "first": "z-offset",
+   "then": "bed-mesh",
+   "reason": "The mesh is relative to this height."
+  }
+ ]
+}

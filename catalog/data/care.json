@@ -1,0 +1,391 @@
+[
+ {
+  "id": "belt-check",
+  "title": "Check belt wear and tension",
+  "why": "Loose or worn belts cause ringing, layer shifts and out-of-round parts. New belts stretch during break-in.",
+  "how": [
+   "Turn the printer off.",
+   "Inspect the belts for frayed edges, cracked or missing teeth and exposed fibres.",
+   "Look for belt dust near pulleys (belt rubbing on a flange).",
+   "Compare tension using your printer's recommended method; on CoreXY compare the two belts.",
+   "After re-tensioning, run the belt comparison and input shaper again."
+  ],
+  "interval": {
+   "print_hours": 200,
+   "days": null,
+   "filament_km": null
+  },
+  "interval_basis": "Prusa CORE One: sporadic checks every 200 print hours. Voron: check periodically (no number).",
+  "sources": [
+   "https://help.prusa3d.com/article/regular-printer-maintenance-core-one_829710",
+   "https://docs.vorondesign.com/maintenance.html",
+   "https://www.klipper3d.org/Measuring_Resonances.html"
+  ],
+  "when": "Ringing gets worse, layers shift, circles print oval, or the printer is new (break-in).",
+  "applies_to": "all"
+ },
+ {
+  "id": "input-shaper-rerun",
+  "title": "Re-run the accelerometer (input shaper) test",
+  "why": "Resonance frequencies change when the mechanics change. An outdated shaper lets ringing return.",
+  "how": [
+   "Fix mechanical problems first (belts, loose screws, rails).",
+   "Mount the accelerometer rigidly and run SHAPER_CALIBRATE.",
+   "Compare with the previous result; save only if it is plausible.",
+   "Do not run it routinely: it shakes the machine hard."
+  ],
+  "interval": {
+   "print_hours": null,
+   "days": 90,
+   "filament_km": null
+  },
+  "interval_basis": "90 days is Klippantry's own suggestion. Event-based, no fixed interval. Klipper supports re-calibration after changes affecting kinematics and advises against running it very frequently.",
+  "sources": [
+   "https://www.klipper3d.org/Measuring_Resonances.html"
+  ],
+  "when": "After changing toolhead, hotend, extruder, belts, frame or feet, or when ringing reappears.",
+  "applies_to": "all"
+ },
+ {
+  "id": "linear-rail-care",
+  "title": "Clean and lubricate linear rails",
+  "why": "Dirt and dry bearings cause binding, noise and early carriage wear.",
+  "how": [
+   "Turn the printer off and move the carriage by hand.",
+   "Wipe the rail with a clean lint-free cloth; follow the rail maker's advice on solvents.",
+   "Apply the lubricant specified by your printer or rail maker to the carriage, sparingly.",
+   "Move the carriage end to end several times and wipe off the excess."
+  ],
+  "interval": {
+   "print_hours": null,
+   "days": 180,
+   "filament_km": null
+  },
+  "interval_basis": "Prusa CORE One: lubricate the X rail every 3-6 months. Voron: only every few thousand hours with the recommended grease, much sooner with oil. Follow your own printer's manual.",
+  "sources": [
+   "https://help.prusa3d.com/article/regular-printer-maintenance-core-one_829710",
+   "https://docs.vorondesign.com/maintenance.html"
+  ],
+  "when": "Gritty or notchy movement, squeaking, dry-looking or rusty rail.",
+  "applies_to": "linear-rails"
+ },
+ {
+  "id": "rod-care",
+  "title": "Clean smooth rods or carbon rods",
+  "why": "Dust on rods increases friction and wears bearings. Carbon rods must not be greased; steel rods need different care.",
+  "how": [
+   "Check which rod type you have.",
+   "Wipe the rods with a clean cloth (IPA is fine on Bambu carbon rods).",
+   "Carbon rods: never add oil or grease.",
+   "Steel rods: apply only the lubricant or anti-rust oil your printer maker specifies."
+  ],
+  "interval": {
+   "print_hours": null,
+   "days": 30,
+   "filament_km": null
+  },
+  "interval_basis": "Bambu X1: check rods monthly (clean every 5 rolls with ABS/ASA). Prusa CORE One: clean and lubricate smooth rods in the 200-hour check.",
+  "sources": [
+   "https://wiki.bambulab.com/en/x1/maintenance/basic-maintenance",
+   "https://help.prusa3d.com/article/regular-printer-maintenance-core-one_829710"
+  ],
+  "when": "Visible dust, squeaks, rough movement, rust spots.",
+  "applies_to": "linear-rods"
+ },
+ {
+  "id": "lead-screw-care",
+  "title": "Clean and grease Z lead screws",
+  "why": "Dirty or dry screws cause Z banding, noise and binding.",
+  "how": [
+   "Wipe old grease and debris off the screws.",
+   "Apply a thin coat of the recommended grease.",
+   "Move Z up and down a few times.",
+   "Remove excess that collects at the nuts."
+  ],
+  "interval": {
+   "print_hours": null,
+   "days": 90,
+   "filament_km": null
+  },
+  "interval_basis": "Bambu (X1, A1 mini): every 3 months.",
+  "sources": [
+   "https://wiki.bambulab.com/en/x1/maintenance/basic-maintenance",
+   "https://wiki.bambulab.com/en/a1-mini/maintenance/period-maintenance"
+  ],
+  "when": "Z noise, periodic horizontal banding, dry or blackened grease.",
+  "applies_to": "lead-screws"
+ },
+ {
+  "id": "idlers-bearings",
+  "title": "Check idler pulleys and bearings",
+  "why": "A worn idler or bearing causes noise, belt wear and print artifacts.",
+  "how": [
+   "With power off, spin each reachable idler and feel for grinding or play.",
+   "Check that the belt does not ride on the flanges.",
+   "Replace rough or wobbling bearings.",
+   "Oil only if the maker says so; sealed bearings need no grease."
+  ],
+  "interval": {
+   "print_hours": 500,
+   "days": null,
+   "filament_km": null
+  },
+  "interval_basis": "community rule of thumb, no authoritative source. Bambu only says to add a little oil when an idler squeaks.",
+  "sources": [
+   "https://wiki.bambulab.com/en/x1/maintenance/basic-maintenance",
+   "https://docs.vorondesign.com/maintenance.html"
+  ],
+  "when": "Squeaking, belt dust, wobble.",
+  "applies_to": "all"
+ },
+ {
+  "id": "screws-grubs",
+  "title": "Tighten screws and pulley grub screws",
+  "why": "Vibration loosens fasteners. A loose motor pulley grub screw causes layer shifts and dimensional errors.",
+  "how": [
+   "Turn the printer off and let it cool.",
+   "Check motor pulley and extruder gear grub screws; the first one should sit on the shaft flat.",
+   "Gently check frame, carriage, toolhead and hotend screws; do not overtighten screws in plastic or aluminium.",
+   "Look for cracks or white stress marks on printed parts."
+  ],
+  "interval": {
+   "print_hours": 500,
+   "days": null,
+   "filament_km": null
+  },
+  "interval_basis": "Voron asks for periodic fastener and printed-part checks without a number; 500 h is a community rule of thumb, no authoritative source.",
+  "sources": [
+   "https://docs.vorondesign.com/maintenance.html"
+  ],
+  "when": "Layer shifts, clicks, new rattling, toolhead can be rocked by hand.",
+  "applies_to": "all"
+ },
+ {
+  "id": "nozzle",
+  "title": "Clean the nozzle and check wear",
+  "why": "A worn or dirty nozzle causes under-extrusion and poor surfaces. Abrasive filaments wear brass quickly.",
+  "how": [
+   "Heat the hotend and carefully remove stuck plastic (keep a brass brush away from wires).",
+   "Check the tip for a widened or damaged opening and the silicone sock for wear.",
+   "Replace the nozzle if extrusion stays poor; follow your hotend's hot/cold tightening procedure.",
+   "After replacement redo Z offset (and pressure advance and flow if the size changed)."
+  ],
+  "interval": {
+   "print_hours": null,
+   "days": null,
+   "filament_km": null
+  },
+  "interval_basis": "Voron: nozzles are consumables, replace as required. No authoritative hour figure.",
+  "sources": [
+   "https://docs.vorondesign.com/maintenance.html",
+   "https://help.prusa3d.com/article/regular-printer-maintenance-core-one_829710",
+   "https://wiki.bambulab.com/en/x1/maintenance/basic-maintenance"
+  ],
+  "when": "Under-extrusion, rough surfaces, leaks, many hours of carbon- or glass-filled filament.",
+  "applies_to": "all"
+ },
+ {
+  "id": "fans-dust",
+  "title": "Clean fans and remove dust",
+  "why": "A stalled hotend fan causes clogs; dust shortens the life of fans and electronics.",
+  "how": [
+   "Turn the printer off.",
+   "Hold the blades still and blow the dust out with compressed air.",
+   "Pick off filament strings with tweezers.",
+   "Vacuum debris under the bed and in the electronics bay (power unplugged).",
+   "Power on and check that every fan spins."
+  ],
+  "interval": {
+   "print_hours": 300,
+   "days": null,
+   "filament_km": null
+  },
+  "interval_basis": "Prusa CORE One: every few hundred print hours (300 h chosen here). Bambu X1 recommends a weekly check.",
+  "sources": [
+   "https://help.prusa3d.com/article/regular-printer-maintenance-core-one_829710",
+   "https://wiki.bambulab.com/en/x1/maintenance/basic-maintenance"
+  ],
+  "when": "Noisy fan, heat-creep clogs, rising temperatures, dusty environment.",
+  "applies_to": "all"
+ },
+ {
+  "id": "extruder-gears",
+  "title": "Clean the extruder gears",
+  "why": "Filament dust in the gear teeth leads to slipping and under-extrusion.",
+  "how": [
+   "Unload the filament and turn the printer off.",
+   "Open the idler or cover as the extruder manual describes.",
+   "Remove debris with a brush, wooden toothpick or compressed air.",
+   "Check the teeth for wear; do not lubricate the filament drive teeth."
+  ],
+  "interval": {
+   "print_hours": null,
+   "days": null,
+   "filament_km": 1.6
+  },
+  "interval_basis": "Bambu A1 mini: every 5 spools for PLA/PETG, every 2 for carbon fibre. 1.6 km is our conversion of five 1 kg spools of 1.75 mm PLA.",
+  "sources": [
+   "https://wiki.bambulab.com/en/a1-mini/maintenance/period-maintenance",
+   "https://wiki.bambulab.com/en/x1/maintenance/basic-maintenance",
+   "https://help.prusa3d.com/article/regular-printer-maintenance-core-one_829710"
+  ],
+  "when": "Clicking, grinding, filament dust, under-extrusion.",
+  "applies_to": "all"
+ },
+ {
+  "id": "ptfe",
+  "title": "Inspect or replace PTFE tubes",
+  "why": "A worn or loose tube adds drag and causes feeding problems.",
+  "how": [
+   "Unload the filament.",
+   "Check that each tube is fully seated and does not move in its coupler.",
+   "Look for grooves, kinks, discoloration or a deformed end.",
+   "Replace with the correct diameter and length, cut square."
+  ],
+  "interval": {
+   "print_hours": 500,
+   "days": null,
+   "filament_km": null
+  },
+  "interval_basis": "Voron maintenance guide: replace on a 500 h schedule (the same page also says 500-1000 h).",
+  "sources": [
+   "https://docs.vorondesign.com/maintenance.html"
+  ],
+  "when": "Feeding friction, stringing, tube backing out.",
+  "applies_to": "all"
+ },
+ {
+  "id": "bed-surface",
+  "title": "Clean and inspect the print surface",
+  "why": "Grease from fingers ruins adhesion; a damaged sheet shows on every first layer.",
+  "how": [
+   "Let the plate cool.",
+   "Clean it with the method suited to the surface (not every surface tolerates IPA or acetone).",
+   "Check for scratches, bubbles or lifting adhesive.",
+   "After changing the sheet, check Z offset and bed mesh."
+  ],
+  "interval": {
+   "print_hours": null,
+   "days": null,
+   "filament_km": null
+  },
+  "interval_basis": "As needed, no fixed interval. Prusa: clean regularly, method depends on the sheet; Voron: replace as required.",
+  "sources": [
+   "https://help.prusa3d.com/article/regular-printer-maintenance-core-one_829710",
+   "https://docs.vorondesign.com/maintenance.html"
+  ],
+  "when": "Prints detach, warping, visible marks.",
+  "applies_to": "all"
+ },
+ {
+  "id": "carbon-filter",
+  "title": "Replace the air filter",
+  "why": "Saturated activated carbon stops absorbing fumes, especially from ABS/ASA.",
+  "how": [
+   "Turn the printer off.",
+   "Remove the old filter or carbon; avoid spreading carbon dust.",
+   "Install new media as your filter's maker describes.",
+   "Run the fan briefly and check airflow."
+  ],
+  "interval": {
+   "print_hours": null,
+   "days": 90,
+   "filament_km": null
+  },
+  "interval_basis": "Bambu X1: every 3 months at about 8 h/day (monthly in production use). DIY filters such as Nevermore vary; no official figure found.",
+  "sources": [
+   "https://wiki.bambulab.com/en/x1/maintenance/basic-maintenance"
+  ],
+  "when": "Smell returns while printing.",
+  "applies_to": "enclosed"
+ },
+ {
+  "id": "wiring-thermal",
+  "title": "Check wiring, thermistors and heaters",
+  "why": "Broken wires or loose terminals can cause shutdowns or a fire risk, mostly in moving cable chains.",
+  "how": [
+   "Unplug from mains and let it cool before touching anything.",
+   "Inspect cable chains and toolhead wires for wear and kinks.",
+   "Check that screw terminals are tight and connectors seated; look for discoloration.",
+   "Power on: room-temperature readings should be stable and plausible.",
+   "Watch a heating cycle; stop at once if the temperature behaves oddly."
+  ],
+  "interval": {
+   "print_hours": 600,
+   "days": null,
+   "filament_km": null
+  },
+  "interval_basis": "Prusa CORE One: check electrical connectors every 600-800 print hours.",
+  "sources": [
+   "https://help.prusa3d.com/article/regular-printer-maintenance-core-one_829710",
+   "https://www.klipper3d.org/Config_checks.html"
+  ],
+  "when": "Temperature jumps, heater errors, ADC out of range, burnt smell.",
+  "applies_to": "all"
+ },
+ {
+  "id": "probe-repeatability",
+  "title": "Check probe repeatability",
+  "why": "A drifting or loose probe ruins the first layer.",
+  "how": [
+   "Clean the nozzle and probe.",
+   "Home, move to the bed centre and run PROBE_ACCURACY.",
+   "A range above 0.025 mm needs investigation (mount, settings, temperature)."
+  ],
+  "interval": {
+   "print_hours": null,
+   "days": 90,
+   "filament_km": null
+  },
+  "interval_basis": "The 0.025 mm limit is from Klipper; the 90-day interval is a community rule of thumb, no authoritative source.",
+  "sources": [
+   "https://www.klipper3d.org/Probe_Calibrate.html"
+  ],
+  "when": "First layer changes between prints.",
+  "applies_to": "probe"
+ },
+ {
+  "id": "config-backup",
+  "title": "Back up the printer configuration",
+  "why": "An SD card failure or a bad edit can lose all your calibration.",
+  "how": [
+   "Copy printer.cfg, all included .cfg files and moonraker.conf to another device.",
+   "Note firmware versions and MCU build settings.",
+   "Do not publish files containing tokens or passwords.",
+   "Back up again before updates and after calibration."
+  ],
+  "interval": {
+   "print_hours": null,
+   "days": 30,
+   "filament_km": null
+  },
+  "interval_basis": "community rule of thumb, no authoritative source",
+  "sources": [],
+  "when": "Before any update or large change.",
+  "applies_to": "all"
+ },
+ {
+  "id": "software-updates",
+  "title": "Update Klipper and related software",
+  "why": "Updates bring fixes, but can require config changes or MCU reflashing.",
+  "how": [
+   "Back up the configuration.",
+   "Read Klipper's Config Changes page.",
+   "Update while idle, never during a print.",
+   "Reflash the MCUs if Klipper reports a protocol or version mismatch.",
+   "Verify homing and temperatures afterwards."
+  ],
+  "interval": {
+   "print_hours": null,
+   "days": 90,
+   "filament_km": null
+  },
+  "interval_basis": "community rule of thumb, no authoritative source",
+  "sources": [
+   "https://www.klipper3d.org/Config_Changes.html",
+   "https://moonraker.readthedocs.io/en/latest/configuration/"
+  ],
+  "when": "A needed fix or feature, or a security advisory.",
+  "applies_to": "all"
+ }
+]

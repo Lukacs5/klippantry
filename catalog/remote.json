@@ -1,0 +1,493 @@
+[
+ {
+  "id": "mobileraker-companion",
+  "name": "Mobileraker Companion",
+  "repo": "https://github.com/Clon1998/mobileraker_companion",
+  "category": "remote",
+  "kind": "service",
+  "summary": "Small service that sends push notifications to the Mobileraker phone app.",
+  "why": "Get print-finished and error notifications on iOS or Android.",
+  "stars": 284,
+  "last_push": "2026-12-15",
+  "license": "MIT",
+  "status": "active",
+  "archived": false,
+  "hardware": [],
+  "requires": [],
+  "recommends": [],
+  "conflicts": [],
+  "replaces": [],
+  "touches": [
+   "apt",
+   "systemd",
+   "moonraker.conf"
+  ],
+  "firmware_support": {
+   "klipper": true,
+   "kalico": null
+  },
+  "printer_cfg": null,
+  "update_manager": "[update_manager mobileraker]\ntype: git_repo\npath: ~/mobileraker_companion\norigin: https://github.com/Clon1998/mobileraker_companion.git\nprimary_branch: main\nmanaged_services: mobileraker\nvirtualenv: ~/mobileraker-env\nrequirements: scripts/mobileraker-requirements.txt\ninstall_script: scripts/install.sh",
+  "install": {
+   "method": "script",
+   "clone_dir": "~/mobileraker_companion",
+   "script": "scripts/install.sh",
+   "needs_sudo": true,
+   "guide": "https://github.com/Clon1998/mobileraker_companion/blob/main/README.md",
+   "uninstall": "scripts/install.sh -uninstall"
+  },
+  "services": [
+   "mobileraker"
+  ],
+  "restart": "moonraker",
+  "gcode_commands": [],
+  "risk": "low",
+  "caveats": "Pushes go through Google/Apple push services. The mobile app itself is Clon1998/mobileraker; it gives no remote access on its own.",
+  "sources": [
+   "https://github.com/Clon1998/mobileraker_companion"
+  ],
+  "tested": "2026-12-23"
+ },
+ {
+  "id": "mooncord",
+  "name": "Mooncord",
+  "repo": "https://github.com/eliteSchwein/mooncord",
+  "category": "remote",
+  "kind": "service",
+  "summary": "Discord bot for Moonraker with status messages, print control and timelapse integration.",
+  "why": "Monitor the printer from a Discord server or DM.",
+  "stars": 155,
+  "last_push": "2026-12-22",
+  "license": "MIT",
+  "status": "active",
+  "archived": false,
+  "hardware": [],
+  "requires": [],
+  "recommends": [
+   {
+    "id": "moonraker-timelapse",
+    "reason": "Timelapse integration"
+   }
+  ],
+  "conflicts": [],
+  "replaces": [],
+  "touches": [
+   "apt",
+   "systemd"
+  ],
+  "firmware_support": {
+   "klipper": true,
+   "kalico": null
+  },
+  "printer_cfg": null,
+  "update_manager": null,
+  "install": {
+   "method": "script",
+   "clone_dir": "~/mooncord",
+   "script": "scripts/install.sh",
+   "interactive": true,
+   "needs_sudo": true,
+   "guide": "https://github.com/eliteSchwein/mooncord/wiki/Installation"
+  },
+  "services": [
+   "MoonCord"
+  ],
+  "restart": "none",
+  "gcode_commands": [],
+  "risk": "low",
+  "caveats": "Installs Node.js from NodeSource (adds an apt repository). update_manager block not verified. Needs a Discord bot token.",
+  "sources": [
+   "https://github.com/eliteSchwein/mooncord"
+  ]
+ },
+ {
+  "id": "moongate",
+  "name": "Moongate",
+  "repo": "https://github.com/PEEKYPAUL/Moongate",
+  "category": "remote",
+  "kind": "service",
+  "summary": "Phone app plus printer plugin for remote access through a Cloudflare tunnel or your own LAN/VPN.",
+  "why": "Free remote access from iPhone or Android without port forwarding.",
+  "stars": 96,
+  "last_push": "2026-12-20",
+  "license": null,
+  "status": "active",
+  "archived": false,
+  "hardware": [],
+  "requires": [],
+  "recommends": [],
+  "conflicts": [],
+  "replaces": [],
+  "touches": [
+   "apt",
+   "systemd",
+   "moonraker.conf",
+   "nginx"
+  ],
+  "firmware_support": {
+   "klipper": true,
+   "kalico": null
+  },
+  "printer_cfg": null,
+  "update_manager": "[update_manager moongate]\ntype: git_repo\npath: <install dir chosen by installer>\norigin: https://github.com/PEEKYPAUL/Moongate.git\nprimary_branch: master\nmanaged_services: moonraker\ninstall_script: klipper-plugin/update.sh",
+  "install": {
+   "method": "manual",
+   "needs_sudo": true,
+   "guide": "https://github.com/PEEKYPAUL/Moongate/blob/master/README.md"
+  },
+  "services": [],
+  "restart": "moonraker",
+  "gcode_commands": [],
+  "risk": "high",
+  "caveats": "Cloud mode rebinds Moonraker to localhost, which can break other LAN clients on port 7125. Non-standard licence (source-available). The update_manager path is a shell variable in the installer; the installer adds the block itself.",
+  "sources": [
+   "https://github.com/PEEKYPAUL/Moongate"
+  ]
+ },
+ {
+  "id": "moonraker-home-assistant",
+  "name": "Moonraker for Home Assistant",
+  "repo": "https://github.com/marcolivierarsenault/moonraker-home-assistant",
+  "category": "remote",
+  "kind": "service",
+  "summary": "Home Assistant integration exposing printer sensors, camera, thumbnails, emergency stop and macro buttons.",
+  "why": "Brings the printer into your smart home for dashboards and automations.",
+  "stars": 524,
+  "last_push": "2026-12-22",
+  "license": "MIT",
+  "status": "active",
+  "archived": false,
+  "hardware": [
+   "Home Assistant 2025.1+ instance"
+  ],
+  "requires": [
+   {
+    "id": "hacs",
+    "reason": "installed from the Home Assistant Community Store"
+   }
+  ],
+  "recommends": [],
+  "conflicts": [],
+  "replaces": [],
+  "touches": [],
+  "firmware_support": {
+   "klipper": true,
+   "kalico": null
+  },
+  "printer_cfg": null,
+  "update_manager": null,
+  "install": {
+   "method": "manual",
+   "guide": "https://github.com/marcolivierarsenault/moonraker-home-assistant#install"
+  },
+  "services": [],
+  "restart": "none",
+  "gcode_commands": [],
+  "risk": "low",
+  "caveats": "Installed inside Home Assistant via HACS, not on the printer host. README lists FLSUN Speeder Pad and Sonic Pad as unsupported.",
+  "sources": [
+   "https://github.com/marcolivierarsenault/moonraker-home-assistant"
+  ]
+ },
+ {
+  "id": "moonraker-obico",
+  "name": "Obico for Klipper",
+  "repo": "https://github.com/TheSpaghettiDetective/moonraker-obico",
+  "category": "remote",
+  "kind": "service",
+  "summary": "Connects the printer to Obico for AI failure detection and remote access, in the cloud or on your own server.",
+  "why": "Catches spaghetti failures and can pause the print; self-hostable.",
+  "stars": 189,
+  "last_push": "2026-12-21",
+  "license": "AGPL-3.0",
+  "status": "active",
+  "archived": false,
+  "hardware": [
+   "webcam"
+  ],
+  "requires": [],
+  "recommends": [
+   {
+    "id": "crowsnest",
+    "reason": "Provides the webcam stream"
+   }
+  ],
+  "conflicts": [],
+  "replaces": [],
+  "touches": [
+   "apt",
+   "systemd",
+   "moonraker.conf"
+  ],
+  "firmware_support": {
+   "klipper": true,
+   "kalico": null
+  },
+  "printer_cfg": "[include moonraker_obico_macros.cfg]",
+  "update_manager": "[update_manager moonraker-obico]\ntype: git_repo\npath: ~/moonraker-obico\norigin: https://github.com/TheSpaghettiDetective/moonraker-obico.git\nenv: ~/moonraker-obico-env/bin/python\nrequirements: requirements.txt\ninstall_script: install.sh\nmanaged_services: moonraker-obico",
+  "install": {
+   "method": "script",
+   "clone_dir": "~/moonraker-obico",
+   "script": "install.sh",
+   "interactive": true,
+   "needs_sudo": true,
+   "guide": "https://github.com/TheSpaghettiDetective/moonraker-obico/blob/master/README.md",
+   "uninstall_note": "manual steps in README (stop/disable service, remove repo and env)"
+  },
+  "services": [
+   "moonraker-obico"
+  ],
+  "restart": "moonraker",
+  "gcode_commands": [],
+  "risk": "medium",
+  "caveats": "Camera images are sent to the Obico server. Self-hosted server is a separate project (TheSpaghettiDetective/obico-server) needing stronger hardware.",
+  "sources": [
+   "https://github.com/TheSpaghettiDetective/moonraker-obico"
+  ]
+ },
+ {
+  "id": "moonraker-telegram-bot",
+  "name": "Moonraker Telegram Bot",
+  "repo": "https://github.com/nlef/moonraker-telegram-bot",
+  "category": "remote",
+  "kind": "service",
+  "summary": "Telegram bot to follow and control prints, with photos and timelapses.",
+  "why": "Notifications and basic control on your phone without a VPN.",
+  "stars": 332,
+  "last_push": "2026-04-17",
+  "license": "CC0-1.0",
+  "status": "slow",
+  "archived": false,
+  "hardware": [],
+  "requires": [],
+  "recommends": [
+   {
+    "id": "crowsnest",
+    "reason": "Snapshots and video"
+   }
+  ],
+  "conflicts": [],
+  "replaces": [],
+  "touches": [
+   "apt",
+   "systemd",
+   "moonraker.conf",
+   "printer.cfg"
+  ],
+  "firmware_support": {
+   "klipper": true,
+   "kalico": null
+  },
+  "printer_cfg": "[respond]",
+  "update_manager": "[update_manager client moonraker-telegram-bot]\ntype: git_repo\npath: ~/moonraker-telegram-bot\norigin: https://github.com/nlef/moonraker-telegram-bot.git\nenv: ~/moonraker-telegram-bot-env/bin/python\nrequirements: scripts/requirements.txt\ninstall_script: scripts/install.sh",
+  "install": {
+   "method": "script",
+   "clone_dir": "~/moonraker-telegram-bot",
+   "script": "scripts/install.sh",
+   "interactive": true,
+   "needs_sudo": true,
+   "guide": "https://github.com/nlef/moonraker-telegram-bot/wiki/Installation"
+  },
+  "services": [
+   "moonraker-telegram-bot"
+  ],
+  "restart": "moonraker",
+  "gcode_commands": [],
+  "risk": "low",
+  "caveats": "Needs a BotFather token and chat ID in telegram.conf, and Moonraker [history]. The wiki update_manager block uses the old 'client' syntax.",
+  "sources": [
+   "https://github.com/nlef/moonraker-telegram-bot"
+  ]
+ },
+ {
+  "id": "moontop",
+  "name": "Moontop",
+  "repo": "https://github.com/justinh-rahb/moontop",
+  "category": "remote",
+  "kind": "ui",
+  "summary": "A keyboard-driven terminal interface for Moonraker with dashboard, files, updates, mesh and logs.",
+  "why": "To control a printer over SSH without a browser.",
+  "stars": 7,
+  "last_push": "2026-12-14",
+  "license": "MIT",
+  "status": "active",
+  "archived": false,
+  "hardware": [],
+  "requires": [],
+  "recommends": [],
+  "conflicts": [],
+  "replaces": [],
+  "touches": [],
+  "firmware_support": {
+   "klipper": true,
+   "kalico": null
+  },
+  "printer_cfg": null,
+  "update_manager": null,
+  "install": {
+   "method": "manual",
+   "guide": "https://github.com/justinh-rahb/moontop/blob/main/README.md"
+  },
+  "services": [],
+  "restart": "none",
+  "gcode_commands": [],
+  "risk": "low",
+  "caveats": "Single Go binary, installed with curl|sh from the project site with checksum verification; can run on any machine, not only the printer.",
+  "sources": [
+   "https://github.com/justinh-rahb/moontop",
+   "https://github.com/justinh-rahb/moontop/blob/main/README.md"
+  ]
+ },
+ {
+  "id": "obico-server",
+  "name": "Obico Server (self-hosted)",
+  "repo": "https://github.com/TheSpaghettiDetective/obico-server",
+  "category": "remote",
+  "kind": "service",
+  "summary": "Self-hosted backend for Obico: runs the AI detection model and web app on your own computer.",
+  "why": "For AI monitoring without sending camera images to a cloud.",
+  "stars": 1966,
+  "last_push": "2026-12-21",
+  "license": "AGPL-3.0",
+  "status": "active",
+  "archived": false,
+  "hardware": [
+   "separate x86/ARM64 server or PC with Docker (NVIDIA or RK3588 acceleration optional)"
+  ],
+  "requires": [
+   {
+    "id": "docker",
+    "reason": "docker compose v2"
+   }
+  ],
+  "recommends": [
+   {
+    "id": "moonraker-obico",
+    "reason": "needed on each printer"
+   }
+  ],
+  "conflicts": [],
+  "replaces": [],
+  "touches": [],
+  "firmware_support": {
+   "klipper": true,
+   "kalico": null
+  },
+  "printer_cfg": null,
+  "update_manager": null,
+  "install": {
+   "method": "manual",
+   "clone_dir": "~/obico-server",
+   "needs_sudo": true,
+   "guide": "https://github.com/TheSpaghettiDetective/obico-server#install-and-run-the-server"
+  },
+  "services": [],
+  "restart": "none",
+  "gcode_commands": [],
+  "risk": "low",
+  "caveats": "Not meant for a small printer host; build takes 15-30 minutes. git clone -b release, then sudo docker compose up -d. Works on localhost until the server address is configured.",
+  "sources": [
+   "https://github.com/TheSpaghettiDetective/obico-server"
+  ]
+ },
+ {
+  "id": "octoprint-octoeverywhere",
+  "name": "OctoEverywhere",
+  "repo": "https://github.com/QuinnDamerell/OctoPrint-OctoEverywhere",
+  "category": "remote",
+  "kind": "service",
+  "summary": "Cloud remote access to Mainsail/Fluidd with camera streaming, notifications and AI failure detection.",
+  "why": "Check and control the printer from outside your home network without port forwarding or VPN.",
+  "stars": 315,
+  "last_push": "2026-12-22",
+  "license": "AGPL-3.0",
+  "status": "active",
+  "archived": false,
+  "hardware": [],
+  "requires": [],
+  "recommends": [
+   {
+    "id": "crowsnest",
+    "reason": "Camera stream for remote view"
+   }
+  ],
+  "conflicts": [],
+  "replaces": [],
+  "touches": [
+   "apt",
+   "systemd",
+   "moonraker.conf"
+  ],
+  "firmware_support": {
+   "klipper": true,
+   "kalico": null
+  },
+  "printer_cfg": null,
+  "update_manager": null,
+  "install": {
+   "method": "script",
+   "clone_dir": "~/octoeverywhere",
+   "script": "install.sh",
+   "interactive": true,
+   "needs_sudo": true,
+   "guide": "https://github.com/QuinnDamerell/OctoPrint-OctoEverywhere/blob/master/install.sh",
+   "uninstall": "uninstall.sh"
+  },
+  "services": [
+   "octoeverywhere"
+  ],
+  "restart": "moonraker",
+  "gcode_commands": [],
+  "risk": "medium",
+  "caveats": "Third-party cloud service and account linking; paid tiers exist. Also a KIAUH extension.",
+  "sources": [
+   "https://github.com/QuinnDamerell/OctoPrint-OctoEverywhere"
+  ]
+ },
+ {
+  "id": "printguard",
+  "name": "PrintGuard",
+  "repo": "https://github.com/oliverbravery/PrintGuard",
+  "category": "remote",
+  "kind": "service",
+  "summary": "Self-hosted AI print failure detection that runs locally and can pause or cancel prints via Moonraker and others.",
+  "why": "Cloud-free failure detection for one or many printers, easy to run.",
+  "stars": 448,
+  "last_push": "2026-12-22",
+  "license": "GPL-2.0",
+  "status": "active",
+  "archived": false,
+  "hardware": [
+   "webcam",
+   "Docker host (Raspberry Pi 4/5 works) or macOS/Windows computer"
+  ],
+  "requires": [],
+  "recommends": [
+   {
+    "id": "moonraker-home-assistant",
+    "reason": "PrintGuard also publishes to Home Assistant over MQTT"
+   }
+  ],
+  "conflicts": [],
+  "replaces": [],
+  "touches": [],
+  "firmware_support": {
+   "klipper": true,
+   "kalico": null
+  },
+  "printer_cfg": null,
+  "update_manager": null,
+  "install": {
+   "method": "manual",
+   "guide": "https://github.com/oliverbravery/PrintGuard#quick-start"
+  },
+  "services": [],
+  "restart": "none",
+  "gcode_commands": [],
+  "risk": "low",
+  "caveats": "Install: docker run -d --name printguard --restart unless-stopped -p 8000:8000 -p 8554:8554 --add-host host.docker.internal:host-gateway -v printguard:/data ghcr.io/oliverbravery/printguard. No built-in login: never expose port 8000 to the internet. Feedback/bug reports optional. Needs Docker, which stock printer OS images lack.",
+  "sources": [
+   "https://github.com/oliverbravery/PrintGuard"
+  ]
+ }
+]

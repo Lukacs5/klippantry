@@ -1,0 +1,941 @@
+[
+ {
+  "id": "autopa",
+  "name": "autopa",
+  "repo": "https://github.com/G0BL1N/autopa",
+  "category": "calibration",
+  "kind": "klipper-extra",
+  "summary": "Automatic pressure advance calibration using a toolhead load cell, with g-code commands and an optional web UI.",
+  "why": "With a load-cell toolhead you no longer need to print test patterns and judge them by eye.",
+  "stars": 37,
+  "last_push": "2026-06-30",
+  "license": "AGPL-3.0",
+  "status": "active",
+  "archived": false,
+  "hardware": [
+   "load cell or load cell probe on the toolhead"
+  ],
+  "requires": [],
+  "recommends": [],
+  "conflicts": [],
+  "replaces": [],
+  "touches": [
+   "klipper-extras",
+   "klippy-env-pip",
+   "nginx",
+   "moonraker.conf",
+   "printer.cfg"
+  ],
+  "firmware_support": {
+   "klipper": true,
+   "kalico": null
+  },
+  "printer_cfg": "[autopa]",
+  "update_manager": "[update_manager autopa]\ntype: git_repo\npath: ~/autopa\norigin: https://github.com/G0BL1N/autopa.git\nprimary_branch: main\nmanaged_services: klipper",
+  "install": {
+   "method": "script",
+   "clone_dir": "~/autopa",
+   "script": "install.sh",
+   "interactive": false,
+   "needs_sudo": true,
+   "links": [
+    {
+     "src": "autopa",
+     "dst": "klipper/klippy/extras/autopa"
+    }
+   ],
+   "guide": "https://github.com/G0BL1N/autopa#readme"
+  },
+  "services": [],
+  "restart": "klipper",
+  "gcode_commands": [
+   "AUTOPA_CALIBRATE",
+   "AUTOPA_SWEEP",
+   "AUTOPA_DECAY",
+   "AUTOPA_APPLY",
+   "AUTOPA_SET",
+   "AUTOPA_LIST"
+  ],
+  "risk": "medium",
+  "caveats": "Experimental. Installer patches the nginx site (asks only when on a TTY; --no-nginx skips) and appends a managed block to moonraker.conf (--no-moonraker skips). Needs a full Klipper service restart. No uninstall script.",
+  "sources": [
+   "https://github.com/G0BL1N/autopa",
+   "https://raw.githubusercontent.com/G0BL1N/autopa/main/install.sh"
+  ]
+ },
+ {
+  "id": "axiscope",
+  "name": "Axiscope",
+  "repo": "https://github.com/nic335/Axiscope",
+  "category": "calibration",
+  "kind": "ui",
+  "summary": "Web interface for camera-assisted XY (and optional switch-based Z) tool offset alignment on Klipper tool changers.",
+  "why": "Gets tool offsets on a tool changer quickly, with a crosshair and no manual maths.",
+  "stars": 119,
+  "last_push": "2026-11-01",
+  "license": "MIT",
+  "status": "active",
+  "archived": false,
+  "hardware": [
+   "upward-facing nozzle camera (DIY or Ember CXC)",
+   "optional Z endstop switch"
+  ],
+  "requires": [
+   {
+    "id": "klipper-toolchanger",
+    "reason": "documented prerequisite"
+   },
+   {
+    "id": "crowsnest",
+    "reason": "camera feed"
+   },
+   {
+    "id": "mainsail",
+    "reason": "webcam setup"
+   }
+  ],
+  "recommends": [],
+  "conflicts": [],
+  "replaces": [],
+  "touches": [
+   "apt",
+   "klipper-extras",
+   "printer.cfg",
+   "moonraker.conf",
+   "systemd"
+  ],
+  "firmware_support": {
+   "klipper": true,
+   "kalico": null
+  },
+  "printer_cfg": "[axiscope]\npin: !PG15\nzswitch_x_pos: 226.71\nzswitch_y_pos: -18.46\nzswitch_z_pos: 7.8",
+  "update_manager": "[update_manager axiscope]\ntype: git_repo\npath: ~/axiscope\norigin: https://github.com/nic335/Axiscope.git\nprimary_branch: main\nis_system_service: True\nmanaged_services: axiscope",
+  "install": {
+   "method": "script",
+   "clone_dir": "~/axiscope",
+   "script": "install.sh",
+   "interactive": false,
+   "needs_sudo": true,
+   "links": [
+    {
+     "src": "klippy/extras/axiscope.py",
+     "dst": "klipper/klippy/extras/axiscope.py"
+    }
+   ],
+   "guide": "https://github.com/nic335/Axiscope#installation",
+   "uninstall": "uninstall.sh"
+  },
+  "services": [
+   "axiscope"
+  ],
+  "restart": "both",
+  "gcode_commands": [
+   "AXISCOPE_SET_ENDSTOP_POSITION",
+   "AXISCOPE_SET_LED"
+  ],
+  "risk": "medium",
+  "caveats": "Official install is curl|bash; an existing ~/axiscope is moved to axiscope.bak. Web UI on port 3000 without authentication mentioned. Service is enabled but started manually. Config values in the sample are printer specific. Conflicting config only applies when both calibrate_offsets.cfg and [axiscope] are loaded.",
+  "sources": [
+   "https://github.com/nic335/Axiscope"
+  ],
+  "tested": "2026-12-23"
+ },
+ {
+  "id": "bd-pressure",
+  "name": "bd_pressure",
+  "repo": "https://github.com/markniu/bd_pressure",
+  "category": "calibration",
+  "kind": "klipper-extra",
+  "summary": "Module for a strain-gauge sensor board that calibrates pressure advance automatically and can also act as a nozzle probe.",
+  "why": "For users willing to add a small sensor board to automate PA calibration for every filament.",
+  "stars": 254,
+  "last_push": "2026-11-10",
+  "license": null,
+  "status": "active",
+  "archived": false,
+  "hardware": [
+   "bd_pressure strain-gauge sensor (USB or I2C)"
+  ],
+  "requires": [],
+  "recommends": [],
+  "conflicts": [],
+  "replaces": [],
+  "touches": [
+   "klipper-extras",
+   "printer.cfg"
+  ],
+  "firmware_support": {
+   "klipper": true,
+   "kalico": null
+  },
+  "printer_cfg": "[include bd_pressure.cfg]",
+  "update_manager": null,
+  "install": {
+   "method": "script",
+   "clone_dir": "~/bd_pressure",
+   "script": "klipper/install.sh",
+   "interactive": false,
+   "needs_sudo": false,
+   "links": [
+    {
+     "src": "klipper/bdpressure.py",
+     "dst": "klipper/klippy/extras/bdpressure.py"
+    },
+    {
+     "src": "klipper/bdpressure_check.py",
+     "dst": "klipper/klippy/extras/bdpressure_check.py"
+    },
+    {
+     "src": "klipper/bdp_guard.py",
+     "dst": "klipper/klippy/extras/bdp_guard.py"
+    }
+   ],
+   "guide": "https://github.com/markniu/bd_pressure/blob/main/klipper/README.md"
+  },
+  "services": [],
+  "restart": "klipper",
+  "gcode_commands": [
+   "PA_CALIBRATE",
+   "SET_BDPRESSURE"
+  ],
+  "risk": "medium",
+  "caveats": "bd_pressure.cfg must be copied to the config folder and its pins edited. Installer adds the links to klipper/.git/info/exclude. No update_manager block documented. README shows an MIT badge but GitHub detects no license file. Calibration macro re-homes X/Y after SET_KINEMATIC_POSITION.",
+  "sources": [
+   "https://github.com/markniu/bd_pressure",
+   "https://raw.githubusercontent.com/markniu/bd_pressure/main/klipper/install.sh"
+  ],
+  "tested": "2026-12-23"
+ },
+ {
+  "id": "eddyseek",
+  "name": "EddySeek",
+  "repo": "https://github.com/charliemayall/EddySeek",
+  "category": "calibration",
+  "kind": "klipper-extra",
+  "summary": "Finds per-tool XY nozzle offsets with an LDC1612 eddy-current coil instead of a camera.",
+  "why": "A contactless, camera-free way to measure tool offsets when optical alignment is unreliable.",
+  "stars": 39,
+  "last_push": "2026-12-19",
+  "license": "GPL-3.0",
+  "status": "active",
+  "archived": false,
+  "hardware": [
+   "LDC1612 eddy-current sensor",
+   "tool changer"
+  ],
+  "requires": [],
+  "recommends": [],
+  "conflicts": [],
+  "replaces": [],
+  "touches": [
+   "klipper-extras",
+   "printer.cfg",
+   "moonraker.conf"
+  ],
+  "firmware_support": {
+   "klipper": true,
+   "kalico": true
+  },
+  "printer_cfg": "[eddy_seek]\n# I2C settings plus sensor_x / sensor_y, see docs/USER_GUIDE.md",
+  "update_manager": "[update_manager eddy_seek]\ntype: git_repo\npath: ~/EddySeek\norigin: https://github.com/charliemayall/EddySeek.git\nprimary_branch: main\nchannel: stable\nmanaged_services: klipper\nis_system_service: False\npost_update_script: install.sh",
+  "install": {
+   "method": "script",
+   "clone_dir": "~/EddySeek",
+   "script": "install.sh",
+   "interactive": true,
+   "needs_sudo": true,
+   "guide": "https://github.com/charliemayall/EddySeek#quick-start"
+  },
+  "services": [],
+  "restart": "klipper",
+  "gcode_commands": [
+   "EDDY_SEEK_QUERY",
+   "EDDY_SEEK_START"
+  ],
+  "risk": "medium",
+  "caveats": "Very new. install.sh runs install.py, which prompts; pass --skip for non-interactive use. post_update_script in the documented block would run a prompting script during updates.",
+  "sources": [
+   "https://github.com/charliemayall/EddySeek"
+  ],
+  "tested": "2026-12-23"
+ },
+ {
+  "id": "kalico-eddy-offset-calibration",
+  "name": "Eddy tool offset calibration",
+  "repo": "https://github.com/jaak0b/kalico-eddy-offset-calibration",
+  "category": "calibration",
+  "kind": "klipper-extra",
+  "summary": "Measures per-tool XYZ offsets with a bed-mounted eddy coil, even with a dirty nozzle.",
+  "why": "For owners of a BTT Eddy or similar LDC1612 board who want automated tool offset measurement.",
+  "stars": 25,
+  "last_push": "2026-10-28",
+  "license": "GPL-3.0",
+  "status": "active",
+  "archived": false,
+  "hardware": [
+   "LDC1612 board (BTT Eddy Coil/Duo/USB or flashed Cartographer)",
+   "tool changer",
+   "contact switch for Z"
+  ],
+  "requires": [],
+  "recommends": [],
+  "conflicts": [],
+  "replaces": [],
+  "touches": [
+   "klipper-extras",
+   "printer.cfg",
+   "moonraker.conf"
+  ],
+  "firmware_support": {
+   "klipper": true,
+   "kalico": true
+  },
+  "printer_cfg": "[eddy_tool_calibration]\ni2c_software_scl_pin:\ni2c_software_sda_pin:\ncoil_x:\ncoil_y:",
+  "update_manager": "[update_manager eddy_tool_calibration]\ntype: git_repo\npath: ~/kalico-eddy-offset-calibration\norigin: https://github.com/jaak0b/kalico-eddy-offset-calibration\nprimary_branch: main\nis_system_service: False",
+  "install": {
+   "method": "script",
+   "clone_dir": "~/kalico-eddy-offset-calibration",
+   "script": "install.sh",
+   "interactive": false,
+   "needs_sudo": false,
+   "links": [
+    {
+     "src": "eddy_tool_calibration.py",
+     "dst": "klipper/klippy/extras/eddy_tool_calibration.py"
+    }
+   ],
+   "guide": "https://github.com/jaak0b/kalico-eddy-offset-calibration#install"
+  },
+  "services": [],
+  "restart": "klipper",
+  "gcode_commands": [
+   "EDDY_QUERY",
+   "EDDY_LOCATE",
+   "EDDY_CALIBRATE_Z",
+   "EDDY_CALIBRATE_OFFSET",
+   "EDDY_REPEATABILITY"
+  ],
+  "risk": "medium",
+  "caveats": "Small single-author project. On stock Klipper the untracked symlink marks the Klipper checkout dirty. On Kalico it links into klippy/plugins instead. Restart is not done by the script. The config block shown is only part of the required options.",
+  "sources": [
+   "https://github.com/jaak0b/kalico-eddy-offset-calibration"
+  ],
+  "tested": "2026-12-23"
+ },
+ {
+  "id": "klipper-axis-twist-compensation",
+  "name": "Axis twist compensation (built-in)",
+  "repo": "https://github.com/Klipper3d/klipper",
+  "category": "calibration",
+  "kind": "docs",
+  "summary": "Corrects probe errors caused by a twisted X or Y gantry.",
+  "why": "Use when one side of the first layer is squished differently although the mesh looks right.",
+  "builtin": "klipper",
+  "license": "GPL-3.0",
+  "status": "active",
+  "archived": false,
+  "hardware": [
+   "bed probe"
+  ],
+  "requires": [],
+  "recommends": [],
+  "conflicts": [],
+  "replaces": [],
+  "touches": [
+   "printer.cfg"
+  ],
+  "firmware_support": {
+   "klipper": true,
+   "kalico": null
+  },
+  "printer_cfg": "[axis_twist_compensation]\ncalibrate_start_x: 20\ncalibrate_end_x: 200\ncalibrate_y: 112.5",
+  "update_manager": null,
+  "install": {
+   "method": "config-only",
+   "interactive": false,
+   "needs_sudo": false,
+   "guide": "https://www.klipper3d.org/Axis_Twist_Compensation.html"
+  },
+  "services": [],
+  "restart": "klipper",
+  "gcode_commands": [
+   "AXIS_TWIST_COMPENSATION_CALIBRATE"
+  ],
+  "risk": "medium",
+  "caveats": "Built into mainline Klipper; nothing to download. stars/last_push refer to the whole Klipper repo. Cartographer on older firmware uses its own CARTOGRAPHER_AXIS_TWIST_COMPENSATION.",
+  "sources": [
+   "https://www.klipper3d.org/Axis_Twist_Compensation.html"
+  ],
+  "tested": "2026-12-23"
+ },
+ {
+  "id": "klipper-screws-tilt-adjust",
+  "name": "Screws tilt adjust (built-in)",
+  "repo": "https://github.com/Klipper3d/klipper",
+  "category": "calibration",
+  "kind": "docs",
+  "summary": "Probes above each bed screw and says how far to turn each one.",
+  "why": "Makes manual bed tramming quick and exact.",
+  "builtin": "klipper",
+  "license": "GPL-3.0",
+  "status": "active",
+  "archived": false,
+  "hardware": [
+   "bed probe",
+   "manual bed screws"
+  ],
+  "requires": [],
+  "recommends": [],
+  "conflicts": [],
+  "replaces": [],
+  "touches": [
+   "printer.cfg"
+  ],
+  "firmware_support": {
+   "klipper": true,
+   "kalico": null
+  },
+  "printer_cfg": "[screws_tilt_adjust]\nscrew1: <x,y>\nscrew2: <x,y>\nscrew3: <x,y>\nscrew_thread: CW-M3",
+  "update_manager": null,
+  "install": {
+   "method": "config-only",
+   "interactive": false,
+   "needs_sudo": false,
+   "guide": "https://www.klipper3d.org/Manual_Level.html#adjusting-bed-leveling-screws-using-the-bed-probe"
+  },
+  "services": [],
+  "restart": "klipper",
+  "gcode_commands": [
+   "SCREWS_TILT_CALCULATE"
+  ],
+  "risk": "low",
+  "caveats": "Built into mainline Klipper; nothing to download. stars/last_push refer to the whole Klipper repo. Without a probe use [bed_screws] / BED_SCREWS_ADJUST.",
+  "sources": [
+   "https://www.klipper3d.org/Manual_Level.html#adjusting-bed-leveling-screws-using-the-bed-probe"
+  ],
+  "tested": "2026-12-23"
+ },
+ {
+  "id": "klipper-skew-correction",
+  "name": "Skew correction (built-in)",
+  "repo": "https://github.com/Klipper3d/klipper",
+  "category": "calibration",
+  "kind": "docs",
+  "summary": "Software correction for axes that are not exactly square, computed from a measured test print.",
+  "why": "Use when squares print as slight parallelograms and mechanical squaring is not enough.",
+  "builtin": "klipper",
+  "license": "GPL-3.0",
+  "status": "active",
+  "archived": false,
+  "hardware": [],
+  "requires": [],
+  "recommends": [],
+  "conflicts": [],
+  "replaces": [],
+  "touches": [
+   "printer.cfg"
+  ],
+  "firmware_support": {
+   "klipper": true,
+   "kalico": null
+  },
+  "printer_cfg": "[skew_correction]",
+  "update_manager": null,
+  "install": {
+   "method": "config-only",
+   "interactive": false,
+   "needs_sudo": false,
+   "guide": "https://www.klipper3d.org/Skew_Correction.html"
+  },
+  "services": [],
+  "restart": "klipper",
+  "gcode_commands": [
+   "SET_SKEW",
+   "CALC_MEASURED_SKEW",
+   "GET_CURRENT_SKEW",
+   "SKEW_PROFILE"
+  ],
+  "risk": "medium",
+  "caveats": "Built into mainline Klipper; nothing to download. stars/last_push refer to the whole Klipper repo. Needs measuring a calibration object by hand; correction can push moves past axis limits.",
+  "sources": [
+   "https://www.klipper3d.org/Skew_Correction.html"
+  ],
+  "tested": "2026-12-23"
+ },
+ {
+  "id": "klipper-z-calibration",
+  "name": "Automatic Z calibration",
+  "repo": "https://github.com/protoloft/klipper_z_calibration",
+  "category": "calibration",
+  "kind": "klipper-extra",
+  "summary": "Measures the nozzle-to-bed offset before every print using a nozzle switch Z endstop and a switch-type probe.",
+  "why": "Keeps the first layer consistent after nozzle or plate changes.",
+  "stars": 1277,
+  "last_push": "2026-10-05",
+  "license": "GPL-3.0",
+  "status": "active",
+  "archived": false,
+  "hardware": [
+   "Z endstop touched by the nozzle",
+   "switch-type probe (Klicky, Euclid, BLTouch-like with switch body)"
+  ],
+  "requires": [],
+  "recommends": [
+   {
+    "id": "klicky-probe",
+    "reason": "common switch probe for this plugin"
+   }
+  ],
+  "conflicts": [
+   {
+    "id": "voron-tap",
+    "reason": "needs separate probe and nozzle endstop"
+   },
+   {
+    "id": "cartographer3d-plugin",
+    "reason": "CALIBRATE_Z cannot use Cartographer"
+   }
+  ],
+  "replaces": [],
+  "touches": [
+   "klipper-extras",
+   "printer.cfg",
+   "moonraker.conf",
+   "systemd"
+  ],
+  "firmware_support": {
+   "klipper": true,
+   "kalico": true
+  },
+  "printer_cfg": "[z_calibration]\nswitch_xy_offsets: <x,y>\nswitch_offset: <positive value>\nstart_gcode: <attach probe macro>\nend_gcode: <dock probe macro>",
+  "update_manager": "[update_manager z_calibration]\ntype: git_repo\nchannel: stable\npath: ~/klipper_z_calibration\norigin: https://github.com/protoloft/klipper_z_calibration.git\nmanaged_services: klipper",
+  "install": {
+   "method": "script",
+   "clone_dir": "~/klipper_z_calibration",
+   "script": "install.sh",
+   "interactive": false,
+   "needs_sudo": true,
+   "links": [
+    {
+     "src": "z_calibration.py",
+     "dst": "klipper/klippy/extras/z_calibration.py"
+    }
+   ],
+   "guide": "https://github.com/protoloft/klipper_z_calibration/wiki/How-To-Install-It",
+   "uninstall": "install.sh -u"
+  },
+  "services": [],
+  "restart": "both",
+  "gcode_commands": [
+   "CALIBRATE_Z",
+   "PROBE_Z_ACCURACY",
+   "CALCULATE_SWITCH_OFFSET"
+  ],
+  "risk": "medium",
+  "caveats": "Installer writes moonraker.conf itself (do not add the block twice) and restarts services with sudo; multi-instance via -n. Kalico needs [danger_options] allow_plugin_override: True. Wrong switch_offset can push the nozzle into the bed.",
+  "sources": [
+   "https://github.com/protoloft/klipper_z_calibration/blob/master/install.sh",
+   "https://github.com/protoloft/klipper_z_calibration/wiki/How-To-Install-It"
+  ],
+  "tested": "2026-12-23"
+ },
+ {
+  "id": "klipper-z-tramming",
+  "name": "Z tramming for single Z driver printers",
+  "repo": "https://github.com/Jomik/klipper-z-tramming",
+  "category": "calibration",
+  "kind": "macros",
+  "summary": "Macro that probes both sides and tells you how much to turn one Z motor to square the X gantry.",
+  "why": "For bed slingers where two Z motors share one driver.",
+  "stars": 5,
+  "last_push": "2025-04-17",
+  "license": "MIT",
+  "status": "slow",
+  "archived": false,
+  "hardware": [
+   "bed probe",
+   "dual Z leadscrews on one driver"
+  ],
+  "requires": [],
+  "recommends": [],
+  "conflicts": [],
+  "replaces": [],
+  "touches": [
+   "printer.cfg",
+   "moonraker.conf"
+  ],
+  "firmware_support": {
+   "klipper": true,
+   "kalico": null
+  },
+  "printer_cfg": "[include z_tramming_settings.cfg]\n[include ./z_tramming/z_tramming.cfg]",
+  "update_manager": "[update_manager Z_Tramming]\ntype: git_repo\nchannel: dev\npath: ~/z_tramming\norigin: https://github.com/Jomik/klipper-z-tramming.git\nmanaged_services: klipper\nprimary_branch: main",
+  "install": {
+   "method": "link",
+   "clone_dir": "~/z_tramming",
+   "links": [
+    {
+     "src": "macros",
+     "dst": "printer_data/config/z_tramming"
+    }
+   ],
+   "guide": "https://github.com/Jomik/klipper-z-tramming#readme",
+   "copies": [
+    {
+     "src": "macros/z_tramming_settings.cfg",
+     "dst": "printer_data/config/z_tramming_settings.cfg"
+    }
+   ]
+  },
+  "services": [],
+  "restart": "both",
+  "gcode_commands": [
+   "Z_TRAMMING"
+  ],
+  "risk": "medium",
+  "caveats": "Disables the Z stepper without telling Klipper: home Z again if aborted. Klippantry links the macros itself, because the project's installer downloads its own copy.",
+  "sources": [
+   "https://github.com/Jomik/klipper-z-tramming/blob/main/install.sh",
+   "https://github.com/Jomik/klipper-z-tramming"
+  ],
+  "tested": "2026-12-23"
+ },
+ {
+  "id": "ktamv",
+  "name": "kTAMV",
+  "repo": "https://github.com/TypQxQ/kTAMV",
+  "category": "calibration",
+  "kind": "klipper-extra",
+  "summary": "Aligns the XY offsets of multiple nozzles using an upward-facing camera and computer vision.",
+  "why": "On IDEX or tool changer machines it replaces repeated test prints for dialling in nozzle XY offsets.",
+  "stars": 152,
+  "last_push": "2024-04-02",
+  "license": "GPL-3.0",
+  "status": "abandoned",
+  "archived": false,
+  "hardware": [
+   "upward-facing USB nozzle camera",
+   "multi-nozzle printer"
+  ],
+  "requires": [
+   {
+    "id": "crowsnest",
+    "reason": "camera snapshot URL"
+   }
+  ],
+  "recommends": [],
+  "conflicts": [],
+  "replaces": [],
+  "touches": [
+   "apt",
+   "klipper-extras",
+   "printer.cfg",
+   "moonraker.conf",
+   "systemd"
+  ],
+  "firmware_support": {
+   "klipper": true,
+   "kalico": null
+  },
+  "printer_cfg": "[ktamv]\nnozzle_cam_url: http://localhost/webcam/snapshot?max_delay=0\nserver_url: http://localhost:8085\nmove_speed: 1800",
+  "update_manager": "[update_manager ktamv]\ntype: git_repo\npath: ~/kTAMV\norigin: https://github.com/TypQxQ/kTAMV.git\nprimary_branch: main\ninstall_script: install.sh\nmanaged_services: klipper",
+  "install": {
+   "method": "script",
+   "clone_dir": "~/kTAMV",
+   "script": "install.sh",
+   "interactive": true,
+   "needs_sudo": true,
+   "links": [
+    {
+     "src": "extension/ktamv.py",
+     "dst": "klipper/klippy/extras/ktamv.py"
+    },
+    {
+     "src": "extension/ktamv_utl.py",
+     "dst": "klipper/klippy/extras/ktamv_utl.py"
+    }
+   ],
+   "guide": "https://github.com/TypQxQ/kTAMV#how-to-install"
+  },
+  "services": [
+   "kTAMV_server"
+  ],
+  "restart": "both",
+  "gcode_commands": [
+   "KTAMV_CALIB_CAMERA",
+   "KTAMV_FIND_NOZZLE_CENTER",
+   "KTAMV_SET_ORIGIN",
+   "KTAMV_GET_OFFSET",
+   "KTAMV_START_PREVIEW"
+  ],
+  "risk": "high",
+  "caveats": "No commits since April 2024. The installer writes a malformed header '[update_manager ktamv]]' (write the block yourself). It also sets the system clock from an octoeverywhere.com URL, runs apt update, and offers to send nozzle images to the author (send_frame_to_cloud). Moves the toolhead close to the camera: supervise.",
+  "sources": [
+   "https://github.com/TypQxQ/kTAMV",
+   "https://github.com/TypQxQ/kTAMV/blob/main/install.sh"
+  ],
+  "tested": "2026-12-23"
+ },
+ {
+  "id": "measure-skew",
+  "name": "MEASURE_SKEW",
+  "repo": "https://github.com/uwedamm/MEASURE_SKEW",
+  "category": "calibration",
+  "kind": "klipper-extra",
+  "summary": "Measures XY skew by probing the edges of a roughly square aluminium plate.",
+  "why": "To get skew correction values without printing test parts.",
+  "stars": 12,
+  "last_push": "2026-11-07",
+  "license": "MIT",
+  "status": "active",
+  "archived": false,
+  "hardware": [
+   "aluminium square plate",
+   "probe capable of the scan (see README)"
+  ],
+  "requires": [],
+  "recommends": [],
+  "conflicts": [],
+  "replaces": [],
+  "touches": [
+   "klipper-extras",
+   "klippy-env-pip",
+   "printer.cfg",
+   "moonraker.conf"
+  ],
+  "firmware_support": {
+   "klipper": true,
+   "kalico": null
+  },
+  "printer_cfg": "[skew_scanner]\n[respond]\n[include skew_wizard.cfg]",
+  "update_manager": "[update_manager measure_skew]\ntype: git_repo\npath: ~/MEASURE_SKEW\norigin: https://github.com/uwedamm/MEASURE_SKEW.git\nprimary_branch: main\nmanaged_services: klipper",
+  "install": {
+   "method": "link",
+   "clone_dir": "~/MEASURE_SKEW",
+   "interactive": false,
+   "needs_sudo": true,
+   "links": [
+    {
+     "src": "src/skew_scanner.py",
+     "dst": "klipper/klippy/extras/skew_scanner.py"
+    },
+    {
+     "src": "skew_wizard.cfg",
+     "dst": "printer_data/config/skew_wizard.cfg"
+    }
+   ],
+   "guide": "https://github.com/uwedamm/MEASURE_SKEW/blob/main/README.md"
+  },
+  "services": [],
+  "restart": "klipper",
+  "gcode_commands": [
+   "SKEW_WIZARD"
+  ],
+  "risk": "high",
+  "caveats": "Crash risk if Z is not re-homed on top of the plate (author warns). Needs numpy and scipy in klippy-env. Young.",
+  "sources": [
+   "https://github.com/uwedamm/MEASURE_SKEW",
+   "https://github.com/uwedamm/MEASURE_SKEW/blob/main/README.md"
+  ],
+  "tested": "2026-12-23"
+ },
+ {
+  "id": "pressureadvancecamera",
+  "name": "PressureAdvanceCamera",
+  "repo": "https://github.com/undingen/PressureAdvanceCamera",
+  "category": "calibration",
+  "kind": "klipper-extra",
+  "summary": "Prints a pressure advance pattern, photographs it with a toolhead USB camera and picks the best value by computer vision.",
+  "why": "Automates reading the PA test pattern if you have a cheap camera on the toolhead.",
+  "stars": 152,
+  "last_push": "2025-04-10",
+  "license": "GPL-3.0",
+  "status": "slow",
+  "archived": false,
+  "hardware": [
+   "USB (endoscope) camera mounted on the toolhead"
+  ],
+  "requires": [
+   {
+    "id": "crowsnest",
+    "reason": "Webcam snapshot URL used by default"
+   }
+  ],
+  "recommends": [],
+  "conflicts": [],
+  "replaces": [],
+  "touches": [
+   "klipper-extras",
+   "printer.cfg",
+   "apt",
+   "klippy-env-pip"
+  ],
+  "firmware_support": {
+   "klipper": true,
+   "kalico": null
+  },
+  "printer_cfg": "[pressure_advance_camera]\ncamera_offset_x: -23\ncamera_offset_y: -20\nphoto_height: 50",
+  "update_manager": null,
+  "install": {
+   "method": "manual",
+   "clone_dir": "~/PressureAdvanceCamera",
+   "needs_sudo": true,
+   "guide": "https://github.com/undingen/PressureAdvanceCamera#readme"
+  },
+  "services": [],
+  "restart": "klipper",
+  "gcode_commands": [
+   "DRAW_PRESSURE_ADVANCE_PATTERN",
+   "SET_PRESSURE_ADVANCE_CAMERA"
+  ],
+  "risk": "medium",
+  "caveats": "Requires a paid cloud API (fal.ai key); photos are uploaded to that service. README installs fal-client with system pip3, which fails on newer distros (PEP 668). Early-stage, no recent commits.",
+  "sources": [
+   "https://github.com/undingen/PressureAdvanceCamera"
+  ]
+ },
+ {
+  "id": "probe-accuracy-tests",
+  "name": "Probe accuracy test suite",
+  "repo": "https://github.com/sporkus/probe_accuracy_tests",
+  "category": "calibration",
+  "kind": "script",
+  "summary": "Script that runs repeatability, corner and drift probe tests and plots the results.",
+  "why": "Use to check whether a probe or Z mechanics are trustworthy before blaming the mesh.",
+  "stars": 150,
+  "last_push": "2024-06-11",
+  "license": "GPL-3.0",
+  "status": "slow",
+  "archived": false,
+  "hardware": [
+   "any bed probe"
+  ],
+  "requires": [],
+  "recommends": [],
+  "conflicts": [],
+  "replaces": [],
+  "touches": [
+   "apt",
+   "klippy-env-pip"
+  ],
+  "firmware_support": {
+   "klipper": true,
+   "kalico": null
+  },
+  "printer_cfg": null,
+  "update_manager": null,
+  "install": {
+   "method": "script",
+   "clone_dir": "~/probe_accuracy_tests",
+   "script": "install.sh",
+   "interactive": false,
+   "guide": "https://github.com/sporkus/probe_accuracy_tests#installation"
+  },
+  "services": [],
+  "restart": "none",
+  "gcode_commands": [],
+  "risk": "medium",
+  "caveats": "Uses the system pip3 (not klippy-env), which fails on newer Debian with externally-managed Python; sudo only if pip3 is missing. The --speedtest option is interactive. 'klippy-env-pip' in touches means pip packages in general.",
+  "sources": [
+   "https://github.com/sporkus/probe_accuracy_tests"
+  ],
+  "tested": "2026-12-23"
+ },
+ {
+  "id": "scanntune",
+  "name": "ScanNTune",
+  "repo": "https://github.com/jaak0b/ScanNTune",
+  "category": "calibration",
+  "kind": "ui",
+  "summary": "Browser tool that calibrates skew, shrinkage, pressure advance, input shaper and flow from flatbed scans of printed coupons.",
+  "why": "For accurate calibration without calipers; needs only an office scanner.",
+  "stars": 33,
+  "last_push": "2026-12-17",
+  "license": "MIT",
+  "status": "active",
+  "archived": false,
+  "hardware": [
+   "flatbed scanner"
+  ],
+  "requires": [],
+  "recommends": [],
+  "conflicts": [],
+  "replaces": [],
+  "touches": [],
+  "firmware_support": {
+   "klipper": true,
+   "kalico": null
+  },
+  "printer_cfg": null,
+  "update_manager": null,
+  "install": {
+   "method": "manual",
+   "guide": "https://github.com/jaak0b/ScanNTune/blob/master/README.md"
+  },
+  "services": [],
+  "restart": "none",
+  "gcode_commands": [],
+  "risk": "low",
+  "caveats": "Nothing to install: hosted web app at https://scanntune.jaak0b.at/ running in the browser; list as a link. XZ/YZ correction is experimental.",
+  "sources": [
+   "https://github.com/jaak0b/ScanNTune",
+   "https://github.com/jaak0b/ScanNTune/blob/master/README.md"
+  ]
+ },
+ {
+  "id": "soak-my-bed",
+  "name": "Soak My Bed",
+  "repo": "https://github.com/marcofailli/soak-my-bed",
+  "category": "calibration",
+  "kind": "klipper-extra",
+  "summary": "Repeats bed meshes while the printer heats up and draws how the bed and frame keep deforming.",
+  "why": "To find how long your printer really needs to heat soak.",
+  "stars": 46,
+  "last_push": "2026-04-07",
+  "license": "MIT",
+  "status": "slow",
+  "archived": false,
+  "hardware": [
+   "bed probe"
+  ],
+  "requires": [],
+  "recommends": [],
+  "conflicts": [],
+  "replaces": [],
+  "touches": [
+   "klipper-extras",
+   "klippy-env-pip",
+   "printer.cfg"
+  ],
+  "firmware_support": {
+   "klipper": true,
+   "kalico": null
+  },
+  "printer_cfg": "[soak_my_bed]",
+  "update_manager": "[update_manager soak-my-bed]\ntype: git_repo\npath: ~/soak-my-bed\norigin: https://github.com/marcofailli/soak-my-bed.git\nprimary_branch: main\ninstall_script: install.sh\nmanaged_services: klipper",
+  "install": {
+   "method": "script",
+   "clone_dir": "~/soak-my-bed",
+   "script": "install.sh",
+   "interactive": false,
+   "needs_sudo": true,
+   "links": [
+    {
+     "src": "klippy/extras/soak_my_bed.py",
+     "dst": "klipper/klippy/extras/soak_my_bed.py"
+    }
+   ],
+   "guide": "https://github.com/marcofailli/soak-my-bed/blob/main/README.md"
+  },
+  "services": [],
+  "restart": "klipper",
+  "gcode_commands": [],
+  "risk": "medium",
+  "caveats": "Installs scipy/matplotlib/numpy/pillow into klippy-env (slow on weak hosts) and restarts Klipper. No uninstaller. No push since April 2026.",
+  "sources": [
+   "https://github.com/marcofailli/soak-my-bed",
+   "https://github.com/marcofailli/soak-my-bed/blob/main/README.md"
+  ],
+  "tested": "2026-12-23"
+ }
+]

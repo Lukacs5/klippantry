@@ -1,0 +1,917 @@
+[
+ {
+  "id": "accel-endstop",
+  "name": "Accel Endstop",
+  "repo": "https://github.com/MRX8024/accel-endstop",
+  "category": "probe-bed",
+  "kind": "klipper-extra",
+  "summary": "Uses the ADXL345 interrupt pin as a virtual endstop.",
+  "why": "Use it if you can wire the accelerometer's INT pin and want switchless homing.",
+  "stars": 4,
+  "last_push": "2025-02-02",
+  "license": "GPL-3.0",
+  "status": "slow",
+  "archived": false,
+  "hardware": [
+   "ADXL345 with INT1/INT2 wired to the MCU"
+  ],
+  "requires": [],
+  "recommends": [],
+  "conflicts": [],
+  "replaces": [],
+  "touches": [
+   "klipper-extras",
+   "printer.cfg",
+   "moonraker.conf",
+   "apt",
+   "klippy-env-pip"
+  ],
+  "firmware_support": {
+   "klipper": true,
+   "kalico": null
+  },
+  "printer_cfg": "[accel_endstop]\naccel_chip: adxl345\nint_type: int1\nint_pin: ^<pin>",
+  "update_manager": "[update_manager accel-endstop]\ntype: git_repo\npath: ~/accel-endstop\norigin: https://github.com/MRX8024/accel-endstop.git\nprimary_branch: main\nmanaged_services: klipper",
+  "install": {
+   "method": "script",
+   "clone_dir": "~/accel-endstop",
+   "script": "install.sh",
+   "interactive": true,
+   "needs_sudo": true,
+   "links": [
+    {
+     "src": "accel_endstop.py",
+     "dst": "klipper/klippy/extras/accel_endstop.py"
+    }
+   ],
+   "guide": "https://github.com/MRX8024/accel-endstop#readme"
+  },
+  "services": [],
+  "restart": "klipper",
+  "gcode_commands": [
+   "SET_ACCEL_ENDSTOP"
+  ],
+  "risk": "high",
+  "caveats": "Last push 2025-02, niche. Requires soldering the INT wire. Installer runs sudo pip inside klippy-env (can leave root-owned files).",
+  "sources": [
+   "https://github.com/MRX8024/accel-endstop",
+   "https://github.com/MRX8024/accel-endstop/blob/main/install.sh"
+  ],
+  "tested": "2026-12-23"
+ },
+ {
+  "id": "accel-homing",
+  "name": "Accelerometer Homing",
+  "repo": "https://github.com/FrankRamm/accel_homing",
+  "category": "probe-bed",
+  "kind": "klipper-extra",
+  "summary": "Homes X/Y by detecting the impact on the mechanical stop with an accelerometer (Beacon or other supported chips).",
+  "why": "Use it to drop X/Y endstop switches or replace unreliable sensorless homing.",
+  "stars": 29,
+  "last_push": "2026-12-19",
+  "license": "GPL-3.0",
+  "status": "active",
+  "archived": false,
+  "hardware": [
+   "Supported accelerometer (see project compatibility page)",
+   "Solid X/Y mechanical stops"
+  ],
+  "requires": [],
+  "recommends": [],
+  "conflicts": [],
+  "replaces": [],
+  "touches": [
+   "klipper-extras",
+   "printer.cfg",
+   "moonraker.conf"
+  ],
+  "firmware_support": {
+   "klipper": true,
+   "kalico": true
+  },
+  "printer_cfg": null,
+  "update_manager": null,
+  "install": {
+   "method": "script",
+   "clone_dir": "~/accel_homing",
+   "script": "install.sh",
+   "interactive": true,
+   "needs_sudo": true,
+   "guide": "https://github.com/FrankRamm/accel_homing#quick-start",
+   "uninstall": "uninstall.sh"
+  },
+  "services": [],
+  "restart": "both",
+  "gcode_commands": [
+   "ACCEL_HOMING_STATUS",
+   "ACCEL_HOMING_CALIBRATE",
+   "ACCEL_HOMING_TEST",
+   "ACCEL_HOMING_ACCURACY",
+   "SET_ACCEL_HOMING"
+  ],
+  "risk": "high",
+  "caveats": "Experimental; deliberately hits the mechanical stops. Wrong thresholds can damage the machine. Changes homing configuration, calibration required before first homing. Installer may ask for a sudo password and refuses custom homing setups.",
+  "sources": [
+   "https://github.com/FrankRamm/accel_homing",
+   "https://github.com/FrankRamm/accel_homing/blob/main/docs/guide/installation.md"
+  ]
+ },
+ {
+  "id": "beacon-klipper",
+  "name": "Beacon (klipper module)",
+  "repo": "https://github.com/beacon3d/beacon_klipper",
+  "category": "probe-bed",
+  "kind": "klipper-extra",
+  "summary": "Official Klipper module for the Beacon eddy current surface scanner, with fast meshing, nozzle contact homing and a built-in accelerometer on newer revisions.",
+  "why": "Needed to use a Beacon probe; contact mode removes manual Z offset tuning.",
+  "stars": 110,
+  "last_push": "2026-11-05",
+  "license": "GPL-3.0",
+  "status": "active",
+  "archived": false,
+  "hardware": [
+   "Beacon eddy current probe (USB)"
+  ],
+  "requires": [],
+  "recommends": [],
+  "conflicts": [
+   {
+    "id": "cartographer3d-plugin",
+    "reason": "only one scanner should own the probe/Z endstop"
+   },
+   {
+    "id": "cartographer-klipper",
+    "reason": "same reason; both provide the probe object"
+   },
+   {
+    "id": "eddy",
+    "reason": "only one probe section can be active"
+   },
+   {
+    "id": "klicky-probe",
+    "reason": "only one probe can be configured"
+   }
+  ],
+  "replaces": [],
+  "touches": [
+   "klipper-extras",
+   "printer.cfg",
+   "moonraker.conf",
+   "klippy-env-pip",
+   "mcu-firmware"
+  ],
+  "firmware_support": {
+   "klipper": true,
+   "kalico": null
+  },
+  "printer_cfg": "[beacon]\nserial: /dev/serial/by-id/usb-Beacon_Beacon_<your serial>-if00\nx_offset: 0 # set for your mount\ny_offset: -20 # set for your mount\nmesh_main_direction: x\nmesh_runs: 2",
+  "update_manager": "[update_manager beacon]\ntype: git_repo\nchannel: dev\npath: ~/beacon_klipper\norigin: https://github.com/beacon3d/beacon_klipper.git\nenv: ~/klippy-env/bin/python\nrequirements: requirements.txt\ninstall_script: install.sh\nis_system_service: False\nmanaged_services: klipper\ninfo_tags:\n  desc=Beacon Surface Scanner",
+  "install": {
+   "method": "script",
+   "clone_dir": "~/beacon_klipper",
+   "script": "install.sh",
+   "interactive": false,
+   "needs_sudo": false,
+   "links": [
+    {
+     "src": "beacon.py",
+     "dst": "klipper/klippy/extras/beacon.py"
+    }
+   ],
+   "guide": "https://docs.beacon3d.com/quickstart/"
+  },
+  "services": [],
+  "restart": "klipper",
+  "gcode_commands": [
+   "BEACON_CALIBRATE",
+   "BEACON_AUTO_CALIBRATE",
+   "BEACON_QUERY",
+   "BEACON_OFFSET_COMPARE",
+   "BEACON_MODEL_SELECT",
+   "BEACON_ESTIMATE_BACKLASH"
+  ],
+  "risk": "medium",
+  "caveats": "install.sh also runs update_firmware.py update all, i.e. it flashes the connected Beacon. pip step can take 10+ minutes. Adds beacon.py to .git/info/exclude (repo stays clean). No documented uninstall. Takes over PROBE/PROBE_ACCURACY unless prefixed_probe_commands is set. x/y offsets in the cfg are placeholders.",
+  "sources": [
+   "https://github.com/beacon3d/beacon_klipper/blob/master/install.sh",
+   "https://docs.beacon3d.com/quickstart/",
+   "https://docs.beacon3d.com/contact/"
+  ],
+  "tested": "2026-12-23"
+ },
+ {
+  "id": "bed-distance-sensor",
+  "name": "BDsensor (Bed Distance Sensor)",
+  "repo": "https://github.com/markniu/Bed_Distance_sensor",
+  "category": "probe-bed",
+  "kind": "firmware",
+  "summary": "Small eddy distance sensor with fast meshing, real-time Z correction and nozzle collision sensing.",
+  "why": "A lightweight, cheap alternative probe for toolheads where weight matters.",
+  "stars": 352,
+  "last_push": "2026-12-20",
+  "license": null,
+  "status": "active",
+  "archived": false,
+  "hardware": [
+   "BDsensor / BDsensorM probe"
+  ],
+  "requires": [],
+  "recommends": [],
+  "conflicts": [
+   {
+    "id": "beacon-klipper",
+    "reason": "only one probe"
+   },
+   {
+    "id": "eddy",
+    "reason": "only one probe"
+   }
+  ],
+  "replaces": [],
+  "touches": [
+   "klipper-extras",
+   "klipper-core-patch",
+   "mcu-firmware",
+   "printer.cfg"
+  ],
+  "firmware_support": {
+   "klipper": true,
+   "kalico": null
+  },
+  "printer_cfg": null,
+  "update_manager": null,
+  "install": {
+   "method": "manual",
+   "needs_sudo": false,
+   "guide": "https://github.com/markniu/Bed_Distance_sensor/blob/new/klipper/install_BDsensor.sh"
+  },
+  "services": [],
+  "restart": "firmware",
+  "gcode_commands": [],
+  "risk": "high",
+  "caveats": "Appends to klipper/src/Makefile (dirty repo). Firmware must be built with make_with_bdsensor.sh and flashed. Config and update_manager are in the project wiki, not verified here. Script accepts the home directory as argument. License not declared.",
+  "sources": [
+   "https://github.com/markniu/Bed_Distance_sensor"
+  ]
+ },
+ {
+  "id": "cartographer-klipper",
+  "name": "Cartographer (legacy scanner module)",
+  "repo": "https://github.com/Cartographer3D/cartographer-klipper",
+  "category": "probe-bed",
+  "kind": "klipper-extra",
+  "summary": "The older Cartographer/scanner Klipper module, kept for existing installations.",
+  "why": "Only for setups that already run it; new installs should use the new plugin.",
+  "stars": 88,
+  "last_push": "2026-03-19",
+  "license": "GPL-3.0",
+  "status": "slow",
+  "archived": false,
+  "hardware": [
+   "Cartographer probe"
+  ],
+  "requires": [],
+  "recommends": [],
+  "conflicts": [
+   {
+    "id": "cartographer3d-plugin",
+    "reason": "both drive the same probe"
+   },
+   {
+    "id": "idm",
+    "reason": "both link klippy/extras/idm.py"
+   },
+   {
+    "id": "beacon-klipper",
+    "reason": "only one scanner should own the probe"
+   }
+  ],
+  "replaces": [],
+  "touches": [
+   "klipper-extras",
+   "printer.cfg",
+   "moonraker.conf",
+   "klippy-env-pip"
+  ],
+  "firmware_support": {
+   "klipper": true,
+   "kalico": null
+  },
+  "printer_cfg": "[mcu scanner]\ncanbus_uuid: <uuid>\n\n[scanner]\nmcu: scanner\nx_offset: 0\ny_offset: 15\nsensor: cartographer\nsensor_alt: carto\nmesh_runs: 2",
+  "update_manager": "[update_manager cartographer]\ntype: git_repo\npath: ~/cartographer-klipper\nchannel: stable\norigin: https://github.com/Cartographer3D/cartographer-klipper.git\nis_system_service: False\nmanaged_services: klipper\ninfo_tags:\n  desc=Cartographer Probe",
+  "install": {
+   "method": "script",
+   "clone_dir": "~/cartographer-klipper",
+   "script": "install.sh",
+   "interactive": false,
+   "needs_sudo": false,
+   "links": [
+    {
+     "src": "idm.py",
+     "dst": "klipper/klippy/extras/idm.py"
+    },
+    {
+     "src": "cartographer.py",
+     "dst": "klipper/klippy/extras/cartographer.py"
+    },
+    {
+     "src": "scanner.py",
+     "dst": "klipper/klippy/extras/scanner.py"
+    }
+   ],
+   "guide": "https://github.com/Cartographer3D/docs/blob/main/cartographer-probe/installation-and-setup/installation/klipper-setup.md"
+  },
+  "services": [],
+  "restart": "klipper",
+  "gcode_commands": [],
+  "risk": "medium",
+  "caveats": "Legacy. Asks to press Enter only if klippy-env is Python 2. Overwrites idm.py in extras. No documented uninstall.",
+  "sources": [
+   "https://github.com/Cartographer3D/cartographer-klipper/blob/master/install.sh",
+   "https://github.com/Cartographer3D/docs"
+  ],
+  "tested": "2026-12-23"
+ },
+ {
+  "id": "cartographer3d-plugin",
+  "name": "Cartographer 3D plugin",
+  "repo": "https://github.com/Cartographer3D/cartographer3d-plugin",
+  "category": "probe-bed",
+  "kind": "klipper-extra",
+  "summary": "Current official plugin for Cartographer probes: scan meshing, nozzle touch homing and axis twist support.",
+  "why": "Needed for a Cartographer probe on current software; replaces the old scanner module.",
+  "stars": 38,
+  "last_push": "2026-12-10",
+  "license": "GPL-3.0",
+  "status": "active",
+  "archived": false,
+  "hardware": [
+   "Cartographer V3/V4 probe (USB or CAN)"
+  ],
+  "requires": [],
+  "recommends": [],
+  "conflicts": [
+   {
+    "id": "beacon-klipper",
+    "reason": "only one scanner should own the probe"
+   },
+   {
+    "id": "cartographer-klipper",
+    "reason": "old [scanner] config must be removed first"
+   },
+   {
+    "id": "idm",
+    "reason": "installer removes idm.py from klippy/extras"
+   },
+   {
+    "id": "klipper-z-calibration",
+    "reason": "plugin README: CALIBRATE_Z cannot use Cartographer"
+   }
+  ],
+  "replaces": [
+   {
+    "id": "cartographer-klipper",
+    "reason": "successor plugin; the installer deletes the old scanner.py/idm.py/cartographer.py links"
+   }
+  ],
+  "touches": [
+   "klipper-extras",
+   "printer.cfg",
+   "moonraker.conf",
+   "klippy-env-pip",
+   "mcu-firmware"
+  ],
+  "firmware_support": {
+   "klipper": true,
+   "kalico": true
+  },
+  "printer_cfg": "[mcu cartographer]\nserial: <your serial>   # or canbus_uuid\n\n[cartographer]\nmcu: cartographer\nx_offset: <x>\ny_offset: <y>",
+  "update_manager": "[update_manager cartographer_plugin]\ntype: python\nchannel: stable\nvirtualenv: ~/klippy-env\nproject_name: cartographer3d-plugin\nis_system_service: False\nmanaged_services: klipper\ninfo_tags: desc=Cartographer Plugin",
+  "install": {
+   "method": "manual",
+   "needs_sudo": false,
+   "guide": "https://docs.cartographer3d.com/cartographer-probe/installation-and-setup/software-configuration/klipper-setup/",
+   "uninstall": "scripts/install.sh --uninstall"
+  },
+  "services": [],
+  "restart": "klipper",
+  "gcode_commands": [
+   "CARTOGRAPHER_SCAN_CALIBRATE",
+   "CARTOGRAPHER_TOUCH_CALIBRATE",
+   "CARTOGRAPHER_TOUCH_HOME",
+   "CARTOGRAPHER_AXIS_TWIST_COMPENSATION"
+  ],
+  "risk": "medium",
+  "caveats": "Documented install is curl|bash of scripts/install.sh with --klipper/--klippy-env; it pip-installs the PyPI package and writes a stub klippy/extras/cartographer.py. Probe firmware is updated separately (docs also list a [update_manager Cartographer Firmware] git_repo for ~/cartographer_firmware). Also needs [stepper_z] virtual endstop, homing_retract_dist: 0, safe_z_home, bed_mesh.",
+  "sources": [
+   "https://github.com/Cartographer3D/cartographer3d-plugin/blob/main/scripts/install.sh",
+   "https://docs.cartographer3d.com/cartographer-probe/installation-and-setup/software-configuration/klipper-setup/",
+   "https://github.com/Cartographer3D/cartographer3d-plugin"
+  ]
+ },
+ {
+  "id": "eddy",
+  "name": "BTT Eddy (mainline setup guide)",
+  "repo": "https://github.com/bigtreetech/Eddy",
+  "category": "probe-bed",
+  "kind": "docs",
+  "summary": "BigTreeTech's guide, sample configs and mounts for the BTT Eddy / Eddy Duo using Klipper's built-in eddy support, including thermal drift calibration.",
+  "why": "Use it to set up a BTT Eddy on stock Klipper.",
+  "stars": 353,
+  "last_push": "2026-11-19",
+  "license": null,
+  "status": "active",
+  "archived": false,
+  "hardware": [
+   "BTT Eddy (USB, Coil or Duo)"
+  ],
+  "requires": [],
+  "recommends": [
+   {
+    "id": "eddy-ng",
+    "reason": "alternative stack with nozzle tap Z offset"
+   }
+  ],
+  "conflicts": [
+   {
+    "id": "beacon-klipper",
+    "reason": "only one probe can be configured"
+   }
+  ],
+  "replaces": [],
+  "touches": [
+   "printer.cfg",
+   "mcu-firmware"
+  ],
+  "firmware_support": {
+   "klipper": true,
+   "kalico": null
+  },
+  "printer_cfg": null,
+  "update_manager": null,
+  "install": {
+   "method": "manual",
+   "guide": "https://github.com/bigtreetech/Eddy#readme"
+  },
+  "services": [],
+  "restart": "klipper",
+  "gcode_commands": [
+   "LDC_CALIBRATE_DRIVE_CURRENT",
+   "PROBE_EDDY_CURRENT_CALIBRATE",
+   "TEMPERATURE_PROBE_CALIBRATE"
+  ],
+  "risk": "medium",
+  "caveats": "Copy one of the sample cfg files and adapt. USB version needs firmware built and flashed manually. Temperature compensation only on the USB version with thermistor. License not declared.",
+  "sources": [
+   "https://github.com/bigtreetech/Eddy"
+  ]
+ },
+ {
+  "id": "eddy-ng",
+  "name": "eddy-ng",
+  "repo": "https://github.com/vvuk/eddy-ng",
+  "category": "probe-bed",
+  "kind": "klipper-extra",
+  "summary": "Improved support for eddy current probes with nozzle 'tap' Z offset detection, per-plate profiles and temperature-independent calibration.",
+  "why": "Use it when an eddy probe's height drifts with temperature and you keep re-adjusting Z offset.",
+  "stars": 424,
+  "last_push": "2026-11-17",
+  "license": "GPL-3.0",
+  "status": "active",
+  "archived": false,
+  "hardware": [
+   "LDC1612 eddy probe (BTT Eddy, Cartographer, Mellow Fly, etc.)"
+  ],
+  "requires": [],
+  "recommends": [],
+  "conflicts": [
+   {
+    "id": "beacon-klipper",
+    "reason": "Beacon is not an LDC1612 probe; one probe only"
+   },
+   {
+    "id": "cartographer3d-plugin",
+    "reason": "both would drive the same Cartographer hardware"
+   },
+   {
+    "id": "cartographer-klipper",
+    "reason": "same hardware, different stack"
+   }
+  ],
+  "replaces": [],
+  "touches": [
+   "klipper-extras",
+   "klipper-core-patch",
+   "printer.cfg",
+   "mcu-firmware",
+   "klippy-env-pip"
+  ],
+  "firmware_support": {
+   "klipper": true,
+   "kalico": true
+  },
+  "printer_cfg": null,
+  "update_manager": null,
+  "install": {
+   "method": "script",
+   "clone_dir": "~/eddy-ng",
+   "script": "install.sh",
+   "interactive": false,
+   "needs_sudo": false,
+   "links": [
+    {
+     "src": "probe_eddy_ng",
+     "dst": "klipper/klippy/extras/probe_eddy_ng"
+    },
+    {
+     "src": "eddy-ng/sensor_ldc1612_ng.c",
+     "dst": "klipper/src/sensor_ldc1612_ng.c"
+    }
+   ],
+   "guide": "https://github.com/vvuk/eddy-ng/blob/main/docs/installation.md",
+   "uninstall": "install.sh --uninstall"
+  },
+  "services": [],
+  "restart": "klipper",
+  "gcode_commands": [
+   "PROBE_EDDY_NG_AUTO_SETUP",
+   "PROBE_EDDY_NG_TAP"
+  ],
+  "risk": "high",
+  "caveats": "On Klipper it patches src/Makefile and klippy/extras/bed_mesh.py (repo shows dirty): uninstall before updating Klipper, then reinstall. Requires building and flashing sensor firmware and recalibrating after updates. No update_manager block documented. plotly==5.24.1 and scipy recommended. On Kalico no core files change.",
+  "sources": [
+   "https://github.com/vvuk/eddy-ng",
+   "https://github.com/vvuk/eddy-ng/blob/main/install.py",
+   "https://github.com/vvuk/eddy-ng/blob/main/docs/installation.md"
+  ],
+  "tested": "2026-12-23"
+ },
+ {
+  "id": "euclid-probe",
+  "name": "Euclid Probe",
+  "repo": "https://github.com/nionio6915/Euclid_Probe",
+  "category": "probe-bed",
+  "kind": "docs",
+  "summary": "Magnetically coupled dockable Z probe hardware with printable docks; setup instructions live on euclidprobe.com.",
+  "why": "A hardware choice for reliable probing on any bed surface.",
+  "stars": 253,
+  "last_push": "2024-03-11",
+  "license": null,
+  "status": "abandoned",
+  "archived": false,
+  "hardware": [
+   "Euclid probe and dock"
+  ],
+  "requires": [],
+  "recommends": [],
+  "conflicts": [
+   {
+    "id": "klicky-probe",
+    "reason": "only one dockable probe"
+   }
+  ],
+  "replaces": [],
+  "touches": [
+   "printer.cfg"
+  ],
+  "firmware_support": {
+   "klipper": true,
+   "kalico": null
+  },
+  "printer_cfg": null,
+  "update_manager": null,
+  "install": {
+   "method": "manual",
+   "guide": "https://www.euclidprobe.com"
+  },
+  "services": [],
+  "restart": "klipper",
+  "gcode_commands": [],
+  "risk": "high",
+  "caveats": "Repository inactive since 2024; docs moved off GitHub. CC BY-NC-SA 4.0.",
+  "sources": [
+   "https://github.com/nionio6915/Euclid_Probe"
+  ]
+ },
+ {
+  "id": "idm",
+  "name": "IDM scanner module",
+  "repo": "https://github.com/BelgarionNL/IDM",
+  "category": "probe-bed",
+  "kind": "klipper-extra",
+  "summary": "Klipper module and firmware files for the IDM eddy current scanner.",
+  "why": "Only if you own an IDM probe.",
+  "stars": 0,
+  "last_push": "2024-05-18",
+  "license": "GPL-3.0",
+  "status": "abandoned",
+  "archived": false,
+  "hardware": [
+   "IDM eddy current probe"
+  ],
+  "requires": [],
+  "recommends": [],
+  "conflicts": [
+   {
+    "id": "cartographer-klipper",
+    "reason": "both link klippy/extras/idm.py"
+   },
+   {
+    "id": "cartographer3d-plugin",
+    "reason": "its installer deletes idm.py"
+   },
+   {
+    "id": "beacon-klipper",
+    "reason": "only one scanner"
+   }
+  ],
+  "replaces": [],
+  "touches": [
+   "klipper-extras",
+   "printer.cfg",
+   "apt",
+   "klippy-env-pip",
+   "mcu-firmware"
+  ],
+  "firmware_support": {
+   "klipper": true,
+   "kalico": null
+  },
+  "printer_cfg": "[idm]\nserial: <path>\nx_offset: 0\ny_offset: 21.1",
+  "update_manager": null,
+  "install": {
+   "method": "script",
+   "clone_dir": "~/IDM",
+   "script": "install.sh",
+   "needs_sudo": true,
+   "links": [
+    {
+     "src": "idm.py",
+     "dst": "klipper/klippy/extras/idm.py"
+    },
+    {
+     "src": "idm_accel.py",
+     "dst": "klipper/klippy/extras/idm_accel.py"
+    }
+   ],
+   "guide": "https://github.com/BelgarionNL/IDM#readme"
+  },
+  "services": [],
+  "restart": "klipper",
+  "gcode_commands": [],
+  "risk": "medium",
+  "caveats": "This is a 0-star copy/fork last pushed 2024; the original ModularPrintingSystem/IDM repo returns 404. sudo apt-get install without -y may prompt. Firmware flashing is manual. Many IDM owners use the Cartographer legacy scanner module instead (unverified).",
+  "sources": [
+   "https://github.com/BelgarionNL/IDM"
+  ],
+  "tested": "2026-12-23"
+ },
+ {
+  "id": "klackender-probe",
+  "name": "KlackEnder Probe",
+  "repo": "https://github.com/kevinakasam/KlackEnder-Probe",
+  "category": "probe-bed",
+  "kind": "macros",
+  "summary": "Very cheap dockable probe for Ender 3 style printers, derived from Klicky, with ready made macros.",
+  "why": "Adds accurate automatic leveling to a budget printer.",
+  "stars": 481,
+  "last_push": "2026-01-15",
+  "license": "GPL-3.0",
+  "status": "slow",
+  "archived": false,
+  "hardware": [
+   "Printed KlackEnder parts, microswitch, magnets"
+  ],
+  "requires": [],
+  "recommends": [],
+  "conflicts": [
+   {
+    "id": "klicky-probe",
+    "reason": "alternative to the same function"
+   }
+  ],
+  "replaces": [],
+  "touches": [
+   "printer.cfg"
+  ],
+  "firmware_support": {
+   "klipper": true,
+   "kalico": null
+  },
+  "printer_cfg": null,
+  "update_manager": null,
+  "install": {
+   "method": "manual",
+   "guide": "https://github.com/kevinakasam/KlackEnder-Probe#readme"
+  },
+  "services": [],
+  "restart": "klipper",
+  "gcode_commands": [],
+  "risk": "high",
+  "caveats": "Copy the project's Klipper macros by hand and set dock positions.",
+  "sources": [
+   "https://github.com/kevinakasam/KlackEnder-Probe"
+  ]
+ },
+ {
+  "id": "klicky-probe",
+  "name": "Klicky Probe (macros)",
+  "repo": "https://github.com/jlas1/Klicky-Probe",
+  "category": "probe-bed",
+  "kind": "macros",
+  "summary": "Magnetic dockable microswitch probe with printable parts and macros that attach and dock it automatically around leveling commands.",
+  "why": "Cheap, accurate, surface independent probing for CoreXY printers.",
+  "stars": 1460,
+  "last_push": "2026-05-09",
+  "license": "GPL-3.0",
+  "status": "slow",
+  "archived": false,
+  "hardware": [
+   "Klicky probe (printed parts, microswitch, magnets) and dock"
+  ],
+  "requires": [],
+  "recommends": [
+   {
+    "id": "klipper-z-calibration",
+    "reason": "automatic Z offset with probe plus nozzle endstop"
+   }
+  ],
+  "conflicts": [
+   {
+    "id": "voron-tap",
+    "reason": "two different probes"
+   }
+  ],
+  "replaces": [],
+  "touches": [
+   "printer.cfg"
+  ],
+  "firmware_support": {
+   "klipper": true,
+   "kalico": null
+  },
+  "printer_cfg": "[include klicky-probe.cfg]",
+  "update_manager": null,
+  "install": {
+   "method": "manual",
+   "needs_sudo": false,
+   "guide": "https://github.com/jlas1/Klicky-Probe/blob/main/Klipper_macros/README.md"
+  },
+  "services": [],
+  "restart": "klipper",
+  "gcode_commands": [],
+  "risk": "high",
+  "caveats": "Download Klipper_macros.zip into ~/printer_data/config and unzip (no update_manager). Comment out safe_z_home/homing_override and edit klicky-variables.cfg dock coordinates; wrong values can crash the toolhead.",
+  "sources": [
+   "https://github.com/jlas1/Klicky-Probe"
+  ]
+ },
+ {
+  "id": "klipper-adaptive-mesh",
+  "name": "Adaptive bed mesh (built-in)",
+  "repo": "https://github.com/Klipper3d/klipper",
+  "category": "probe-bed",
+  "kind": "docs",
+  "summary": "Klipper can mesh only the area the print uses, based on object labels.",
+  "why": "Faster, denser meshes without any add-on.",
+  "builtin": "klipper",
+  "license": "GPL-3.0",
+  "status": "active",
+  "archived": false,
+  "hardware": [
+   "bed probe"
+  ],
+  "requires": [],
+  "recommends": [],
+  "conflicts": [],
+  "replaces": [],
+  "touches": [
+   "printer.cfg",
+   "moonraker.conf"
+  ],
+  "firmware_support": {
+   "klipper": true,
+   "kalico": null
+  },
+  "printer_cfg": "[exclude_object]",
+  "update_manager": null,
+  "moonraker_cfg": "[file_manager]\nenable_object_processing: True",
+  "install": {
+   "method": "config-only",
+   "interactive": false,
+   "needs_sudo": false,
+   "guide": "https://www.klipper3d.org/Bed_Mesh.html#adaptive-meshes"
+  },
+  "services": [],
+  "restart": "klipper",
+  "gcode_commands": [
+   "BED_MESH_CALIBRATE"
+  ],
+  "risk": "low",
+  "caveats": "Built into mainline Klipper; nothing to download. stars/last_push refer to the whole Klipper repo. Slicer must label objects.",
+  "sources": [
+   "https://www.klipper3d.org/Bed_Mesh.html#adaptive-meshes"
+  ]
+ },
+ {
+  "id": "klipper-load-cell-probe",
+  "name": "Load cell probe (built-in)",
+  "repo": "https://github.com/Klipper3d/klipper",
+  "category": "probe-bed",
+  "kind": "docs",
+  "summary": "Uses a load cell in the toolhead as a nozzle probe.",
+  "why": "Gives offset-free probing on hardware that has a load cell and supported ADC.",
+  "builtin": "klipper",
+  "license": "GPL-3.0",
+  "status": "active",
+  "archived": false,
+  "hardware": [
+   "load cell toolhead with a supported bulk ADC"
+  ],
+  "requires": [],
+  "recommends": [],
+  "conflicts": [],
+  "replaces": [],
+  "touches": [
+   "printer.cfg",
+   "mcu-firmware",
+   "klippy-env-pip"
+  ],
+  "firmware_support": {
+   "klipper": true,
+   "kalico": null
+  },
+  "printer_cfg": "[load_cell_probe]\nsensor_type: <adc>\n# pins, counts_per_gram and reference_tare_counts from calibration",
+  "update_manager": null,
+  "install": {
+   "method": "config-only",
+   "interactive": false,
+   "needs_sudo": false,
+   "guide": "https://www.klipper3d.org/Load_Cell.html"
+  },
+  "services": [],
+  "restart": "klipper",
+  "gcode_commands": [
+   "LOAD_CELL_DIAGNOSTIC",
+   "LOAD_CELL_CALIBRATE"
+  ],
+  "risk": "high",
+  "caveats": "Built into mainline Klipper; nothing to download. stars/last_push refer to the whole Klipper repo. Mis-set safety limits can damage the bed or toolhead; MCU firmware must support load cell endstops.",
+  "sources": [
+   "https://www.klipper3d.org/Load_Cell.html"
+  ],
+  "tested": "2026-12-23"
+ },
+ {
+  "id": "voron-tap",
+  "name": "Voron Tap",
+  "repo": "https://github.com/VoronDesign/Voron-Tap",
+  "category": "probe-bed",
+  "kind": "docs",
+  "summary": "Hardware mod where the whole toolhead acts as a nozzle probe, with the required Klipper config changes.",
+  "why": "Removes most baby stepping when changing plates or nozzles.",
+  "stars": 714,
+  "last_push": "2024-08-04",
+  "license": "GPL-3.0",
+  "status": "slow",
+  "archived": false,
+  "hardware": [
+   "Voron Tap (or CNC Tap) toolhead on MGN12H, V2/Trident class printer"
+  ],
+  "requires": [],
+  "recommends": [],
+  "conflicts": [
+   {
+    "id": "klicky-probe",
+    "reason": "two different probes"
+   },
+   {
+    "id": "klipper-z-calibration",
+    "reason": "that plugin needs a separate probe plus Z endstop"
+   }
+  ],
+  "replaces": [],
+  "touches": [
+   "printer.cfg"
+  ],
+  "firmware_support": {
+   "klipper": true,
+   "kalico": null
+  },
+  "printer_cfg": "[stepper_z]\nendstop_pin: probe:z_virtual_endstop\n# [probe] x_offset/y_offset: 0, plus the activate_gcode temperature guard from the project docs",
+  "update_manager": null,
+  "install": {
+   "method": "config-only",
+   "guide": "https://github.com/VoronDesign/Voron-Tap/blob/main/config/tap_klipper_instructions.md"
+  },
+  "services": [],
+  "restart": "klipper",
+  "gcode_commands": [],
+  "risk": "high",
+  "caveats": "Hardware mod. Add the activate_gcode that limits probing to 150C to protect the build plate.",
+  "sources": [
+   "https://github.com/VoronDesign/Voron-Tap"
+  ],
+  "tested": "2026-12-23"
+ }
+]

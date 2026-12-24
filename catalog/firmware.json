@@ -1,0 +1,1000 @@
+[
+ {
+  "id": "aldis",
+  "name": "Aldis MCU firmware updater",
+  "repo": "https://github.com/mjonuschat/aldis",
+  "category": "firmware",
+  "kind": "service",
+  "summary": "Finds every MCU in the printer, shows which run outdated firmware and builds and flashes them without per-board setup.",
+  "why": "After every Klipper update, when toolhead and mainboard firmware must be reflashed.",
+  "stars": 39,
+  "last_push": "2026-12-20",
+  "license": "GPL-3.0",
+  "status": "active",
+  "archived": false,
+  "hardware": [
+   "supported MCU bootloaders (e.g. Katapult, RP2040 USB)"
+  ],
+  "requires": [],
+  "recommends": [],
+  "conflicts": [
+   {
+    "id": "klipperfleet",
+    "reason": "both manage MCU flashing; pick one"
+   }
+  ],
+  "replaces": [],
+  "touches": [
+   "systemd",
+   "moonraker.conf",
+   "apt",
+   "mcu-firmware"
+  ],
+  "firmware_support": {
+   "klipper": true,
+   "kalico": true
+  },
+  "printer_cfg": null,
+  "update_manager": null,
+  "install": {
+   "method": "script",
+   "clone_dir": "~/aldis",
+   "script": "install.sh",
+   "needs_sudo": true,
+   "guide": "https://github.com/mjonuschat/aldis/blob/main/README.md",
+   "uninstall_note": "sudo ~/aldis/aldis setup --agent --remove (removes the agent only)"
+  },
+  "services": [
+   "aldis"
+  ],
+  "restart": "none",
+  "gcode_commands": [],
+  "risk": "high",
+  "caveats": "Flashes MCUs. Installed with curl|bash from the README; adds udev rules and a narrow sudoers policy. MCUs need Klipper v0.13.0-753 / Kalico v2026.09 or newer to be detected; older ones must be flashed by hand once. Linux only. Young (Sept 2026).",
+  "sources": [
+   "https://github.com/mjonuschat/aldis",
+   "https://github.com/mjonuschat/aldis/blob/main/README.md"
+  ],
+  "tested": "2026-12-23"
+ },
+ {
+  "id": "centauri-carbon-2-community",
+  "name": "Centauri Carbon 2 Community Firmware",
+  "repo": "https://github.com/Neme77/centauri-carbon-2-community",
+  "category": "firmware",
+  "kind": "firmware",
+  "summary": "Community firmware and local control panel for the Elegoo Centauri Carbon 2.",
+  "why": "Use it for root access and extra local features while staying close to Elegoo's firmware.",
+  "stars": 200,
+  "last_push": "2026-12-22",
+  "license": "GPL-3.0",
+  "status": "active",
+  "archived": false,
+  "hardware": [
+   "Elegoo Centauri Carbon 2"
+  ],
+  "requires": [],
+  "recommends": [],
+  "conflicts": [
+   {
+    "id": "cosmos",
+    "reason": "alternative firmware for the same hardware"
+   }
+  ],
+  "replaces": [],
+  "touches": [
+   "systemd"
+  ],
+  "firmware_support": {
+   "klipper": true,
+   "kalico": null
+  },
+  "printer_cfg": null,
+  "update_manager": null,
+  "install": {
+   "method": "manual",
+   "guide": "https://github.com/Neme77/centauri-carbon-2-community"
+  },
+  "services": [],
+  "restart": "firmware",
+  "gcode_commands": [],
+  "risk": "high",
+  "caveats": "README states the CC2 Control 1.2.31 update was withdrawn; check release notes before installing. Manual packages, partly over SSH. Not a standard Klipper host.",
+  "sources": [
+   "https://github.com/Neme77/centauri-carbon-2-community"
+  ]
+ },
+ {
+  "id": "cosmos",
+  "name": "COSMOS (OpenCentauri)",
+  "repo": "https://github.com/OpenCentauri/cosmos",
+  "category": "firmware",
+  "kind": "firmware",
+  "summary": "Open Klipper/Kalico-based Linux firmware for Elegoo Centauri printers running on the stock hardware.",
+  "why": "Use it for full control, console access and bed mesh views on a Centauri.",
+  "stars": 378,
+  "last_push": "2026-12-21",
+  "license": "GPL-3.0",
+  "status": "active",
+  "archived": false,
+  "hardware": [
+   "Elegoo Centauri Carbon",
+   "Elegoo Centauri Carbon 2 (incl. Combo)",
+   "Elegoo Centauri 2 (incl. Combo)",
+   "FAT32 USB drive"
+  ],
+  "requires": [],
+  "recommends": [],
+  "conflicts": [
+   {
+    "id": "centauri-carbon-2-community",
+    "reason": "alternative firmware for the same CC2 hardware"
+   }
+  ],
+  "replaces": [],
+  "touches": [
+   "printer.cfg",
+   "mcu-firmware",
+   "systemd"
+  ],
+  "firmware_support": {
+   "klipper": true,
+   "kalico": true
+  },
+  "printer_cfg": null,
+  "update_manager": null,
+  "install": {
+   "method": "manual",
+   "guide": "https://docs.opencentauri.cc/klipper-conversion/cosmos/install/"
+  },
+  "services": [],
+  "restart": "firmware",
+  "gcode_commands": [],
+  "risk": "high",
+  "caveats": "Install via the OpenCentauri installer on USB; do not flash an official or OC-patched .swu directly (brick risk). Very limited board resources, adding plugins is discouraged. Some Centauri 2 eMMCs need version 26.11.0 or later.",
+  "sources": [
+   "https://github.com/OpenCentauri/cosmos",
+   "https://docs.opencentauri.cc/klipper-conversion/cosmos/install/"
+  ]
+ },
+ {
+  "id": "flashforge_ad5m_klipper_mod",
+  "name": "Klipper Mod for AD5M",
+  "repo": "https://github.com/xblax/flashforge_ad5m_klipper_mod",
+  "category": "firmware",
+  "kind": "firmware",
+  "summary": "Dual-boot mod that runs a newer mainline-based Klipper with Moonraker, Mainsail and Fluidd on the AD5M.",
+  "why": "Use it if you prefer a near-upstream Klipper system on an AD5M and do not need the stock screen app.",
+  "stars": 460,
+  "last_push": "2025-09-16",
+  "license": "GPL-3.0",
+  "status": "slow",
+  "archived": false,
+  "hardware": [
+   "Flashforge Adventurer 5M / 5M Pro",
+   "FAT32 USB drive"
+  ],
+  "requires": [],
+  "recommends": [],
+  "conflicts": [
+   {
+    "id": "forge-x",
+    "reason": "one mod at a time"
+   },
+   {
+    "id": "zmod",
+    "reason": "one mod at a time"
+   }
+  ],
+  "replaces": [],
+  "touches": [
+   "printer.cfg",
+   "mcu-firmware",
+   "systemd"
+  ],
+  "firmware_support": {
+   "klipper": true,
+   "kalico": null
+  },
+  "printer_cfg": null,
+  "update_manager": null,
+  "install": {
+   "method": "manual",
+   "guide": "https://github.com/xblax/flashforge_ad5m_klipper_mod/blob/master/docs/INSTALL.md"
+  },
+  "services": [],
+  "restart": "firmware",
+  "gcode_commands": [],
+  "risk": "high",
+  "caveats": "Beta. Updates the MCU firmware; updates lose most local changes. Requires stock firmware 2.4.5 or newer (check release notes for known-good versions). 128 MB RAM board.",
+  "sources": [
+   "https://github.com/xblax/flashforge_ad5m_klipper_mod"
+  ]
+ },
+ {
+  "id": "forge-x",
+  "name": "Forge-X (ff5m)",
+  "repo": "https://github.com/DrA1ex/ff5m",
+  "category": "firmware",
+  "kind": "firmware",
+  "summary": "Reversible firmware mod adding Klipper, Moonraker, Fluidd, Mainsail and a light touch UI on top of Flashforge AD5M stock firmware.",
+  "why": "Use it to unlock web control and advanced calibration on an AD5M while keeping a way back to stock.",
+  "stars": 454,
+  "last_push": "2026-12-22",
+  "license": "GPL-3.0",
+  "status": "active",
+  "archived": false,
+  "hardware": [
+   "Flashforge Adventurer 5M / 5M Pro",
+   "FAT32 USB drive"
+  ],
+  "requires": [],
+  "recommends": [],
+  "conflicts": [
+   {
+    "id": "zmod",
+    "reason": "do not install one firmware mod over another"
+   },
+   {
+    "id": "flashforge_ad5m_klipper_mod",
+    "reason": "do not install one firmware mod over another"
+   }
+  ],
+  "replaces": [],
+  "touches": [
+   "printer.cfg",
+   "moonraker.conf",
+   "systemd"
+  ],
+  "firmware_support": {
+   "klipper": true,
+   "kalico": null
+  },
+  "printer_cfg": null,
+  "update_manager": null,
+  "install": {
+   "method": "manual",
+   "guide": "https://github.com/DrA1ex/ff5m/blob/main/docs/INSTALL.md"
+  },
+  "services": [],
+  "restart": "firmware",
+  "gcode_commands": [],
+  "risk": "high",
+  "caveats": "Stock firmware 2.6.5-5.2.0. Flash .tgz from USB. Full recalibration required after install and uninstall. Releases before 1.4.1-11 have a Smart Park/MOVE_SAFE bug.",
+  "sources": [
+   "https://github.com/DrA1ex/ff5m"
+  ]
+ },
+ {
+  "id": "freedi",
+  "name": "FreeDi",
+  "repo": "https://github.com/Phil1988/FreeDi",
+  "category": "firmware",
+  "kind": "firmware",
+  "summary": "Armbian-based open system with unmodified mainline Klipper and custom screen firmware for QIDI printers.",
+  "why": "Use it to replace the outdated QIDI stock system and keep the printer's LCD working.",
+  "stars": 530,
+  "last_push": "2026-12-14",
+  "license": null,
+  "status": "active",
+  "archived": false,
+  "hardware": [
+   "QIDI X-Max 3",
+   "QIDI X-Plus 3",
+   "QIDI X-Smart 3",
+   "QIDI Q1 Pro",
+   "QIDI Plus 4"
+  ],
+  "requires": [],
+  "recommends": [],
+  "conflicts": [
+   {
+    "id": "freeqidi",
+    "reason": "both replace the whole OS"
+   }
+  ],
+  "replaces": [
+   {
+    "id": "freeqidi",
+    "reason": "covers the X-3 series and keeps the stock screen working"
+   }
+  ],
+  "touches": [
+   "printer.cfg",
+   "moonraker.conf",
+   "systemd",
+   "apt",
+   "mcu-firmware"
+  ],
+  "firmware_support": {
+   "klipper": true,
+   "kalico": null
+  },
+  "printer_cfg": null,
+  "update_manager": null,
+  "install": {
+   "method": "manual",
+   "guide": "https://freedi-wiki.github.io/"
+  },
+  "services": [],
+  "restart": "firmware",
+  "gcode_commands": [],
+  "risk": "high",
+  "caveats": "Replaces the OS; may void warranty; stock recovery image can restore. License is non-standard (NOASSERTION) and README restricts redistribution. 'replaces' relation is our judgement.",
+  "sources": [
+   "https://github.com/Phil1988/FreeDi"
+  ]
+ },
+ {
+  "id": "freeqidi",
+  "name": "FreeQIDI tutorial",
+  "repo": "https://github.com/Phil1988/FreeQIDI",
+  "category": "firmware",
+  "kind": "docs",
+  "summary": "Older tutorial for building a clean Armbian and mainline Klipper system on QIDI X-3 series printers.",
+  "why": "Useful as a manual reference if you want to build the system yourself.",
+  "stars": 78,
+  "last_push": "2024-12-13",
+  "license": null,
+  "status": "slow",
+  "archived": false,
+  "hardware": [
+   "QIDI X-3 series",
+   "eMMC reader",
+   "microSD card"
+  ],
+  "requires": [],
+  "recommends": [],
+  "conflicts": [
+   {
+    "id": "freedi",
+    "reason": "both replace the whole OS"
+   }
+  ],
+  "replaces": [],
+  "touches": [
+   "printer.cfg",
+   "systemd",
+   "apt",
+   "mcu-firmware"
+  ],
+  "firmware_support": {
+   "klipper": true,
+   "kalico": null
+  },
+  "printer_cfg": null,
+  "update_manager": null,
+  "install": {
+   "method": "manual",
+   "guide": "https://github.com/Phil1988/FreeQIDI"
+  },
+  "services": [],
+  "restart": "firmware",
+  "gcode_commands": [],
+  "risk": "high",
+  "caveats": "Wipes the eMMC. Stock display does not work after following it. Largely superseded by FreeDi.",
+  "sources": [
+   "https://github.com/Phil1988/FreeQIDI"
+  ]
+ },
+ {
+  "id": "kalico",
+  "name": "Kalico",
+  "repo": "https://github.com/KalicoCrew/kalico",
+  "category": "firmware",
+  "kind": "firmware",
+  "summary": "Community fork of Klipper with extra features and fewer restrictions.",
+  "why": "You want options mainline does not offer, such as more heater control modes.",
+  "stars": 762,
+  "last_push": "2026-12-04",
+  "license": "GPL-3.0",
+  "status": "active",
+  "archived": false,
+  "hardware": [
+   "same as Klipper"
+  ],
+  "requires": [],
+  "recommends": [],
+  "conflicts": [],
+  "replaces": [],
+  "touches": [
+   "klipper-core-patch",
+   "klippy-env-pip",
+   "mcu-firmware"
+  ],
+  "firmware_support": {
+   "klipper": true,
+   "kalico": true
+  },
+  "printer_cfg": null,
+  "update_manager": null,
+  "install": {
+   "method": "manual",
+   "clone_dir": "~/klipper",
+   "guide": "https://github.com/KalicoCrew/kalico/blob/main/docs/Migrating_from_Klipper.md"
+  },
+  "services": [],
+  "restart": "klipper",
+  "gcode_commands": [],
+  "risk": "high",
+  "caveats": "Add-on modules must be reinstalled after switching. Safest switch is adding a git remote and keeping an upstream branch. MCUs may need reflashing. Some safety limits are relaxed.",
+  "sources": [
+   "https://github.com/KalicoCrew/kalico"
+  ]
+ },
+ {
+  "id": "katapult",
+  "name": "Katapult",
+  "repo": "https://github.com/Arksine/katapult",
+  "category": "firmware",
+  "kind": "firmware",
+  "summary": "Bootloader that lets printer boards be reflashed over CAN, USB or UART.",
+  "why": "Update toolhead boards without pressing buttons or moving SD cards.",
+  "stars": 692,
+  "last_push": "2026-10-01",
+  "license": "GPL-3.0",
+  "status": "active",
+  "archived": false,
+  "hardware": [
+   "supported ARM MCU board"
+  ],
+  "requires": [],
+  "recommends": [],
+  "conflicts": [],
+  "replaces": [],
+  "touches": [
+   "mcu-firmware"
+  ],
+  "firmware_support": {
+   "klipper": true,
+   "kalico": null
+  },
+  "printer_cfg": null,
+  "update_manager": null,
+  "install": {
+   "method": "manual",
+   "clone_dir": "~/katapult",
+   "guide": "https://github.com/Arksine/katapult/blob/master/README.md"
+  },
+  "services": [],
+  "restart": "firmware",
+  "gcode_commands": [],
+  "risk": "high",
+  "caveats": "First flash of the bootloader is board-specific and can brick the board (recoverable via DFU/SWD). Never automate without the user confirming the board.",
+  "sources": [
+   "https://github.com/Arksine/katapult"
+  ]
+ },
+ {
+  "id": "klipperfleet",
+  "name": "KlipperFleet",
+  "repo": "https://github.com/JohnBaumb/KlipperFleet",
+  "category": "firmware",
+  "kind": "service",
+  "summary": "Web page inside Mainsail to configure, build and flash firmware for all printer boards.",
+  "why": "Update every MCU after a Klipper update without the command line.",
+  "stars": 68,
+  "last_push": "2026-12-05",
+  "license": "GPL-3.0",
+  "status": "active",
+  "archived": false,
+  "hardware": [
+   "printer MCUs over CAN, USB, UART or DFU"
+  ],
+  "requires": [],
+  "recommends": [
+   {
+    "id": "katapult",
+    "reason": "Flash tool and bootloader for CAN and serial devices"
+   },
+   {
+    "id": "mainsail",
+    "reason": "Sidebar tab"
+   }
+  ],
+  "conflicts": [
+   {
+    "id": "aldis",
+    "reason": "both manage MCU flashing; pick one"
+   }
+  ],
+  "replaces": [],
+  "touches": [
+   "apt",
+   "systemd",
+   "moonraker.conf",
+   "nginx"
+  ],
+  "firmware_support": {
+   "klipper": true,
+   "kalico": true
+  },
+  "printer_cfg": null,
+  "update_manager": "[update_manager klipperfleet]\ntype: git_repo\npath: ~/KlipperFleet\norigin: https://github.com/JohnBaumb/KlipperFleet.git\nprimary_branch: main\nmanaged_services: klipperfleet\nvirtualenv: ~/KlipperFleet/venv\nrequirements: backend/requirements.txt\nsystem_dependencies: install_scripts/system-dependencies.json\nis_system_service: False",
+  "install": {
+   "method": "script",
+   "clone_dir": "~/KlipperFleet",
+   "script": "install.sh",
+   "needs_sudo": true,
+   "guide": "https://github.com/JohnBaumb/KlipperFleet/blob/main/README.md",
+   "uninstall": "uninstall.sh"
+  },
+  "services": [
+   "klipperfleet"
+  ],
+  "restart": "moonraker",
+  "gcode_commands": [],
+  "risk": "high",
+  "caveats": "Alpha. Installs passwordless sudo rules and udev rules; serves on port 8321. Non-Raspberry Pi hosts and Fluidd unsupported.",
+  "sources": [
+   "https://github.com/JohnBaumb/KlipperFleet"
+  ],
+  "tested": "2026-12-23",
+  "page": {
+   "title": "KlipperFleet",
+   "path": "/printer-klipperfleet/",
+   "port": 8321
+  }
+ },
+ {
+  "id": "opennept4une",
+  "name": "OpenNept4une",
+  "repo": "https://github.com/OpenNeptune3D/OpenNept4une",
+  "category": "firmware",
+  "kind": "firmware",
+  "summary": "Custom Armbian image with Klipper, Moonraker and Fluidd that replaces Elegoo's software on the Neptune 4 series.",
+  "why": "Use it to get rid of Elegoo's outdated software and its Z-axis issues on a Neptune 4.",
+  "stars": 704,
+  "last_push": "2026-12-14",
+  "license": "GPL-3.0",
+  "status": "active",
+  "archived": false,
+  "hardware": [
+   "Elegoo Neptune 4",
+   "Elegoo Neptune 4 Pro",
+   "Elegoo Neptune 4 Plus",
+   "Elegoo Neptune 4 Max",
+   "Mainboard ZNP-K1 V1.0, V1.1 or V2.0",
+   "eMMC-to-USB adapter",
+   "microSD card"
+  ],
+  "requires": [],
+  "recommends": [],
+  "conflicts": [],
+  "replaces": [],
+  "touches": [
+   "printer.cfg",
+   "moonraker.conf",
+   "systemd",
+   "apt",
+   "mcu-firmware"
+  ],
+  "firmware_support": {
+   "klipper": true,
+   "kalico": null
+  },
+  "printer_cfg": null,
+  "update_manager": null,
+  "install": {
+   "method": "manual",
+   "guide": "https://github.com/OpenNeptune3D/OpenNept4une/wiki"
+  },
+  "services": [],
+  "restart": "firmware",
+  "gcode_commands": [],
+  "risk": "high",
+  "caveats": "Mainboards ZNP-K1 2.2, 2.3, newer, or with USB toolheads are NOT supported. Image must match model and board. Back up printer.cfg.",
+  "sources": [
+   "https://github.com/OpenNeptune3D/OpenNept4une",
+   "https://github.com/OpenNeptune3D/OpenNept4une/wiki"
+  ]
+ },
+ {
+  "id": "q2-offload",
+  "name": "q2-offload",
+  "repo": "https://github.com/cedbossneo/q2-offload",
+  "category": "firmware",
+  "kind": "firmware",
+  "summary": "Installer that runs mainline Klipper for a Qidi Q2 and Qidi Box on a separate Linux host, with the printer board forwarding the MCUs over the network.",
+  "why": "Use it when you want full Klipper plus Happy Hare on a Q2 and have a mini PC, NAS or Pi to spare.",
+  "stars": 23,
+  "last_push": "2026-12-22",
+  "license": "GPL-3.0",
+  "status": "active",
+  "archived": false,
+  "hardware": [
+   "Qidi Q2",
+   "Qidi Box",
+   "Separate Debian/Ubuntu host (mini PC, NAS, Raspberry Pi 4/5)"
+  ],
+  "requires": [],
+  "recommends": [],
+  "conflicts": [
+   {
+    "id": "qidi-q2-mainline-klipper",
+    "reason": "two different conversions of the same printer"
+   },
+   {
+    "id": "happy-hare",
+    "reason": "already bundles and configures it"
+   }
+  ],
+  "replaces": [],
+  "touches": [
+   "printer.cfg",
+   "moonraker.conf",
+   "systemd",
+   "mcu-firmware"
+  ],
+  "firmware_support": {
+   "klipper": true,
+   "kalico": null
+  },
+  "printer_cfg": null,
+  "update_manager": null,
+  "install": {
+   "method": "manual",
+   "clone_dir": "~/q2-offload",
+   "guide": "https://github.com/cedbossneo/q2-offload"
+  },
+  "services": [],
+  "restart": "firmware",
+  "gcode_commands": [],
+  "risk": "high",
+  "caveats": "install.sh takes --printer <ip>; docs say check out the latest stable tag. Flashes three MCUs and replaces the bootloader; a failure there needs an ST-Link. Young project.",
+  "sources": [
+   "https://github.com/cedbossneo/q2-offload"
+  ]
+ },
+ {
+  "id": "qidi-q2-mainline-klipper",
+  "name": "Qidi Q2 Mainline Klipper patches",
+  "repo": "https://github.com/MisterSheikh/Qidi_Q2_Mainline_Klipper",
+  "category": "firmware",
+  "kind": "docs",
+  "summary": "Patch set and guide for running mainline-based Klipper and Katapult on the Qidi Q2's stock electronics.",
+  "why": "Use it to run near-mainline Klipper on a Q2 while keeping the stock host OS.",
+  "stars": 76,
+  "last_push": "2026-08-21",
+  "license": "GPL-3.0",
+  "status": "active",
+  "archived": false,
+  "hardware": [
+   "Qidi Q2",
+   "ST-Link programmer (or the alternative deployer method)"
+  ],
+  "requires": [
+   {
+    "id": "kiauh",
+    "reason": "the guide installs the host Klipper stack with KIAUH"
+   }
+  ],
+  "recommends": [],
+  "conflicts": [
+   {
+    "id": "q2-offload",
+    "reason": "two different conversions of the same printer"
+   }
+  ],
+  "replaces": [],
+  "touches": [
+   "klipper-core-patch",
+   "printer.cfg",
+   "mcu-firmware"
+  ],
+  "firmware_support": {
+   "klipper": true,
+   "kalico": null
+  },
+  "printer_cfg": null,
+  "update_manager": null,
+  "install": {
+   "method": "manual",
+   "guide": "https://github.com/MisterSheikh/Qidi_Q2_Mainline_Klipper"
+  },
+  "services": [],
+  "restart": "firmware",
+  "gcode_commands": [],
+  "risk": "high",
+  "caveats": "Patches Klipper core (repo becomes dirty); only the pinned Klipper/Katapult commits are supported.",
+  "sources": [
+   "https://github.com/MisterSheikh/Qidi_Q2_Mainline_Klipper"
+  ]
+ },
+ {
+  "id": "rinkhals",
+  "name": "Rinkhals",
+  "repo": "https://github.com/rinkhals-community/Rinkhals",
+  "category": "firmware",
+  "kind": "firmware",
+  "summary": "Custom firmware layer for Anycubic Kobra printers running Kobra OS that keeps stock features and adds Moonraker, web UIs and an app system.",
+  "why": "Use it for Mainsail or Fluidd, SSH and remote access on a supported Anycubic Kobra.",
+  "stars": 418,
+  "last_push": "2026-12-18",
+  "license": "MIT",
+  "status": "active",
+  "archived": false,
+  "hardware": [
+   "Anycubic Kobra 2 Pro (only Trigorilla Spe B v1.0.x mainboard)",
+   "Anycubic Kobra 3 / Combo",
+   "Anycubic Kobra 3 V2 / Combo",
+   "Anycubic Kobra 3 Max / Combo",
+   "Anycubic Kobra S1 / Combo",
+   "Anycubic Kobra S1 Max / Combo",
+   "FAT32 (MBR) USB drive"
+  ],
+  "requires": [],
+  "recommends": [],
+  "conflicts": [],
+  "replaces": [],
+  "touches": [
+   "systemd",
+   "moonraker.conf"
+  ],
+  "firmware_support": {
+   "klipper": false,
+   "kalico": null
+  },
+  "printer_cfg": null,
+  "update_manager": null,
+  "install": {
+   "method": "manual",
+   "guide": "https://github.com/rinkhals-community/Rinkhals#rinkhals-installation"
+  },
+  "services": [],
+  "restart": "firmware",
+  "gcode_commands": [],
+  "risk": "high",
+  "caveats": "Runs on Anycubic's GoKlipper (a Go port), not Klipper, so klippy extras do not work. Only listed firmware versions are tested. Kobra X unsupported. Modifying stock printer.cfg is discouraged. The old jbatonnet/Rinkhals repo is deprecated.",
+  "sources": [
+   "https://github.com/rinkhals-community/Rinkhals"
+  ]
+ },
+ {
+  "id": "snapmakeru1-extended-firmware",
+  "name": "Snapmaker U1 Extended Firmware",
+  "repo": "https://github.com/paxx12-snapmaker-u1/SnapmakerU1-Extended-Firmware",
+  "category": "firmware",
+  "kind": "firmware",
+  "summary": "Repackaged Snapmaker U1 firmware that enables SSH and adds extra capabilities.",
+  "why": "Use it for debug access, better camera streaming and extra features on a U1.",
+  "stars": 1320,
+  "last_push": "2026-12-21",
+  "license": "GPL-3.0",
+  "status": "active",
+  "archived": false,
+  "hardware": [
+   "Snapmaker U1",
+   "FAT32 USB drive"
+  ],
+  "requires": [],
+  "recommends": [],
+  "conflicts": [],
+  "replaces": [],
+  "touches": [
+   "systemd"
+  ],
+  "firmware_support": {
+   "klipper": true,
+   "kalico": null
+  },
+  "printer_cfg": null,
+  "update_manager": null,
+  "install": {
+   "method": "manual",
+   "guide": "https://snapmakeru1-extended-firmware.pages.dev/install"
+  },
+  "services": [],
+  "restart": "firmware",
+  "gcode_commands": [],
+  "risk": "medium",
+  "caveats": "Install the .bin from the touchscreen Local Update; revert by installing the official .bin. Damage from custom firmware is not covered by warranty.",
+  "sources": [
+   "https://github.com/paxx12-snapmaker-u1/SnapmakerU1-Extended-Firmware",
+   "https://snapmakeru1-extended-firmware.pages.dev/install"
+  ]
+ },
+ {
+  "id": "sovol-sv08-mainline",
+  "name": "Sovol SV08 Mainline guide",
+  "repo": "https://github.com/Rappetor/Sovol-SV08-Mainline",
+  "category": "firmware",
+  "kind": "docs",
+  "summary": "Step-by-step guide and config for moving the Sovol SV08 to a BTT CB1 image with mainline Klipper on host and both MCUs.",
+  "why": "Use it to get an up-to-date, unmodified Klipper on an SV08.",
+  "stars": 390,
+  "last_push": "2026-09-16",
+  "license": "GPL-3.0",
+  "status": "active",
+  "archived": false,
+  "hardware": [
+   "Sovol SV08",
+   "eMMC USB adapter or microSD-to-eMMC adapter (or SD card)",
+   "ST-Link programmer for Katapult flashing"
+  ],
+  "requires": [],
+  "recommends": [
+   {
+    "id": "kiauh",
+    "reason": "the guide installs Klipper, Moonraker, Mainsail and Crowsnest with KIAUH"
+   }
+  ],
+  "conflicts": [],
+  "replaces": [],
+  "touches": [
+   "printer.cfg",
+   "moonraker.conf",
+   "systemd",
+   "apt",
+   "mcu-firmware"
+  ],
+  "firmware_support": {
+   "klipper": true,
+   "kalico": null
+  },
+  "printer_cfg": null,
+  "update_manager": null,
+  "install": {
+   "method": "manual",
+   "guide": "https://github.com/Rappetor/Sovol-SV08-Mainline"
+  },
+  "services": [],
+  "restart": "firmware",
+  "gcode_commands": [],
+  "risk": "high",
+  "caveats": "Wipes the stock system (keep a spare eMMC). CB1 image is Debian 11, apt sources must be moved to archive mirrors. Author calls it work in progress.",
+  "sources": [
+   "https://github.com/Rappetor/Sovol-SV08-Mainline"
+  ]
+ },
+ {
+  "id": "voron-canbus",
+  "name": "Esoterical's CANBus Guide",
+  "repo": "https://github.com/Esoterical/voron_canbus",
+  "category": "firmware",
+  "kind": "docs",
+  "summary": "Step-by-step guide to setting up CAN bus boards with Klipper.",
+  "why": "Wiring a CAN toolhead or debugging a board that does not show up.",
+  "stars": 555,
+  "last_push": "2026-11-04",
+  "license": "GPL-3.0",
+  "status": "active",
+  "archived": false,
+  "hardware": [
+   "CAN adapter or USB-CAN bridge board",
+   "CAN toolhead board"
+  ],
+  "requires": [],
+  "recommends": [
+   {
+    "id": "katapult",
+    "reason": "Used for CAN flashing"
+   }
+  ],
+  "conflicts": [],
+  "replaces": [],
+  "touches": [],
+  "firmware_support": {
+   "klipper": true,
+   "kalico": null
+  },
+  "printer_cfg": null,
+  "update_manager": null,
+  "install": {
+   "method": "manual",
+   "guide": "https://canbus.esoterical.online"
+  },
+  "services": [],
+  "restart": "none",
+  "gcode_commands": [],
+  "risk": "low",
+  "caveats": "Documentation only.",
+  "sources": [
+   "https://github.com/Esoterical/voron_canbus"
+  ]
+ },
+ {
+  "id": "webflash",
+  "name": "WebFlash",
+  "repo": "https://github.com/xbst/webflash",
+  "category": "firmware",
+  "kind": "ui",
+  "summary": "Builds and flashes Klipper, Kalico or Katapult entirely in the browser over WebUSB.",
+  "why": "Flash a new board from a PC without setting up a build environment.",
+  "stars": 0,
+  "last_push": "2026-12-13",
+  "license": "GPL-3.0",
+  "status": "active",
+  "archived": false,
+  "hardware": [
+   "board in DFU/bootloader mode on USB",
+   "Chromium browser"
+  ],
+  "requires": [],
+  "recommends": [],
+  "conflicts": [],
+  "replaces": [],
+  "touches": [],
+  "firmware_support": {
+   "klipper": true,
+   "kalico": true
+  },
+  "printer_cfg": null,
+  "update_manager": null,
+  "install": {
+   "method": "manual",
+   "guide": "https://webflash.isiks.tech"
+  },
+  "services": [],
+  "restart": "none",
+  "gcode_commands": [],
+  "risk": "medium",
+  "caveats": "Beta, limited hardware testing, ARM only (no AVR). Runs on the user's PC, nothing installed on the printer host; link out only.",
+  "sources": [
+   "https://github.com/xbst/webflash"
+  ]
+ },
+ {
+  "id": "zmod",
+  "name": "Z-Mod",
+  "repo": "https://github.com/ghzserg/zmod",
+  "category": "firmware",
+  "kind": "firmware",
+  "summary": "Firmware add-on for several Flashforge printers that keeps the stock system and adds web interfaces and many features.",
+  "why": "Use it for AD5M, AD5X or Creator 5 machines when you want remote control without giving up the native screen workflow.",
+  "stars": 525,
+  "last_push": "2026-12-22",
+  "license": "Apache-2.0",
+  "status": "active",
+  "archived": false,
+  "hardware": [
+   "Flashforge Adventurer 5M",
+   "Flashforge Adventurer 5M Pro",
+   "Flashforge AD5X",
+   "Flashforge Creator 5",
+   "Flashforge Creator 5 Pro",
+   "FAT32 USB drive"
+  ],
+  "requires": [],
+  "recommends": [],
+  "conflicts": [
+   {
+    "id": "forge-x",
+    "reason": "do not install one firmware mod over another"
+   },
+   {
+    "id": "flashforge_ad5m_klipper_mod",
+    "reason": "must be removed before installing Z-Mod"
+   }
+  ],
+  "replaces": [],
+  "touches": [
+   "printer.cfg",
+   "moonraker.conf",
+   "systemd"
+  ],
+  "firmware_support": {
+   "klipper": true,
+   "kalico": null
+  },
+  "printer_cfg": null,
+  "update_manager": null,
+  "install": {
+   "method": "manual",
+   "guide": "https://wiki.zmod.link/Setup/"
+  },
+  "services": [],
+  "restart": "firmware",
+  "gcode_commands": [
+   "ZFLASH",
+   "SKIP_ZMOD",
+   "REMOVE_ZMOD"
+  ],
+  "risk": "high",
+  "caveats": "Factory reset with the matching stock firmware required before install; model-specific .tgz from USB. May void warranty.",
+  "sources": [
+   "https://github.com/ghzserg/zmod",
+   "https://wiki.zmod.link/Setup/"
+  ]
+ }
+]

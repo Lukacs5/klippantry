@@ -1,0 +1,428 @@
+[
+ {
+  "id": "belt-calibration-adxl",
+  "name": "B2K XY Calibration (belt frequency capture)",
+  "repo": "https://github.com/ers-ye/belt_calibration_adxl",
+  "category": "resonance",
+  "kind": "klipper-extra",
+  "summary": "Passive belt frequency capture from the accelerometer plus tool-setter event logging; the collector runs on a PC.",
+  "why": "Use it if you want logged raw CSV captures of belt plucks.",
+  "stars": 13,
+  "last_push": "2026-11-21",
+  "license": "Apache-2.0",
+  "status": "active",
+  "archived": false,
+  "hardware": [
+   "Accelerometer (ADXL345, LIS2DW or similar) configured in Klipper"
+  ],
+  "requires": [],
+  "recommends": [],
+  "conflicts": [],
+  "replaces": [],
+  "touches": [
+   "klipper-extras",
+   "printer.cfg"
+  ],
+  "firmware_support": {
+   "klipper": true,
+   "kalico": null
+  },
+  "printer_cfg": null,
+  "update_manager": null,
+  "install": {
+   "method": "manual",
+   "clone_dir": "~/klipper-xy-calibration",
+   "needs_sudo": false,
+   "guide": "https://github.com/ers-ye/belt_calibration_adxl#readme"
+  },
+  "services": [],
+  "restart": "klipper",
+  "gcode_commands": [
+   "BELT_X",
+   "BELT_Y",
+   "OK",
+   "B2K_CAL_START",
+   "B2K_CAL_STOP",
+   "B2K_CAL_REPORT"
+  ],
+  "risk": "low",
+  "caveats": "Docs mainly Chinese. Needs Node.js 22.4+ on a computer; macros must be merged by hand; fixed measuring position in docs. Plugin file is copied, not linked, so no auto update. README clone URL uses the older repo name klipper-xy-calibration.",
+  "sources": [
+   "https://github.com/ers-ye/belt_calibration_adxl"
+  ]
+ },
+ {
+  "id": "chordata",
+  "name": "Chordata Belt Tension",
+  "repo": "https://github.com/HydrateFrequently/Chordata",
+  "category": "resonance",
+  "kind": "klipper-extra",
+  "summary": "Phone-friendly page that reads a plucked belt's frequency through the toolhead accelerometer.",
+  "why": "Use it to tension both CoreXY belts to the same known value without a phone tuner app.",
+  "stars": 14,
+  "last_push": "2026-12-11",
+  "license": "GPL-3.0",
+  "status": "active",
+  "archived": false,
+  "hardware": [
+   "CoreXY printer",
+   "Accelerometer (ADXL345, LIS2DW or similar) configured in Klipper"
+  ],
+  "requires": [],
+  "recommends": [],
+  "conflicts": [],
+  "replaces": [],
+  "touches": [
+   "klipper-extras",
+   "printer.cfg",
+   "moonraker.conf"
+  ],
+  "firmware_support": {
+   "klipper": true,
+   "kalico": true
+  },
+  "printer_cfg": "[include chordata.cfg]\n[include chordata_settings.cfg]",
+  "update_manager": "[update_manager chordata]\ntype: git_repo\npath: ~/Chordata\norigin: https://github.com/HydrateFrequently/Chordata.git\nprimary_branch: main\nmanaged_services: klipper moonraker",
+  "moonraker_cfg": "[chordata_web]",
+  "install": {
+   "method": "script",
+   "clone_dir": "~/Chordata",
+   "script": "install.sh",
+   "interactive": false,
+   "needs_sudo": false,
+   "links": [
+    {
+     "src": "chordata.py",
+     "dst": "klipper/klippy/extras/chordata.py"
+    },
+    {
+     "src": "chordata_belts.py",
+     "dst": "klipper/klippy/extras/chordata_belts.py"
+    },
+    {
+     "src": "moonraker/chordata_web.py",
+     "dst": "moonraker/moonraker/components/chordata_web.py"
+    },
+    {
+     "src": "chordata.cfg",
+     "dst": "printer_data/config/chordata.cfg"
+    }
+   ],
+   "guide": "https://github.com/HydrateFrequently/Chordata#install",
+   "uninstall": "uninstall.sh"
+  },
+  "services": [],
+  "restart": "both",
+  "gcode_commands": [
+   "CHORDATA",
+   "CHORDATA_RECORD"
+  ],
+  "risk": "low",
+  "caveats": "Needs numpy in klippy-env. CoreXY only. Tested on two printers; author states it was fully AI-written. LIS3DH/MPU-6050 are too slow for high belt frequencies. Needs [respond]. Edits printer.cfg, moonraker.conf and Mainsail navi.json (with backups). Restart moonraker and klipper manually after install.",
+  "sources": [
+   "https://github.com/HydrateFrequently/Chordata",
+   "https://github.com/HydrateFrequently/Chordata/blob/main/install.sh"
+  ],
+  "tested": "2026-12-23",
+  "page": {
+   "title": "Chordata",
+   "path": "/server/chordata"
+  }
+ },
+ {
+  "id": "klippain-shaketune",
+  "name": "Klippain Shake&Tune",
+  "repo": "https://github.com/Frix-x/klippain-shaketune",
+  "category": "resonance",
+  "kind": "klipper-extra",
+  "summary": "Turns accelerometer measurements into readable graphs for input shaping, belt comparison, vibration profile and axis mapping.",
+  "why": "Use it when you see ringing or VFA, or after re-tensioning belts, to see what is actually resonating.",
+  "stars": 1205,
+  "last_push": "2026-04-21",
+  "license": "GPL-3.0",
+  "status": "slow",
+  "archived": false,
+  "hardware": [
+   "Accelerometer (ADXL345, LIS2DW or similar) configured in Klipper"
+  ],
+  "requires": [],
+  "recommends": [],
+  "conflicts": [],
+  "replaces": [],
+  "touches": [
+   "klipper-extras",
+   "printer.cfg",
+   "moonraker.conf",
+   "apt",
+   "klippy-env-pip"
+  ],
+  "firmware_support": {
+   "klipper": true,
+   "kalico": null
+  },
+  "printer_cfg": "[shaketune]",
+  "update_manager": "[update_manager Klippain-ShakeTune]\ntype: git_repo\norigin: https://github.com/Frix-x/klippain-shaketune.git\npath: ~/klippain_shaketune\nvirtualenv: ~/klippy-env\nrequirements: requirements.txt\nsystem_dependencies: system-dependencies.json\nprimary_branch: main\nmanaged_services: klipper",
+  "install": {
+   "method": "script",
+   "clone_dir": "~/klippain_shaketune",
+   "script": "install.sh",
+   "interactive": false,
+   "needs_sudo": true,
+   "links": [
+    {
+     "src": "shaketune",
+     "dst": "klipper/klippy/extras/shaketune"
+    }
+   ],
+   "guide": "https://github.com/Frix-x/klippain-shaketune/blob/main/install.sh"
+  },
+  "services": [],
+  "restart": "klipper",
+  "gcode_commands": [
+   "AXES_SHAPER_CALIBRATION",
+   "COMPARE_BELTS_RESPONSES",
+   "CREATE_VIBRATIONS_PROFILE",
+   "AXES_MAP_CALIBRATION",
+   "EXCITATE_AXIS_AT_FREQ"
+  ],
+  "risk": "low",
+  "caveats": "Latest release v6.0.0 (2026-01-16), last push 2026-04. Install: wget -O - .../main/install.sh | bash. Installer runs apt and pip (numpy, matplotlib, GitPython, zstandard) in klippy-env, restarts Klipper and Moonraker, adds the update_manager block itself; no uninstall script. Heavy on RAM on small hosts. Open issues mention install failure on Debian bullseye (backports 404) and MCU shutdown/timer errors during belt comparison. Kalico support not stated in README.",
+  "sources": [
+   "https://github.com/Frix-x/klippain-shaketune",
+   "https://github.com/Frix-x/klippain-shaketune/blob/main/docs/README.md",
+   "https://github.com/Frix-x/klippain-shaketune/blob/main/docs/cli_usage.md"
+  ],
+  "tested": "2026-12-23"
+ },
+ {
+  "id": "klipper-shaper-snap",
+  "name": "Klipper Shaper Snap",
+  "repo": "https://github.com/Kanrog/klipper-shaper-snap",
+  "category": "resonance",
+  "kind": "macros",
+  "summary": "Small macro set that runs a resonance test and saves a PNG graph visible in Mainsail/Fluidd.",
+  "why": "A minimal option when you only need the standard Klipper graph without SSH.",
+  "stars": 2,
+  "last_push": "2026-04-20",
+  "license": "GPL-3.0",
+  "status": "slow",
+  "archived": false,
+  "hardware": [
+   "Accelerometer (ADXL345, LIS2DW or similar) configured in Klipper"
+  ],
+  "requires": [
+   {
+    "id": "gcode-shell-command",
+    "reason": "macros run a host shell script through it"
+   }
+  ],
+  "recommends": [],
+  "conflicts": [],
+  "replaces": [],
+  "touches": [
+   "klipper-extras",
+   "printer.cfg"
+  ],
+  "firmware_support": {
+   "klipper": true,
+   "kalico": null
+  },
+  "printer_cfg": "[include resonance_calibration_macros.cfg]\n[include shell_commands.cfg]",
+  "update_manager": null,
+  "install": {
+   "method": "script",
+   "clone_dir": "~/klipper-shaper-snap",
+   "script": "install.sh",
+   "interactive": false,
+   "needs_sudo": false,
+   "guide": "https://github.com/Kanrog/klipper-shaper-snap#install",
+   "uninstall": "uninstall.sh"
+  },
+  "services": [],
+  "restart": "klipper",
+  "gcode_commands": [
+   "CALIBRATE_RESONANCE_X",
+   "CALIBRATE_RESONANCE_Y",
+   "CALIBRATE_RESONANCE_BOTH"
+  ],
+  "risk": "low",
+  "caveats": "Very small project (2 stars). Its installer writes its include lines after every [include] line of printer.cfg, so several copies appear (seen in our test on 2026-12-23). Downloads gcode_shell_command.py from KIAUH if missing, writes shell_commands.cfg into the config folder (may overwrite a same-named file). Prompts only if paths are not detected. Restart Klipper manually. Low priority next to Shake&Tune.",
+  "sources": [
+   "https://github.com/Kanrog/klipper-shaper-snap",
+   "https://github.com/Kanrog/klipper-shaper-snap/blob/main/install.sh"
+  ],
+  "tested": "2026-12-23"
+ },
+ {
+  "id": "live-belt-tension",
+  "name": "Live Belt Tension Tuner",
+  "repo": "https://github.com/OfriShimrony/Live-Belt-Tension",
+  "category": "resonance",
+  "kind": "script",
+  "summary": "Belt frequency meter using the ADXL345, with console macros, a KlipperScreen panel and a web page.",
+  "why": "Use it as a guitar-tuner style check of the two CoreXY belts.",
+  "stars": 2,
+  "last_push": "2026-02-26",
+  "license": null,
+  "status": "slow",
+  "archived": false,
+  "hardware": [
+   "CoreXY printer",
+   "ADXL345"
+  ],
+  "requires": [],
+  "recommends": [
+   {
+    "id": "gcode-shell-command",
+    "reason": "macros run a host shell script through it"
+   }
+  ],
+  "conflicts": [],
+  "replaces": [],
+  "touches": [
+   "moonraker.conf",
+   "apt",
+   "klippy-env-pip"
+  ],
+  "firmware_support": {
+   "klipper": true,
+   "kalico": null
+  },
+  "printer_cfg": "[include belt_tuner_macros_simple.cfg]",
+  "update_manager": "[update_manager live_belt_tension]\ntype: git_repo\npath: ~/Live-Belt-Tension\norigin: https://github.com/OfriShimrony/Live-Belt-Tension.git\nprimary_branch: main\nmanaged_services: klipper",
+  "install": {
+   "method": "script",
+   "clone_dir": "~/Live-Belt-Tension",
+   "script": "install.sh",
+   "needs_sudo": true,
+   "guide": "https://github.com/OfriShimrony/Live-Belt-Tension#installation",
+   "uninstall": "uninstall.sh"
+  },
+  "services": [],
+  "restart": "both",
+  "gcode_commands": [
+   "BELT_TUNE",
+   "BELT_COMPARE"
+  ],
+  "risk": "medium",
+  "caveats": "No license. Small project, last push 2026-02. Installs numpy/scipy into klippy-env, moonraker-env, KlipperScreen env and via apt. Full macro set needs gcode_shell_command (not installed by it). Uses a fixed 176 Hz notch filter, so accuracy is machine dependent.",
+  "sources": [
+   "https://github.com/OfriShimrony/Live-Belt-Tension",
+   "https://github.com/OfriShimrony/Live-Belt-Tension/blob/main/install.sh"
+  ],
+  "tested": "2026-12-23"
+ },
+ {
+  "id": "reshelper",
+  "name": "ResHelper",
+  "repo": "https://github.com/lhndo/ResHelper",
+  "category": "resonance",
+  "kind": "script",
+  "summary": "Macros that run a resonance test and save the graph, with damping ratio, straight into the config folder.",
+  "why": "Use it if you only want quick input shaper graphs in Mainsail/Fluidd without a heavier tool.",
+  "stars": 151,
+  "last_push": "2026-06-27",
+  "license": null,
+  "status": "active",
+  "archived": false,
+  "hardware": [
+   "Accelerometer (ADXL345, LIS2DW or similar) configured in Klipper"
+  ],
+  "requires": [
+   {
+    "id": "gcode-shell-command",
+    "reason": "macros run a host shell script through it"
+   }
+  ],
+  "recommends": [],
+  "conflicts": [],
+  "replaces": [],
+  "touches": [
+   "klipper-extras",
+   "printer.cfg",
+   "apt",
+   "klippy-env-pip"
+  ],
+  "firmware_support": {
+   "klipper": true,
+   "kalico": true
+  },
+  "printer_cfg": "[include reshelper.cfg]",
+  "update_manager": null,
+  "install": {
+   "method": "script",
+   "clone_dir": "~/ResHelper",
+   "script": "install.sh",
+   "interactive": true,
+   "needs_sudo": true,
+   "guide": "https://github.com/lhndo/ResHelper#installation"
+  },
+  "services": [],
+  "restart": "klipper",
+  "gcode_commands": [
+   "RESONANCE_TEST_X",
+   "RESONANCE_TEST_Y"
+  ],
+  "risk": "medium",
+  "caveats": "No license. Interactive; offers git reset --hard on its own repo, and on mainline Klipper runs git restore on klippy/extras/resonance_tester.py (discards local edits). Downloads gcode_shell_command.py from Kalico. Can edit printer.cfg (adds [include reshelper.cfg]); restarts Klipper. No update_manager block or uninstaller.",
+  "sources": [
+   "https://github.com/lhndo/ResHelper",
+   "https://github.com/lhndo/ResHelper/blob/main/install.sh"
+  ],
+  "tested": "2026-12-23"
+ },
+ {
+  "id": "wobblescope",
+  "name": "Wobblescope",
+  "repo": "https://github.com/mjonuschat/wobblescope",
+  "category": "resonance",
+  "kind": "service",
+  "summary": "Web app that runs resonance tests on several accelerometers, compares belts, profiles vibrations and shows a live spectrum in the browser.",
+  "why": "Use it when you want interactive resonance graphs and history instead of static PNG files.",
+  "stars": 53,
+  "last_push": "2026-12-22",
+  "license": "GPL-3.0",
+  "status": "active",
+  "archived": false,
+  "hardware": [
+   "ADXL345, LIS2DW or Beacon accelerometer"
+  ],
+  "requires": [],
+  "recommends": [],
+  "conflicts": [],
+  "replaces": [],
+  "touches": [
+   "moonraker.conf",
+   "systemd",
+   "nginx"
+  ],
+  "firmware_support": {
+   "klipper": true,
+   "kalico": true
+  },
+  "printer_cfg": null,
+  "update_manager": "[update_manager wobblescope]\ntype: executable\nchannel: stable\nrepo: mjonuschat/wobblescope\npath: ~/wobblescope\nmanaged_services: wobblescope",
+  "install": {
+   "method": "script",
+   "clone_dir": "~/wobblescope",
+   "script": "install.sh",
+   "interactive": false,
+   "needs_sudo": true,
+   "guide": "https://github.com/mjonuschat/wobblescope#installation",
+   "uninstall_note": "sudo ~/wobblescope/wobblescope setup --remove"
+  },
+  "services": [
+   "wobblescope"
+  ],
+  "restart": "moonraker",
+  "gcode_commands": [],
+  "risk": "low",
+  "caveats": "Young project (v0.5.1). Installs a release binary via curl | bash (sha256 checked), not a git clone. Changes nginx (skip with --no-nginx), listens on 0.0.0.0:7140, relies on Moonraker trusted_clients or an API key. Uninstall also needs manual removal of ~/wobblescope and the update_manager block. Refuses to run during a print.",
+  "sources": [
+   "https://github.com/mjonuschat/wobblescope",
+   "https://github.com/mjonuschat/wobblescope/blob/main/installer/installer.sh",
+   "https://github.com/mjonuschat/wobblescope/blob/main/docs/differences-from-shaketune.md"
+  ],
+  "tested": "2026-12-23"
+ }
+]

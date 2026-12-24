@@ -1,0 +1,51 @@
+/* What the owner sets under Settings > Interface, on Mainsail's own parts. */
+html { --kp-card: #1e1e1e; --kp-bar: #272727; }
+html.theme--light { --kp-card: #ffffff; --kp-bar: #f5f5f5; }
+
+html.kp-corners .v-application {
+    & .v-card:not(.v-card--flat),
+    & .v-alert,
+    & .v-text-field--outlined,
+    & .v-text-field--filled {
+        border-radius: var(--kp-radius);
+    }
+    & .v-card.panel {
+        overflow: hidden;
+    }
+    & .v-btn:not(.v-btn--round):not(.v-btn--tile):not(.v-btn--fab) {
+        border-radius: min(var(--kp-radius), 18px);
+    }
+    & .v-btn-toggle > .v-btn.v-btn:not(:first-child) {
+        border-top-left-radius: 0;
+        border-bottom-left-radius: 0;
+    }
+    & .v-btn-toggle > .v-btn.v-btn:not(:last-child) {
+        border-top-right-radius: 0;
+        border-bottom-right-radius: 0;
+    }
+    & .v-menu__content,
+    & .v-dialog:not(.v-dialog--fullscreen) {
+        border-radius: min(var(--kp-radius), 18px);
+    }
+}
+
+html.kp-glass {
+    --kp-panel: color-mix(in srgb, var(--kp-card) var(--kp-opacity), transparent);
+
+    & .v-application .v-card.panel {
+        background-color: var(--kp-panel);
+        backdrop-filter: var(--kp-blur, none);
+    }
+    & .v-application .v-card.panel .v-toolbar:not([class*='darken']):not([class*='lighten']):not(.primary) {
+        background-color: color-mix(in srgb, var(--kp-bar) var(--kp-opacity), transparent);
+    }
+    & .v-application .v-card.panel :is(.v-sheet, .v-data-table, .v-list) {
+        background-color: transparent;
+    }
+}
+
+html.kp-pattern #content {
+    background-image: var(--kp-pattern);
+    background-size: auto;
+    background-repeat: repeat;
+}

@@ -1,0 +1,422 @@
+[
+ {
+  "id": "ebb11",
+  "name": "BTT EBB36 / EBB42 v1.1",
+  "mcu": "stm32g0b1",
+  "crystal": 8,
+  "usb": "PA11/PA12",
+  "dfu": 0,
+  "katapult": 8,
+  "picture": "ebb36",
+  "pages": [
+   {
+    "name": "EBB36",
+    "url": "https://github.com/bigtreetech/EBB/blob/master/EBB%20CAN%20V1.1%20and%20V1.2%20%28STM32G0B1%29/EBB36%20CAN%20V1.1%20and%20V1.2/Hardware/EBB36%20CAN%20V1.1%26V1.2-PIN.png"
+   },
+   {
+    "name": "EBB42",
+    "url": "https://github.com/bigtreetech/EBB/blob/master/EBB%20CAN%20V1.1%20and%20V1.2%20%28STM32G0B1%29/EBB42%20CAN%20V1.1%20and%20V1.2/Hardware/EBB42%20CAN%20V1.1%26V1.2-PIN.png"
+   }
+  ],
+  "instructions": "boards.stm24",
+  "check": true,
+  "config": {
+   "adxl345": "[adxl345]\ncs_pin: {name}:PB12\nspi_bus: spi2_PB2_PB11_PB10\naxes_map: x,y,z"
+  },
+  "source": "sample-bigtreetech-ebb-canbus-v1.1.cfg",
+  "can": true,
+  "reset": "RST"
+ },
+ {
+  "id": "ebb12",
+  "name": "BTT EBB36 / EBB42 v1.2",
+  "mcu": "stm32g0b1",
+  "crystal": 8,
+  "usb": "PA11/PA12",
+  "dfu": 0,
+  "katapult": 8,
+  "picture": "ebb36",
+  "pages": [
+   {
+    "name": "EBB36",
+    "url": "https://github.com/bigtreetech/EBB/blob/master/EBB%20CAN%20V1.1%20and%20V1.2%20%28STM32G0B1%29/EBB36%20CAN%20V1.1%20and%20V1.2/Hardware/EBB36%20CAN%20V1.1%26V1.2-PIN.png"
+   },
+   {
+    "name": "EBB42",
+    "url": "https://github.com/bigtreetech/EBB/blob/master/EBB%20CAN%20V1.1%20and%20V1.2%20%28STM32G0B1%29/EBB42%20CAN%20V1.1%20and%20V1.2/Hardware/EBB42%20CAN%20V1.1%26V1.2-PIN.png"
+   }
+  ],
+  "instructions": "boards.stm",
+  "check": true,
+  "config": {
+   "adxl345": "[adxl345]\ncs_pin: {name}:PB12\nspi_bus: spi2_PB2_PB11_PB10\naxes_map: x,y,z"
+  },
+  "source": "sample-bigtreetech-ebb-canbus-v1.2.cfg",
+  "can": true,
+  "reset": "RST"
+ },
+ {
+  "id": "ebb10",
+  "name": "BTT EBB36 / EBB42 v1.0",
+  "mcu": "stm32f072",
+  "crystal": 8,
+  "usb": "PA11/PA12",
+  "dfu": 0,
+  "pages": [
+   {
+    "name": "EBB36",
+    "url": "https://github.com/bigtreetech/EBB/blob/master/EBB%20CAN%20V1.0%20%28STM32F072%29/EBB36%20CAN%20V1.0/Hardware/EBB36%20CAN%20V1.0-PIN.png"
+   },
+   {
+    "name": "EBB42",
+    "url": "https://github.com/bigtreetech/EBB/blob/master/EBB%20CAN%20V1.0%20%28STM32F072%29/EBB42%20CAN%20V1.0/Hardware/EBB42%20CAN%20V1.0-PIN.png"
+   }
+  ],
+  "instructions": "boards.stm",
+  "check": true,
+  "config": {
+   "adxl345": "[adxl345]\ncs_pin: {name}:PB12\nspi_bus: spi2\naxes_map: x,y,z"
+  },
+  "source": "sample-bigtreetech-ebb-canbus-v1.0.cfg",
+  "can": true,
+  "reset": "RST"
+ },
+ {
+  "id": "ebb36g2",
+  "name": "BTT EBB36 Gen2",
+  "mcu": "stm32g0b1",
+  "crystal": 8,
+  "usb": "PA11/PA12",
+  "dfu": 0,
+  "katapult": 8,
+  "pages": [
+   {
+    "name": "EBB36 Gen2",
+    "url": "https://github.com/bigtreetech/EBB/blob/master/EBB_GEN2/EBB36_GEN2/Hardware/EBB36_GEN2_pin_en.jpg"
+   }
+  ],
+  "instructions": "boards.gen2",
+  "check": true,
+  "config": {
+   "lis2dw": "[lis2dw]\ncs_pin: {name}:PB1\nspi_bus: spi2_PB2_PB11_PB10\naxes_map: x,y,z"
+  },
+  "source": "https://github.com/bigtreetech/EBB/blob/master/EBB_GEN2/EBB36_GEN2/sample-bigtreetech-ebb36-gen2-v1.0.cfg",
+  "picture": "ebb36g2",
+  "reset": "RST",
+  "can": true
+ },
+ {
+  "id": "ebb42g2",
+  "name": "BTT EBB42 Gen2",
+  "mcu": "stm32g0b1",
+  "crystal": 8,
+  "usb": "PA11/PA12",
+  "dfu": 0,
+  "katapult": 8,
+  "pages": [
+   {
+    "name": "EBB42 Gen2",
+    "url": "https://github.com/bigtreetech/EBB/blob/master/EBB_GEN2/EBB42_GEN2/Hardware/EBB42_GEN2_pin_en.jpg"
+   }
+  ],
+  "instructions": "boards.gen2",
+  "check": true,
+  "config": {
+   "lis2dw": "[lis2dw]\ncs_pin: {name}:PB1\nspi_bus: spi2_PB2_PB11_PB10\naxes_map: x,y,z"
+  },
+  "source": "https://github.com/bigtreetech/EBB/blob/master/EBB_GEN2/EBB42_GEN2/sample-bigtreetech-ebb42-gen2-v1.0.cfg",
+  "picture": "ebb42g2",
+  "reset": "RST",
+  "can": true
+ },
+ {
+  "id": "ebbsb",
+  "name": "BTT EBB SB2209 / SB2240 CAN (STM32G0B1)",
+  "mcu": "stm32g0b1",
+  "crystal": 8,
+  "usb": "PA11/PA12",
+  "dfu": 0,
+  "katapult": 8,
+  "pages": [
+   {
+    "name": "SB2209",
+    "url": "https://github.com/bigtreetech/EBB/blob/master/EBB%20SB2240_2209%20CAN/SB2209/Hardware/SB2209.png"
+   },
+   {
+    "name": "SB2240",
+    "url": "https://github.com/bigtreetech/EBB/blob/master/EBB%20SB2240_2209%20CAN/SB2240/Hardware/SB2240.png"
+   }
+  ],
+  "instructions": "boards.sb",
+  "check": true,
+  "config": {
+   "adxl345": "[adxl345]\ncs_pin: {name}:PB12\nspi_bus: spi2_PB2_PB11_PB10\naxes_map: z,-y,x"
+  },
+  "source": "sample-bigtreetech-ebb-sb-canbus-v1.0.cfg",
+  "picture": "ebbsb",
+  "reset": "RST",
+  "can": true
+ },
+ {
+  "id": "ebbsbrp",
+  "name": "BTT EBB SB2209 CAN (RP2040)",
+  "mcu": "rp2040",
+  "rp2040": 0,
+  "katapult": 16,
+  "pages": [
+   {
+    "name": "SB2209 (RP2040)",
+    "url": "https://github.com/bigtreetech/EBB/blob/master/EBB%20SB2209%20CAN%20%28RP2040%29/Hardware/EBB%20SB2209%20CAN%20V1.0%EF%BC%88RP2040%EF%BC%89-Pin.png"
+   }
+  ],
+  "instructions": "boards.sb",
+  "check": true,
+  "config": {
+   "adxl345": "[adxl345]\ncs_pin: {name}:gpio1\nspi_software_sclk_pin: {name}:gpio2\nspi_software_mosi_pin: {name}:gpio0\nspi_software_miso_pin: {name}:gpio3\naxes_map: z,-y,x"
+  },
+  "source": "https://github.com/bigtreetech/EBB/blob/master/EBB%20SB2209%20CAN%20%28RP2040%29/sample-bigtreetech-ebb-sb-rp2040-canbus-v1.0.cfg",
+  "picture": "ebbsbrp",
+  "reset": "RST",
+  "buttons": "reset",
+  "can": true
+ },
+ {
+  "id": "ebbsbusb",
+  "name": "BTT EBB SB2209 USB (RP2040)",
+  "mcu": "rp2040",
+  "rp2040": 0,
+  "katapult": 16,
+  "pages": [
+   {
+    "name": "SB2209 USB",
+    "url": "https://github.com/bigtreetech/EBB/blob/master/EBB_SB2209_USB/Manual/BIGTREETECH%20EBB%20SB2209%20USB%20V1.2%20User%20Manual.pdf"
+   }
+  ],
+  "instructions": "boards.reset",
+  "check": true,
+  "config": {
+   "lis2dw": "[lis2dw]\ncs_pin: {name}:gpio1\nspi_bus: spi0a\naxes_map: z,x,y"
+  },
+  "source": "https://github.com/bigtreetech/EBB/blob/master/EBB_SB2209_USB/sample-bigtreetech-ebb-sb-usb-v1.0.cfg",
+  "reset": "RST",
+  "buttons": "reset"
+ },
+ {
+  "id": "nhsb1",
+  "name": "LDO Nitehawk-SB v1 (RP2040)",
+  "mcu": "rp2040",
+  "rp2040": 0,
+  "katapult": 16,
+  "pages": [
+   {
+    "name": "Nitehawk-SB",
+    "url": "https://docs.ldomotors.com/en/Toolboard/nitehawk-sb"
+   }
+  ],
+  "instructions": "boards.nitehawk",
+  "check": true,
+  "config": {
+   "adxl345": "[adxl345]\ncs_pin: {name}:gpio21\nspi_software_sclk_pin: {name}:gpio18\nspi_software_mosi_pin: {name}:gpio20\nspi_software_miso_pin: {name}:gpio19"
+  },
+  "source": "https://github.com/MotorDynamicsLab/Nitehawk-SB",
+  "picture": "nhsb1",
+  "boot": "BOOT0",
+  "buttons": "reset"
+ },
+ {
+  "id": "nhsb2",
+  "name": "LDO Nitehawk-SB v2 (STM32G0B1)",
+  "mcu": "stm32g0b1",
+  "crystal": 12,
+  "usb": "PA11/PA12",
+  "dfu": 0,
+  "katapult": 8,
+  "pages": [
+   {
+    "name": "Nitehawk-SB v2",
+    "url": "https://docs.ldomotors.com/en/Toolboard/nitehawk-sb-v2"
+   }
+  ],
+  "instructions": "boards.nitehawk",
+  "check": true,
+  "config": {
+   "adxl345": "[adxl345]\ncs_pin: {name}:PB10\nspi_software_sclk_pin: {name}:PA5\nspi_software_mosi_pin: {name}:PA2\nspi_software_miso_pin: {name}:PA6"
+  },
+  "source": "https://github.com/MotorDynamicsLab/Nitehawk-SB-V2",
+  "picture": "nhsb2",
+  "boot": "BOOT0"
+ },
+ {
+  "id": "nh36",
+  "name": "LDO Nitehawk-36 (RP2040)",
+  "mcu": "rp2040",
+  "rp2040": 0,
+  "katapult": 16,
+  "pages": [
+   {
+    "name": "Nitehawk-36",
+    "url": "https://docs.ldomotors.com/en/Toolboard/nitehawk-36"
+   }
+  ],
+  "instructions": "boards.nitehawk",
+  "check": true,
+  "config": {
+   "adxl345": "[adxl345]\ncs_pin: {name}:gpio27\nspi_software_sclk_pin: {name}:gpio18\nspi_software_mosi_pin: {name}:gpio20\nspi_software_miso_pin: {name}:gpio19"
+  },
+  "source": "https://github.com/MotorDynamicsLab/Nitehawk-36",
+  "picture": "nh36",
+  "boot": "BOOT0",
+  "buttons": "reset"
+ },
+ {
+  "id": "sb2040",
+  "name": "Mellow FLY SB2040 / SB2040 Pro",
+  "mcu": "rp2040",
+  "rp2040": 0,
+  "katapult": 16,
+  "pages": [
+   {
+    "name": "SB2040",
+    "url": "https://github.com/Mellow-3D/klipper-docs/blob/HEAD/docs/board/fly_sb2040/flash.md"
+   },
+   {
+    "name": "SB2040 Pro",
+    "url": "https://github.com/Mellow-3D/klipper-docs/blob/HEAD/docs/board/fly_sb2040_pro/flash.md"
+   }
+  ],
+  "instructions": "boards.mellow",
+  "check": true,
+  "config": {
+   "adxl345": "[adxl345]\ncs_pin: {name}:gpio1\nspi_software_sclk_pin: {name}:gpio0\nspi_software_mosi_pin: {name}:gpio3\nspi_software_miso_pin: {name}:gpio2"
+  },
+  "source": "https://github.com/Mellow-3D/klipper-docs/blob/HEAD/docs/board/fly_sb2040/cfg.md",
+  "picture": "sb2040",
+  "boot": "BOOT",
+  "can": true
+ },
+ {
+  "id": "sb2040v3",
+  "name": "Mellow FLY SB2040 V3 / Pro V3",
+  "mcu": "rp2040",
+  "rp2040": 0,
+  "katapult": 16,
+  "pages": [
+   {
+    "name": "SB2040 V3",
+    "url": "https://github.com/Mellow-3D/klipper-docs/blob/HEAD/docs/board/fly_sb2040_v3/flash.md"
+   },
+   {
+    "name": "SB2040 Pro V3",
+    "url": "https://github.com/Mellow-3D/klipper-docs/blob/HEAD/docs/board/fly_sb2040_v3_pro/flash.md"
+   }
+  ],
+  "instructions": "boards.mellow",
+  "check": true,
+  "config": {
+   "lis2dw": "[lis2dw]\ncs_pin: {name}:gpio12\nspi_software_sclk_pin: {name}:gpio2\nspi_software_mosi_pin: {name}:gpio3\nspi_software_miso_pin: {name}:gpio4"
+  },
+  "source": "https://github.com/Mellow-3D/klipper-docs/blob/HEAD/docs/board/fly_sb2040_v3/cfg.md",
+  "picture": "sb2040v3",
+  "boot": "BOOT",
+  "can": true
+ },
+ {
+  "id": "sht36v3",
+  "name": "Mellow FLY SHT36 V3",
+  "mcu": "rp2040",
+  "rp2040": 0,
+  "katapult": 16,
+  "pages": [
+   {
+    "name": "SHT36 V3",
+    "url": "https://github.com/Mellow-3D/klipper-docs/blob/HEAD/docs/board/fly_sht36_v3/flash.md"
+   }
+  ],
+  "instructions": "boards.mellow",
+  "check": true,
+  "config": {
+   "lis2dw": "[lis2dw]\ncs_pin: {name}:gpio12\nspi_software_sclk_pin: {name}:gpio2\nspi_software_mosi_pin: {name}:gpio3\nspi_software_miso_pin: {name}:gpio4"
+  },
+  "source": "https://github.com/Mellow-3D/klipper-docs/blob/HEAD/docs/board/fly_sht36_v3/cfg.md",
+  "picture": "sht36v3",
+  "boot": "BOOT",
+  "can": true
+ },
+ {
+  "id": "sht36v2",
+  "name": "Mellow FLY SHT36 V2 (F072)",
+  "mcu": "stm32f072",
+  "crystal": 8,
+  "usb": "PA11/PA12",
+  "dfu": 0,
+  "katapult": 8,
+  "pages": [
+   {
+    "name": "SHT36 V2",
+    "url": "https://github.com/Mellow-3D/klipper-docs/blob/HEAD/docs/board/fly_sht_v2/flash.md"
+   }
+  ],
+  "instructions": "boards.sht2",
+  "check": true,
+  "config": {
+   "adxl345": "[adxl345]\ncs_pin: {name}:PA9\nspi_bus: spi2"
+  },
+  "source": "https://github.com/Mellow-3D/klipper-docs/blob/HEAD/docs/board/fly_sht_v2/cfg.md",
+  "picture": "sht36v2",
+  "buttons": "jumper",
+  "can": true
+ },
+ {
+  "id": "sht36",
+  "name": "Mellow FLY SHT36 / SHT42 (V1)",
+  "mcu": "stm32f072",
+  "crystal": 8,
+  "usb": "PA11/PA12",
+  "dfu": 0,
+  "katapult": 8,
+  "pages": [
+   {
+    "name": "SHT36 / SHT42",
+    "url": "https://github.com/Mellow-3D/klipper-docs/blob/HEAD/docs/images/boards/fly_sht36_42/usbflash.png"
+   }
+  ],
+  "instructions": "boards.jumper",
+  "check": true,
+  "config": {
+   "adxl345": "[adxl345]\ncs_pin: {name}:PA4\nspi_bus: spi1"
+  },
+  "source": "https://github.com/Mellow-3D/klipper-docs/blob/HEAD/docs/board/fly_sht36_42/cfg.md",
+  "buttons": "jumper",
+  "can": true
+ },
+ {
+  "id": "g0b1",
+  "name": "Other STM32G0B1",
+  "mcu": "stm32g0b1",
+  "crystal": 8,
+  "usb": "PA11/PA12",
+  "instructions": "boards.boot",
+  "check": true,
+  "source": "https://github.com/Klipper3d/klipper/blob/master/src/stm32/Kconfig"
+ },
+ {
+  "id": "rp2040",
+  "name": "RP2040 USB",
+  "mcu": "rp2040",
+  "instructions": "boards.pico",
+  "check": true,
+  "source": "https://github.com/Klipper3d/klipper/blob/master/src/rp2040/Kconfig",
+  "rp2040": 0,
+  "katapult": 16
+ },
+ {
+  "id": "rp2350",
+  "name": "RP2350 USB",
+  "mcu": "rp2350",
+  "instructions": "boards.pico",
+  "check": true,
+  "source": "https://github.com/Klipper3d/klipper/blob/master/src/rp2040/Kconfig",
+  "rp2350": 0,
+  "katapult": 16
+ }
+]

@@ -1,0 +1,841 @@
+[
+ {
+  "id": "chopper-autotune",
+  "name": "Chopper Autotune",
+  "repo": "https://github.com/anton-vinogradov/chopper-autotune",
+  "category": "motors",
+  "kind": "script",
+  "summary": "Tunes TMC chopper registers from live accelerometer data, with KlipperScreen panel, verification, backups and extra belt, current and speed tools.",
+  "why": "Use it when motors are loud or hot and you want a measured, reversible driver tune.",
+  "stars": 44,
+  "last_push": "2026-12-22",
+  "license": "MIT",
+  "status": "active",
+  "archived": false,
+  "hardware": [
+   "Accelerometer (ADXL345, LIS2DW or similar) configured in Klipper",
+   "TMC2209/2240/5160/2130/2208/2660 drivers"
+  ],
+  "requires": [],
+  "recommends": [
+   {
+    "id": "klipperscreen",
+    "reason": "Adds a touchscreen panel under More > Chopper."
+   }
+  ],
+  "conflicts": [
+   {
+    "id": "klipper-tmc-autotune",
+    "reason": "it overwrites the same registers at startup; Verify/Save are blocked"
+   },
+   {
+    "id": "chopper-resonance-tuner",
+    "reason": "both provide CHOPPER_TUNE"
+   }
+  ],
+  "replaces": [],
+  "touches": [
+   "klipper-extras",
+   "printer.cfg",
+   "moonraker.conf",
+   "apt"
+  ],
+  "firmware_support": {
+   "klipper": true,
+   "kalico": true
+  },
+  "printer_cfg": "[include chopper_autotune.cfg]",
+  "update_manager": "[update_manager chopper-autotune]\ntype: git_repo\npath: ~/chopper-autotune\norigin: https://github.com/anton-vinogradov/chopper-autotune.git\nprimary_branch: main\nmanaged_services: klipper",
+  "install": {
+   "method": "script",
+   "clone_dir": "~/chopper-autotune",
+   "script": "install.sh",
+   "interactive": true,
+   "needs_sudo": true,
+   "guide": "https://github.com/anton-vinogradov/chopper-autotune#install",
+   "uninstall": "uninstall.sh"
+  },
+  "services": [],
+  "restart": "klipper",
+  "gcode_commands": [
+   "CHOPPER_TUNE",
+   "CHOPPER_VERIFY",
+   "CHOPPER_SAVE",
+   "CHOPPER_RESTORE",
+   "CHOPPER_BELTS",
+   "CHOPPER_CURRENT",
+   "CHOPPER_ENVELOPE",
+   "CHOPPER_MAP",
+   "CHOPPER_EXTRUDER",
+   "CHOPPER_STOP"
+  ],
+  "risk": "medium",
+  "caveats": "Recommended one-liner: scripts/get.sh via curl | bash (-s -- --no-restart to skip restart). Changes motor driver registers and can change run_current; needs physical endstops for current/envelope tests. CHOPPER_SAVE and Verify are blocked on motors managed by klipper_tmc_autotune. Single printer in ~/printer_data only. CoreXZ unsupported. Installer copies gcode_shell_command.py into klippy/extras and uses its own venv.",
+  "sources": [
+   "https://github.com/anton-vinogradov/chopper-autotune",
+   "https://github.com/anton-vinogradov/chopper-autotune/blob/main/scripts/installer.py",
+   "https://github.com/anton-vinogradov/chopper-autotune/blob/main/chopper_autotune/host_setup.py"
+  ],
+  "tested": "2026-12-23"
+ },
+ {
+  "id": "chopper-resonance-tuner",
+  "name": "Chopper Resonance Tuner",
+  "repo": "https://github.com/MRX8024/chopper-resonance-tuner",
+  "category": "motors",
+  "kind": "script",
+  "summary": "Sweeps TMC driver registers while measuring vibration and plots interactive graphs to pick the quietest settings.",
+  "why": "Use it to find driver settings that reduce motor resonance for your specific motor and driver pair.",
+  "stars": 283,
+  "last_push": "2026-01-22",
+  "license": "GPL-3.0",
+  "status": "slow",
+  "archived": false,
+  "hardware": [
+   "Accelerometer (ADXL345, LIS2DW or similar) configured in Klipper",
+   "TMC drivers"
+  ],
+  "requires": [
+   {
+    "id": "gcode-shell-command",
+    "reason": "bundled copy is installed by the script"
+   }
+  ],
+  "recommends": [],
+  "conflicts": [
+   {
+    "id": "chopper-autotune",
+    "reason": "both provide CHOPPER_TUNE"
+   }
+  ],
+  "replaces": [],
+  "touches": [
+   "klipper-extras",
+   "printer.cfg",
+   "moonraker.conf",
+   "apt"
+  ],
+  "firmware_support": {
+   "klipper": true,
+   "kalico": null
+  },
+  "printer_cfg": "[include chopper_tune.cfg]",
+  "update_manager": "[update_manager chopper-resonance-tuner]\ntype: git_repo\npath: ~/chopper-resonance-tuner\norigin: https://github.com/MRX8024/chopper-resonance-tuner.git\nprimary_branch: main\nmanaged_services: klipper",
+  "install": {
+   "method": "script",
+   "clone_dir": "~/chopper-resonance-tuner",
+   "script": "install.sh",
+   "interactive": true,
+   "needs_sudo": true,
+   "guide": "https://github.com/MRX8024/chopper-resonance-tuner/blob/main/install.sh"
+  },
+  "services": [],
+  "restart": "klipper",
+  "gcode_commands": [
+   "CHOPPER_TUNE"
+  ],
+  "risk": "medium",
+  "caveats": "Installer asks a y/n question, stops/starts Klipper and Moonraker with sudo (run only when idle), prepends [include chopper_tune.cfg] and [respond] to printer.cfg, copies gcode_shell_command.py into klippy/extras, apt installs libatlas-base-dev (not available on Debian trixie). The script deletes /tmp/*.csv. Full sweeps take hours; no uninstaller.",
+  "sources": [
+   "https://github.com/MRX8024/chopper-resonance-tuner",
+   "https://github.com/MRX8024/chopper-resonance-tuner/blob/main/wiki/chopper_tuning_guide_english.md",
+   "https://github.com/MRX8024/chopper-resonance-tuner/blob/main/chopper_plot.py"
+  ],
+  "tested": "2026-12-23"
+ },
+ {
+  "id": "crydteamtools",
+  "name": "Crydteam Tools (Speed Test, Flow Test, Motor Sync)",
+  "repo": "https://github.com/Fragmon/crydteamtools",
+  "category": "motors",
+  "kind": "klipper-extra",
+  "summary": "Plugin set that finds motor speed/acceleration/current limits, measures extruder max flow from the StallGuard signal and syncs dual motors without an accelerometer, producing CSV/HTML reports.",
+  "why": "Use it to get an operating map (speed, accel, current, flow) with beginner-friendly reports instead of test prints.",
+  "stars": 6,
+  "last_push": "2026-08-13",
+  "license": "GPL-3.0",
+  "status": "active",
+  "archived": false,
+  "hardware": [
+   "repeatable endstops",
+   "TMC drivers for StallGuard features (TMC5160/2240 recommended for flow test; TMC2209 experimental)",
+   "dual-motor axis only for motor sync"
+  ],
+  "requires": [],
+  "recommends": [],
+  "conflicts": [
+   {
+    "id": "motors-sync",
+    "reason": "Overlapping motor sync function (possibly same MOTOR_SYNC command name, unverified); enable only one."
+   }
+  ],
+  "replaces": [],
+  "touches": [
+   "klipper-extras",
+   "printer.cfg",
+   "moonraker.conf"
+  ],
+  "firmware_support": {
+   "klipper": true,
+   "kalico": true
+  },
+  "printer_cfg": "[speed_test]\nstructure: corexy\ndefault_axis: X\nmax_current: 1.5",
+  "update_manager": "[update_manager crydteamtools]\ntype: git_repo\npath: ~/crydteamtools\norigin: https://github.com/Fragmon/crydteamtools.git\nprimary_branch: main\nmanaged_services: klipper",
+  "install": {
+   "method": "script",
+   "clone_dir": "~/crydteamtools",
+   "script": "install.sh",
+   "interactive": true,
+   "needs_sudo": false,
+   "links": [
+    {
+     "src": "speed_test/speed_test.py",
+     "dst": "klipper/klippy/extras/speed_test.py"
+    },
+    {
+     "src": "max_flow_test/tmc_flow_test.py",
+     "dst": "klipper/klippy/extras/tmc_flow_test.py"
+    },
+    {
+     "src": "motor_sync/motor_sync.py",
+     "dst": "klipper/klippy/extras/motor_sync.py"
+    }
+   ],
+   "guide": "https://github.com/Fragmon/crydteamtools#installation"
+  },
+  "services": [],
+  "restart": "klipper",
+  "gcode_commands": [
+   "SPEED_TEST_FIND_LIMITS",
+   "SPEED_TEST_FIND_MAX_VELOCITY",
+   "SPEED_TEST_FIND_MAX_ACCEL",
+   "SPEED_TEST_FIND_OPTIMAL_CURRENT",
+   "SPEED_TEST_STATUS",
+   "SPEED_TEST_GUI",
+   "TMC_FLOW_FIND_MAX",
+   "TMC_FLOW_STATUS",
+   "MOTOR_SYNC",
+   "MOTOR_SYNC_STATUS"
+  ],
+  "risk": "high",
+  "caveats": "Installer asks which plugins to install; pass `all` or plugin names (speed_test max_flow_test motor_sync) to run non-interactively. It copies settings templates, prepends includes to printer.cfg and appends update_manager itself; sections are commented out until the user enables them. Stresses motors to the skipping point; set max_current. Flow test needs driver_SFILT: 1 on TMC5160/2240. Small project (6 stars); license taken from README badge. Main branch install.sh has no uninstall option (a third-party fork adds one and two more plugins).",
+  "sources": [
+   "https://github.com/Fragmon/crydteamtools",
+   "https://github.com/Fragmon/crydteamtools/blob/main/install.sh",
+   "https://github.com/Fragmon/crydteamtools/blob/main/speed_test/README.md",
+   "https://github.com/Fragmon/crydteamtools/blob/main/max_flow_test/README.md"
+  ],
+  "tested": "2026-12-23"
+ },
+ {
+  "id": "klipper-auto-speed",
+  "name": "Klipper Auto Speed",
+  "repo": "https://github.com/Anonoei/klipper_auto_speed",
+  "category": "motors",
+  "kind": "klipper-extra",
+  "summary": "Automatically finds the maximum acceleration and velocity by moving the toolhead and checking for lost steps against the endstops.",
+  "why": "Use it to set max_accel and max_velocity from measurements instead of guessing; a full run takes about 10 minutes.",
+  "stars": 435,
+  "last_push": "2025-02-26",
+  "license": "MIT",
+  "status": "slow",
+  "archived": false,
+  "hardware": [
+   "X/Y endstops (physical or sensorless)"
+  ],
+  "requires": [],
+  "recommends": [],
+  "conflicts": [],
+  "replaces": [],
+  "touches": [
+   "klipper-extras",
+   "klippy-env-pip",
+   "printer.cfg",
+   "moonraker.conf"
+  ],
+  "firmware_support": {
+   "klipper": true,
+   "kalico": null
+  },
+  "printer_cfg": "[auto_speed]",
+  "update_manager": "[update_manager klipper_auto_speed]\ntype: git_repo\npath: ~/klipper_auto_speed\norigin: https://github.com/anonoei/klipper_auto_speed.git\nprimary_branch: main\ninstall_script: install.sh\nmanaged_services: klipper",
+  "install": {
+   "method": "script",
+   "clone_dir": "~/klipper_auto_speed",
+   "script": "install.sh",
+   "interactive": false,
+   "needs_sudo": true,
+   "links": [
+    {
+     "src": "auto_speed.py",
+     "dst": "klipper/klippy/extras/auto_speed.py"
+    },
+    {
+     "src": "autospeed/*.py",
+     "dst": "klipper/klippy/extras/autospeed/"
+    }
+   ],
+   "guide": "https://github.com/Anonoei/klipper_auto_speed#installation"
+  },
+  "services": [],
+  "restart": "klipper",
+  "gcode_commands": [
+   "AUTO_SPEED",
+   "AUTO_SPEED_ACCEL",
+   "AUTO_SPEED_VELOCITY",
+   "AUTO_SPEED_VALIDATE",
+   "AUTO_SPEED_GRAPH"
+  ],
+  "risk": "high",
+  "caveats": "Pushes motors until they skip; validated only on CoreXY. AUTO_SPEED_VALIDATE pattern is explicitly not crash-safe. install.sh must be run from inside the repo directory and pip-installs matplotlib into klippy-env (may require klippy-env Python upgrade). Sensorless homing needs a larger MAX_MISSED. No uninstall script; no code commits since early 2025 with open bug reports.",
+  "sources": [
+   "https://github.com/Anonoei/klipper_auto_speed",
+   "https://github.com/Anonoei/klipper_auto_speed/blob/main/install.sh"
+  ],
+  "tested": "2026-12-23"
+ },
+ {
+  "id": "klipper-motor-music",
+  "name": "Klipper Motor Music",
+  "repo": "https://github.com/petrovichest/klipper-motor-music",
+  "category": "motors",
+  "kind": "klipper-extra",
+  "summary": "Plays Bambu-style M1006 tunes, such as start and finish melodies, through the X/Y/Z stepper motors.",
+  "why": "A fun extra: audible start/finish signals on a printer without a speaker.",
+  "stars": 2,
+  "last_push": "2026-10-23",
+  "license": "GPL-3.0",
+  "status": "active",
+  "archived": false,
+  "hardware": [
+   "Cartesian printer with separate X, Y, Z motors (no CoreXY/Delta)"
+  ],
+  "requires": [],
+  "recommends": [],
+  "conflicts": [],
+  "replaces": [],
+  "touches": [
+   "klipper-extras",
+   "printer.cfg"
+  ],
+  "firmware_support": {
+   "klipper": true,
+   "kalico": null
+  },
+  "printer_cfg": "[include motor_music.cfg]",
+  "update_manager": null,
+  "install": {
+   "method": "manual",
+   "clone_dir": "~/klipper-motor-music",
+   "needs_sudo": true,
+   "guide": "https://github.com/petrovichest/klipper-motor-music#install"
+  },
+  "services": [],
+  "restart": "klipper",
+  "gcode_commands": [
+   "MOTOR_MUSIC_PLAY",
+   "MOTOR_MUSIC_TEST",
+   "MOTOR_MUSIC_CLEAR"
+  ],
+  "risk": "medium",
+  "caveats": "Experimental. CoreXY, Delta, extruder and multi-motor axes unsupported. Also copy examples/motor_music_3voice.cfg to config/motor_music.cfg and examples/tunes/*.gcode to config/tunes/. Restart the Klipper service (not RESTART) after updates. Bundled tunes are Bambu's stock sounds.",
+  "sources": [
+   "https://github.com/petrovichest/klipper-motor-music"
+  ]
+ },
+ {
+  "id": "klipper-odrive-can",
+  "name": "ODrive over CAN",
+  "repo": "https://github.com/yunyuancai/klipper-odrive-can",
+  "category": "motors",
+  "kind": "klipper-extra",
+  "summary": "Streams Klipper's planned trajectory over CAN to an ODrive servo controller, which closes the loop with its own encoder.",
+  "why": "For experimental builds with servo or linear motors that exceed what step/dir can drive.",
+  "stars": 1,
+  "last_push": "2026-09-12",
+  "license": null,
+  "status": "slow",
+  "archived": false,
+  "hardware": [
+   "ODrive controller with encoder",
+   "SocketCAN interface on the host"
+  ],
+  "requires": [],
+  "recommends": [],
+  "conflicts": [],
+  "replaces": [],
+  "touches": [
+   "klipper-extras",
+   "printer.cfg"
+  ],
+  "firmware_support": {
+   "klipper": true,
+   "kalico": null
+  },
+  "printer_cfg": "[odrive_can x_drive]\nnode_id: 0\ncan_interface: can0\nletter: x\nunit_scale: 0.001",
+  "update_manager": null,
+  "install": {
+   "method": "manual",
+   "clone_dir": "~/klipper-odrive-can",
+   "needs_sudo": true,
+   "guide": "https://github.com/yunyuancai/klipper-odrive-can#install"
+  },
+  "services": [],
+  "restart": "klipper",
+  "gcode_commands": [
+   "ODRIVE_CAN_SET",
+   "ODRIVE_CAN_MOVE",
+   "ODRIVE_CAN_HOME",
+   "ODRIVE_CAN_STATUS"
+  ],
+  "risk": "high",
+  "caveats": "Docs copy the file (cp) and bring up can0 by hand. Cannot replace a kinematic stepper: only independent axis or follower; Klipper gets no position feedback. No license, 1 star. Optional Fluidd panel script (embed/) uses sudo, installs a service and patches Fluidd index.html; do not run it automatically.",
+  "sources": [
+   "https://github.com/yunyuancai/klipper-odrive-can"
+  ]
+ },
+ {
+  "id": "klipper-phase-correction",
+  "name": "Phase Correction",
+  "repo": "https://github.com/tetsu97/klipper-phase-correction",
+  "category": "motors",
+  "kind": "klipper-extra",
+  "summary": "Measures each X/Y motor's periodic error with the accelerometer and cancels it by shifting step timing, with its own web panel.",
+  "why": "Use it against motor buzz and fine vertical banding (VFA) on walls, without flashing firmware.",
+  "stars": 194,
+  "last_push": "2026-12-18",
+  "license": "GPL-3.0",
+  "status": "active",
+  "archived": false,
+  "hardware": [
+   "Accelerometer (ADXL345, LIS2DW or similar) configured in Klipper",
+   "Trinamic drivers with SPI or UART on X/Y"
+  ],
+  "requires": [],
+  "recommends": [
+   {
+    "id": "klipper-tmc-autotune",
+    "reason": "set up drivers first, then calibrate on top"
+   },
+   {
+    "id": "klippain-shaketune",
+    "reason": "optional OFF/ON comparison in its vibration profile"
+   }
+  ],
+  "conflicts": [],
+  "replaces": [],
+  "touches": [
+   "klipper-extras",
+   "moonraker.conf",
+   "nginx",
+   "klippy-env-pip",
+   "printer.cfg"
+  ],
+  "firmware_support": {
+   "klipper": true,
+   "kalico": true
+  },
+  "printer_cfg": "[phase_correction]\nsteppers: stepper_x, stepper_y",
+  "update_manager": "[update_manager phase_correction]\ntype: git_repo\npath: ~/klipper-phase-correction\norigin: https://github.com/tetsu97/klipper-phase-correction.git\nprimary_branch: main\nchannel: stable\nmanaged_services: klipper\ninfo_tags:\n  desc=Phase correction (Klipper plugin)",
+  "install": {
+   "method": "script",
+   "clone_dir": "~/klipper-phase-correction",
+   "script": "install.sh",
+   "interactive": true,
+   "needs_sudo": true,
+   "links": [
+    {
+     "src": "phase_correction",
+     "dst": "klipper/klippy/extras/phase_correction"
+    }
+   ],
+   "guide": "https://github.com/tetsu97/klipper-phase-correction/blob/main/docs/installation.md",
+   "uninstall": "install.sh -u"
+  },
+  "services": [],
+  "restart": "klipper",
+  "gcode_commands": [
+   "PHASE_CORRECTION_CALIBRATE",
+   "PHASE_CORRECTION_VERIFY",
+   "PHASE_CORRECTION_STATUS",
+   "PHASE_CORRECTION_ENABLE",
+   "PHASE_CORRECTION_DISABLE",
+   "PHASE_CORRECTION_RESTORE"
+  ],
+  "risk": "medium",
+  "caveats": "Public test release. Needs Klipper v0.14.0+ or Kalico v2026.11+, TMC drivers with SPI/UART access, gcc and numpy. Cartesian/CoreXY only (no delta). Calibration moves fast across the whole bed; clear it. About 10x more step data to the MCU. Recalibrate after changing current/microsteps/chopper; turn CoolStep off. Interactive prompt for matplotlib (--no-matplotlib) and sudo password for the web panel (--no-panel). Refuses to install during a print. Restart the Klipper service (not just RESTART).",
+  "sources": [
+   "https://github.com/tetsu97/klipper-phase-correction",
+   "https://github.com/tetsu97/klipper-phase-correction/blob/main/install.sh"
+  ],
+  "tested": "2026-12-23",
+  "page": {
+   "title": "Phase correction",
+   "path": "/server/phase-correction/",
+   "folder": "web"
+  }
+ },
+ {
+  "id": "klipper-sensorless-homing",
+  "name": "Sensorless Homing macros",
+  "repo": "https://github.com/kyleisah/klipper_sensorless_homing",
+  "category": "motors",
+  "kind": "macros",
+  "summary": "Drop-in homing override for StallGuard homing that lowers motor current while homing, backs off and restores the run current.",
+  "why": "Use it when you switch to sensorless homing and want current reduction and back-off handled for you.",
+  "stars": 7,
+  "last_push": "2023-12-18",
+  "license": "GPL-3.0",
+  "status": "abandoned",
+  "archived": false,
+  "hardware": [
+   "TMC drivers with StallGuard",
+   "DIAG jumpers/pins wired"
+  ],
+  "requires": [],
+  "recommends": [],
+  "conflicts": [],
+  "replaces": [],
+  "touches": [
+   "printer.cfg"
+  ],
+  "firmware_support": {
+   "klipper": true,
+   "kalico": null
+  },
+  "printer_cfg": "[include Sensorless_Homing.cfg]",
+  "update_manager": null,
+  "install": {
+   "method": "manual",
+   "needs_sudo": false,
+   "guide": "https://github.com/kyleisah/klipper_sensorless_homing/blob/main/Sensorless_Homing.cfg"
+  },
+  "services": [],
+  "restart": "klipper",
+  "gcode_commands": [],
+  "risk": "medium",
+  "caveats": "No README; instructions are comments in the cfg. Defines its own [homing_override] (overrides G28), so remove other homing_override / safe_z_home. StallGuard threshold must still be tuned by hand. Only X/Y current handled on CoreXY. Unmaintained since 2023; Kalico users can use the built-in home_current instead.",
+  "sources": [
+   "https://github.com/kyleisah/klipper_sensorless_homing",
+   "https://github.com/kyleisah/klipper_sensorless_homing/blob/main/Sensorless_Homing.cfg"
+  ]
+ },
+ {
+  "id": "klipper-tmc-autotune",
+  "name": "Klipper TMC Autotune",
+  "repo": "https://github.com/andrewmcgr/klipper_tmc_autotune",
+  "category": "motors",
+  "kind": "klipper-extra",
+  "summary": "Calculates TMC driver register settings from a built-in motor database and a chosen goal (silent or performance).",
+  "why": "Use it when motors whine, run hot or you do not want to hand-tune driver registers: pick the motor model and it does the rest.",
+  "stars": 1080,
+  "last_push": "2026-12-09",
+  "license": "GPL-3.0",
+  "status": "active",
+  "archived": false,
+  "hardware": [
+   "TMC2209, TMC2240 or TMC5160 drivers (TMC2130/2208/2660 untested)"
+  ],
+  "requires": [],
+  "recommends": [],
+  "conflicts": [
+   {
+    "id": "chopper-autotune",
+    "reason": "Autotune rewrites chopper registers at every start, so chopper-autotune refuses to save on motors it manages."
+   },
+   {
+    "id": "chopper-resonance-tuner",
+    "reason": "Autotune overwrites hand-tuned chopper registers at startup."
+   }
+  ],
+  "replaces": [],
+  "touches": [
+   "klipper-extras",
+   "printer.cfg",
+   "moonraker.conf"
+  ],
+  "firmware_support": {
+   "klipper": true,
+   "kalico": true
+  },
+  "printer_cfg": "[autotune_tmc stepper_x]\nmotor: ldo-42sth48-2004mah",
+  "update_manager": "[update_manager klipper_tmc_autotune]\ntype: git_repo\nchannel: dev\npath: ~/klipper_tmc_autotune\norigin: https://github.com/andrewmcgr/klipper_tmc_autotune.git\nmanaged_services: klipper\nprimary_branch: main\ninstall_script: install.sh",
+  "install": {
+   "method": "script",
+   "clone_dir": "~/klipper_tmc_autotune",
+   "script": "install.sh",
+   "interactive": false,
+   "needs_sudo": true,
+   "links": [
+    {
+     "src": "autotune_tmc.py",
+     "dst": "klipper/klippy/extras/autotune_tmc.py"
+    },
+    {
+     "src": "motor_constants.py",
+     "dst": "klipper/klippy/extras/motor_constants.py"
+    },
+    {
+     "src": "motor_database.cfg",
+     "dst": "klipper/klippy/extras/motor_database.cfg"
+    }
+   ],
+   "guide": "https://github.com/andrewmcgr/klipper_tmc_autotune#installation"
+  },
+  "services": [],
+  "restart": "klipper",
+  "gcode_commands": [
+   "AUTOTUNE_TMC"
+  ],
+  "risk": "medium",
+  "caveats": "Documented as `wget -O - .../install.sh | bash`; script uses sudo and restarts Klipper. Links into klippy/plugins/ if present (Kalico). Overrides driver_* registers and StallGuard thresholds from [tmc...] sections, so sensorless homing must be re-tuned (set sgt/sg4_thrs in autotune section). Can make drivers run hotter. 'autoswitch' goal is experimental. No uninstall script: remove config sections, update_manager block and folder (symlinks too). One section per motor, motor name from motor_database.cfg (custom motors via [motor_constants]).",
+  "sources": [
+   "https://github.com/andrewmcgr/klipper_tmc_autotune",
+   "https://github.com/andrewmcgr/klipper_tmc_autotune/blob/main/install.sh"
+  ],
+  "tested": "2026-12-23"
+ },
+ {
+  "id": "klipper-tmc2130-linearity-correction",
+  "name": "TMC2130 linearity correction",
+  "repo": "https://github.com/pvyleta/klipper-tmc2130-linearity-correction",
+  "category": "motors",
+  "kind": "klipper-extra",
+  "summary": "Loads a corrected microstep wave table into TMC2130 drivers, with Prusa-style tuning commands, to reduce stepper banding.",
+  "why": "Use it on TMC2130 printers (for example converted Prusa MK3) that show fine periodic banding.",
+  "stars": 0,
+  "last_push": "2025-07-19",
+  "license": null,
+  "status": "slow",
+  "archived": false,
+  "hardware": [
+   "TMC2130 drivers (SPI)"
+  ],
+  "requires": [],
+  "recommends": [],
+  "conflicts": [],
+  "replaces": [],
+  "touches": [
+   "klipper-extras",
+   "printer.cfg"
+  ],
+  "firmware_support": {
+   "klipper": true,
+   "kalico": null
+  },
+  "printer_cfg": "[tmc2130_linearity stepper_x]\nlinearity_factor: 1.0",
+  "update_manager": null,
+  "install": {
+   "method": "manual",
+   "clone_dir": "~/klipper-tmc2130-linearity-correction",
+   "needs_sudo": false,
+   "guide": "https://github.com/pvyleta/klipper-tmc2130-linearity-correction#installation"
+  },
+  "services": [],
+  "restart": "klipper",
+  "gcode_commands": [],
+  "risk": "medium",
+  "caveats": "Very small project without license or wider testing (0 stars). README says copy the file. Possible interaction with other phase/register plugins (unverified).",
+  "sources": [
+   "https://github.com/pvyleta/klipper-tmc2130-linearity-correction"
+  ]
+ },
+ {
+  "id": "motors-sync",
+  "name": "Motors Sync",
+  "repo": "https://github.com/MRX8024/motors-sync",
+  "category": "motors",
+  "kind": "klipper-extra",
+  "summary": "Aligns two motors that share a belt (AWD or dual motor) using an accelerometer or encoder.",
+  "why": "Use it on AWD machines where mismatched motors fight each other and twist the gantry.",
+  "stars": 147,
+  "last_push": "2026-12-06",
+  "license": "GPL-3.0",
+  "status": "active",
+  "archived": false,
+  "hardware": [
+   "Two motors on one belt system",
+   "ADXL345/ADXL355/ICM20948/MPU9250 or a motor encoder"
+  ],
+  "requires": [],
+  "recommends": [],
+  "conflicts": [],
+  "replaces": [],
+  "touches": [
+   "klipper-extras",
+   "moonraker.conf",
+   "apt",
+   "klippy-env-pip",
+   "printer.cfg"
+  ],
+  "firmware_support": {
+   "klipper": true,
+   "kalico": null
+  },
+  "printer_cfg": "[motors_sync]\naxes: x,y\naccel_chip: adxl345",
+  "update_manager": "[update_manager motors-sync]\ntype: git_repo\npath: ~/motors-sync\norigin: https://github.com/MRX8024/motors-sync.git\nprimary_branch: main\nmanaged_services: klipper\nvirtualenv: ~/klippy-env/\nrequirements: wiki/requirements.txt\nsystem_dependencies: wiki/packages.json",
+  "install": {
+   "method": "script",
+   "clone_dir": "~/motors-sync",
+   "script": "install.sh",
+   "interactive": true,
+   "needs_sudo": true,
+   "links": [
+    {
+     "src": "motors_sync.py",
+     "dst": "klipper/klippy/extras/motors_sync.py"
+    }
+   ],
+   "guide": "https://github.com/MRX8024/motors-sync/blob/main/install.sh"
+  },
+  "services": [],
+  "restart": "klipper",
+  "gcode_commands": [
+   "SYNC_MOTORS",
+   "SYNC_MOTORS_CALIBRATE",
+   "SYNC_MOTORS_STATS"
+  ],
+  "risk": "medium",
+  "caveats": "Only useful with two motors per belt loop. CoreXY and bed-slinger cartesian only. Low-rate accelerometers not recommended (use adxl345, adxl355, icm20948, mpu9250). Installer asks y/n for the updater, installs apt packages (libatlas-base-dev missing on trixie) and pip packages (numpy, matplotlib, scipy) in klippy-env. No uninstaller.",
+  "sources": [
+   "https://github.com/MRX8024/motors-sync",
+   "https://github.com/MRX8024/motors-sync/blob/main/wiki/EN.md"
+  ],
+  "tested": "2026-12-23"
+ },
+ {
+  "id": "print-tuning-guide",
+  "name": "Ellis TEST_SPEED macro",
+  "repo": "https://github.com/AndrewEllis93/Print-Tuning-Guide",
+  "category": "motors",
+  "kind": "macros",
+  "summary": "A single macro that runs a fast stress pattern and lets you compare stepper positions before and after to detect skipped steps.",
+  "why": "Use it to verify that your speed and acceleration settings are safe, or to diagnose layer shifts.",
+  "stars": 2159,
+  "last_push": "2025-03-14",
+  "license": null,
+  "status": "slow",
+  "archived": false,
+  "hardware": [],
+  "requires": [],
+  "recommends": [],
+  "conflicts": [],
+  "replaces": [],
+  "touches": [
+   "printer.cfg"
+  ],
+  "firmware_support": {
+   "klipper": true,
+   "kalico": null
+  },
+  "printer_cfg": "[gcode_macro TEST_SPEED]  # copy from macros/TEST_SPEED.cfg",
+  "update_manager": null,
+  "install": {
+   "method": "config-only",
+   "interactive": false,
+   "needs_sudo": false,
+   "guide": "https://ellis3dp.com/Print-Tuning-Guide/articles/determining_max_speeds_accels.html"
+  },
+  "services": [],
+  "restart": "klipper",
+  "gcode_commands": [
+   "TEST_SPEED"
+  ],
+  "risk": "medium",
+  "caveats": "Manual evaluation: compare GET_POSITION output (more than one full step difference = skipping). Moves fast near the axis limits; runs G28 and QUAD_GANTRY_LEVEL if configured. Separate TEST_SPEED_DELTA.cfg for deltas. Repo has no license, so fetch from source instead of redistributing.",
+  "sources": [
+   "https://github.com/AndrewEllis93/Print-Tuning-Guide/blob/main/macros/TEST_SPEED.cfg",
+   "https://github.com/AndrewEllis93/Print-Tuning-Guide/blob/main/articles/determining_max_speeds_accels.md"
+  ],
+  "tested": "2026-12-23"
+ },
+ {
+  "id": "tmc-4671",
+  "name": "TMC4671 closed-loop servo driver",
+  "repo": "https://github.com/andrewmcgr/tmc-4671",
+  "category": "motors",
+  "kind": "klipper-extra",
+  "summary": "Adds TMC4671 field-oriented closed-loop driver boards to Klipper for stepper, BLDC and DC motors with encoders.",
+  "why": "For advanced builders who want true closed-loop motors that correct position instead of losing steps.",
+  "stars": 41,
+  "last_push": "2026-07-28",
+  "license": "GPL-3.0",
+  "status": "active",
+  "archived": false,
+  "hardware": [
+   "TMC4671 board (OpenFFBoard kit or Ouroboros for steppers; TMC4671+TMC6100-BOB BLDC only)",
+   "motor encoder",
+   "hardware SPI",
+   "brake resistors"
+  ],
+  "requires": [],
+  "recommends": [],
+  "conflicts": [],
+  "replaces": [],
+  "touches": [
+   "klipper-extras",
+   "printer.cfg",
+   "moonraker.conf",
+   "mcu-firmware"
+  ],
+  "firmware_support": {
+   "klipper": true,
+   "kalico": true
+  },
+  "printer_cfg": "[tmc4671 stepper_x]\ncs_pin: tmcx:PA4\nspi_bus: spi1\nrun_current: 3.54\nfoc_motor_type: 2\nfoc_n_pole_pairs: 50  # see README for full required options",
+  "update_manager": "[update_manager tmc-4671]\ntype: git_repo\nchannel: dev\npath: ~/tmc-4671\norigin: https://github.com/andrewmcgr/tmc-4671.git\nmanaged_services: klipper\nprimary_branch: main\ninstall_script: install.sh",
+  "install": {
+   "method": "script",
+   "clone_dir": "~/tmc-4671",
+   "script": "install.sh",
+   "interactive": false,
+   "needs_sudo": true,
+   "links": [
+    {
+     "src": "tmc4671.py",
+     "dst": "klipper/klippy/extras/tmc4671.py"
+    },
+    {
+     "src": "tmc4671_regs.py",
+     "dst": "klipper/klippy/extras/tmc4671_regs.py"
+    },
+    {
+     "src": "tmc4671_biquad.py",
+     "dst": "klipper/klippy/extras/tmc4671_biquad.py"
+    },
+    {
+     "src": "tmc4671_temperature_sensor.py",
+     "dst": "klipper/klippy/extras/tmc4671_temperature_sensor.py"
+    },
+    {
+     "src": "tmc4671_profiles.py",
+     "dst": "klipper/klippy/extras/tmc4671_profiles.py"
+    },
+    {
+     "src": "foc_motor.py",
+     "dst": "klipper/klippy/extras/foc_motor.py"
+    },
+    {
+     "src": "tmc4671_board.py",
+     "dst": "klipper/klippy/extras/tmc4671_board.py"
+    }
+   ],
+   "guide": "https://github.com/andrewmcgr/tmc-4671#klipper-installation"
+  },
+  "services": [],
+  "restart": "klipper",
+  "gcode_commands": [
+   "TMC_TUNE_PID",
+   "TMC_TUNE_MOTION_PID",
+   "TMC_MEASURE_IMPEDANCE",
+   "TMC_DEBUG_MOTOR"
+  ],
+  "risk": "high",
+  "caveats": "Self-described beta, lightly tested, setup not user friendly. Wrong config can damage motors or boards. Extra MCU firmware needed on the driver board. No uninstall script.",
+  "sources": [
+   "https://github.com/andrewmcgr/tmc-4671",
+   "https://github.com/andrewmcgr/tmc-4671/blob/main/install.sh"
+  ],
+  "tested": "2026-12-23"
+ }
+]

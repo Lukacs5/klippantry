@@ -1,0 +1,382 @@
+[
+ {
+  "id": "klipper-toolchanger",
+  "name": "klipper-toolchanger (viesturz)",
+  "repo": "https://github.com/viesturz/klipper-toolchanger",
+  "category": "toolchanger",
+  "kind": "klipper-extra",
+  "summary": "The core Klipper extension that drives tool changers: tool pick-up and drop-off, per-tool offsets, tool detection and contact-probe offset calibration.",
+  "why": "Needed when your printer physically swaps toolheads and Klipper has to manage picking them up, parking them and applying offsets.",
+  "stars": 206,
+  "last_push": "2026-04-07",
+  "license": "GPL-3.0",
+  "status": "active",
+  "archived": false,
+  "hardware": [
+   "tool changer mechanics with docks"
+  ],
+  "requires": [],
+  "recommends": [],
+  "conflicts": [
+   {
+    "id": "klipper-toolchanger-easy",
+    "reason": "fork that links modules with the same file names into klippy/extras"
+   },
+   {
+    "id": "ktc",
+    "reason": "alternative toolchanger framework; use only one"
+   }
+  ],
+  "replaces": [],
+  "touches": [
+   "klipper-extras",
+   "printer.cfg",
+   "moonraker.conf"
+  ],
+  "firmware_support": {
+   "klipper": true,
+   "kalico": null
+  },
+  "printer_cfg": null,
+  "update_manager": "[update_manager klipper-toolchanger]\ntype: git_repo\nchannel: dev\npath: ~/klipper-toolchanger\norigin: https://github.com/viesturz/klipper-toolchanger.git\nmanaged_services: klipper\nprimary_branch: main",
+  "install": {
+   "method": "script",
+   "clone_dir": "~/klipper-toolchanger",
+   "script": "install.sh",
+   "interactive": false,
+   "needs_sudo": true,
+   "links": [
+    {
+     "src": "klipper/extras/*.py",
+     "dst": "klipper/klippy/extras/"
+    }
+   ],
+   "guide": "https://github.com/viesturz/klipper-toolchanger#installation"
+  },
+  "services": [],
+  "restart": "klipper",
+  "gcode_commands": [
+   "INITIALIZE_TOOLCHANGER",
+   "SELECT_TOOL",
+   "UNSELECT_TOOL",
+   "ASSIGN_TOOL",
+   "SET_TOOL_TEMPERATURE",
+   "TEST_TOOL_DOCKING"
+  ],
+  "risk": "high",
+  "caveats": "Official one-liner is wget|bash; the script restarts Klipper with sudo. New module files added by updates are not linked until install.sh is run again. Breaking changes happen (tool.detection_pin inverted in 2026.2.8; tool offsets no longer use gcode offset since 2025.12.26). Wrong dock positions can crash the gantry. No uninstall script (remove symlinks by hand). Add macros.cfg from the repo to the printer config.",
+  "sources": [
+   "https://github.com/viesturz/klipper-toolchanger"
+  ],
+  "tested": "2026-12-23"
+ },
+ {
+  "id": "klipper-toolchanger-easy",
+  "name": "klipper-toolchanger-easy",
+  "repo": "https://github.com/jwellman80/klipper-toolchanger-easy",
+  "category": "toolchanger",
+  "kind": "klipper-extra",
+  "summary": "A fork of klipper-toolchanger that bundles Python, macros and example configs to make StealthChanger setup much simpler.",
+  "why": "Use it when you build a StealthChanger and do not want to assemble the toolchanger configuration from scratch.",
+  "stars": 48,
+  "last_push": "2026-08-13",
+  "license": "GPL-3.0",
+  "status": "active",
+  "archived": false,
+  "hardware": [
+   "StealthChanger or compatible tool changer"
+  ],
+  "requires": [],
+  "recommends": [
+   {
+    "id": "stealthchanger",
+    "reason": "the hardware this package targets"
+   },
+   {
+    "id": "axiscope",
+    "reason": "camera-based XY offset alignment"
+   }
+  ],
+  "conflicts": [
+   {
+    "id": "klipper-toolchanger",
+    "reason": "upstream links modules with the same file names"
+   },
+   {
+    "id": "ktc",
+    "reason": "alternative toolchanger framework"
+   }
+  ],
+  "replaces": [],
+  "touches": [
+   "klipper-extras",
+   "printer.cfg",
+   "moonraker.conf",
+   "klippy-env-pip"
+  ],
+  "firmware_support": {
+   "klipper": true,
+   "kalico": null
+  },
+  "printer_cfg": "[include toolchanger/readonly-configs/toolchanger-include.cfg]",
+  "update_manager": "[update_manager klipper-toolchanger-easy]\ntype: git_repo\nchannel: dev\npath: ~/klipper-toolchanger-easy\norigin: https://github.com/jwellman80/klipper-toolchanger-easy.git\nmanaged_services: klipper\nprimary_branch: main",
+  "install": {
+   "method": "script",
+   "clone_dir": "~/klipper-toolchanger-easy",
+   "script": "install.sh",
+   "interactive": true,
+   "needs_sudo": true,
+   "links": [
+    {
+     "src": "klipper/extras/*.py",
+     "dst": "klipper/klippy/extras/"
+    }
+   ],
+   "guide": "https://github.com/jwellman80/klipper-toolchanger-easy#installation"
+  },
+  "services": [],
+  "restart": "klipper",
+  "gcode_commands": [
+   "INITIALIZE_TOOLCHANGER",
+   "SELECT_TOOL",
+   "UNSELECT_TOOL",
+   "ASSIGN_TOOL",
+   "SET_TOOL_TEMPERATURE",
+   "TEST_TOOL_DOCKING"
+  ],
+  "risk": "high",
+  "caveats": "Installer asks a 1-2 menu question (TAP per tool vs probe on shuttle). Assumes an already working printer; dock positions, homing override and PRINT_START must be edited by hand. Users upgrading from the old 'Klipper Tool Changer Easy' must follow upgrade.md. StealthChanger community docs state Kalico is not supported (secondary source, not verified in this repo).",
+  "sources": [
+   "https://github.com/jwellman80/klipper-toolchanger-easy",
+   "https://sdylewski.github.io/StealthChanger/SoftwareAndConfig/Software"
+  ],
+  "tested": "2026-12-23"
+ },
+ {
+  "id": "ktc",
+  "name": "KTC - Klipper Toolchanger Code v2",
+  "repo": "https://github.com/TypQxQ/KTC",
+  "category": "toolchanger",
+  "kind": "klipper-extra",
+  "summary": "A universal tool-changing framework with nested tool groups, standby temperatures, tool remapping and persistent statistics.",
+  "why": "Useful for unusual or layered tool changer setups that need inheritance, remapping and standby temperature handling.",
+  "stars": 83,
+  "last_push": "2025-09-07",
+  "license": "GPL-3.0",
+  "status": "slow",
+  "archived": false,
+  "hardware": [
+   "any tool changer"
+  ],
+  "requires": [],
+  "recommends": [],
+  "conflicts": [
+   {
+    "id": "klipper-toolchanger",
+    "reason": "both manage tool selection"
+   },
+   {
+    "id": "klipper-toolchanger-easy",
+    "reason": "both manage tool selection"
+   }
+  ],
+  "replaces": [],
+  "touches": [
+   "klipper-extras",
+   "printer.cfg",
+   "moonraker.conf"
+  ],
+  "firmware_support": {
+   "klipper": true,
+   "kalico": null
+  },
+  "printer_cfg": "[ktc_tool 0]",
+  "update_manager": "[update_manager KTC]\ntype: git_repo\npath: ~/KTC\norigin: https://github.com/TypQxQ/KTC.git\nprimary_branch: main\ninstall_script: install.sh\nmanaged_services: klipper",
+  "install": {
+   "method": "manual",
+   "guide": "https://github.com/TypQxQ/KTC"
+  },
+  "services": [],
+  "restart": "both",
+  "gcode_commands": [],
+  "risk": "high",
+  "caveats": "Its installer asks y/n and edits printer.cfg and moonraker.conf. The macros it includes define M106 and M107, so Klipper does not start next to an ordinary [fan] until you sort that out by hand. T0..Tn have to be written by you. No uninstall script.",
+  "sources": [
+   "https://github.com/TypQxQ/KTC"
+  ]
+ },
+ {
+  "id": "stealthchanger",
+  "name": "StealthChanger",
+  "repo": "https://github.com/DraftShift/StealthChanger",
+  "category": "toolchanger",
+  "kind": "docs",
+  "summary": "Open-source tool changer hardware design (CAD, STLs, wiki) for front-mount printers such as Voron.",
+  "why": "For multi-colour or multi-material printing without filament purging: a popular buildable tool changer.",
+  "stars": 1224,
+  "last_push": "2026-12-12",
+  "license": "GPL-3.0",
+  "status": "active",
+  "archived": false,
+  "hardware": [
+   "front-mount motion system printer",
+   "printed parts, docks, multiple toolheads"
+  ],
+  "requires": [
+   {
+    "id": "klipper-toolchanger-easy",
+    "reason": "software the community docs currently recommend"
+   }
+  ],
+  "recommends": [],
+  "conflicts": [],
+  "replaces": [],
+  "touches": [],
+  "firmware_support": {
+   "klipper": true,
+   "kalico": null
+  },
+  "printer_cfg": null,
+  "update_manager": null,
+  "install": {
+   "method": "manual",
+   "guide": "https://github.com/DraftShift/StealthChanger/wiki"
+  },
+  "services": [],
+  "restart": "none",
+  "gcode_commands": [],
+  "risk": "high",
+  "caveats": "Hardware and documentation only, nothing to install on the host. The recommended software fork is stated on a community docs site (sdylewski.github.io), and the klipper-toolchanger-easy README points back to the DraftShift wiki.",
+  "sources": [
+   "https://github.com/DraftShift/StealthChanger",
+   "https://sdylewski.github.io/StealthChanger/SoftwareAndConfig/Software"
+  ]
+ },
+ {
+  "id": "tapchanger",
+  "name": "TapChanger",
+  "repo": "https://github.com/viesturz/tapchanger",
+  "category": "toolchanger",
+  "kind": "docs",
+  "summary": "Voron tool changer design where the toolhead also acts as a nozzle-contact Z probe.",
+  "why": "For people who want nozzle-tap probing and tool changing in one mechanism.",
+  "stars": 905,
+  "last_push": "2025-12-31",
+  "license": "GPL-3.0",
+  "status": "slow",
+  "archived": false,
+  "hardware": [
+   "Voron 2.4 style printer",
+   "OptoTap sensor",
+   "docks and toolheads"
+  ],
+  "requires": [
+   {
+    "id": "klipper-toolchanger",
+    "reason": "software by the same author"
+   }
+  ],
+  "recommends": [],
+  "conflicts": [
+   {
+    "id": "stealthchanger",
+    "reason": "two different shuttle systems; a machine uses one"
+   }
+  ],
+  "replaces": [],
+  "touches": [],
+  "firmware_support": {
+   "klipper": true,
+   "kalico": null
+  },
+  "printer_cfg": null,
+  "update_manager": null,
+  "install": {
+   "method": "manual",
+   "guide": "https://github.com/viesturz/tapchanger#build-guide"
+  },
+  "services": [],
+  "restart": "none",
+  "gcode_commands": [],
+  "risk": "high",
+  "caveats": "Hardware project; nothing to install on the host.",
+  "sources": [
+   "https://github.com/viesturz/tapchanger"
+  ]
+ },
+ {
+  "id": "vrtx",
+  "name": "VRTX",
+  "repo": "https://github.com/Slimohan/VRTX",
+  "category": "toolchanger",
+  "kind": "ui",
+  "summary": "A tool management package on top of klipper-toolchanger with automatic XYZ offset calibration, docking macros and its own web page.",
+  "why": "Use it to stop measuring tool offsets by hand and to see and control every tool from one page.",
+  "stars": 41,
+  "last_push": "2026-12-18",
+  "license": "GPL-3.0",
+  "status": "active",
+  "archived": false,
+  "hardware": [
+   "tool changer",
+   "Nudge contact probe or upward camera",
+   "optional Z switch"
+  ],
+  "requires": [
+   {
+    "id": "klipper-toolchanger",
+    "reason": "VRTX is built on it, 2025.12.26 or newer for the default offset method"
+   }
+  ],
+  "recommends": [
+   {
+    "id": "mainsail",
+    "reason": "sidebar entry is Mainsail only"
+   }
+  ],
+  "conflicts": [],
+  "replaces": [],
+  "touches": [
+   "klipper-extras",
+   "printer.cfg",
+   "moonraker.conf",
+   "systemd",
+   "nginx"
+  ],
+  "firmware_support": {
+   "klipper": true,
+   "kalico": true
+  },
+  "printer_cfg": "[include VRTX/vrtx.cfg]",
+  "update_manager": "[update_manager vrtx]\ntype: git_repo\npath: ~/VRTX\norigin: https://github.com/Slimohan/VRTX.git\nprimary_branch: main\nmanaged_services: <set by install.sh>",
+  "install": {
+   "method": "script",
+   "clone_dir": "~/VRTX",
+   "script": "install.sh",
+   "interactive": true,
+   "needs_sudo": true,
+   "guide": "https://github.com/Slimohan/VRTX#installation",
+   "uninstall": "uninstall.sh"
+  },
+  "services": [
+   "vrtx"
+  ],
+  "restart": "klipper",
+  "gcode_commands": [
+   "VRTX_CALIBRATE",
+   "VRTX_CHECK",
+   "VRTX_SET_FILAMENT",
+   "VRTX_RESUME"
+  ],
+  "risk": "high",
+  "caveats": "Klipper refuses its tool fans next to a plain [fan]: change that to [fan_generic] first, or the installation is undone. Young project. Installer asks three questions (can be preset with CALIBRATION, CHANGER, TOOLS env vars). Edits nginx site. Needs a [save_variables] section. Users of the old version must use VRTX-Migrate, not the installer. managed_services value is computed by the installer.",
+  "sources": [
+   "https://github.com/Slimohan/VRTX"
+  ],
+  "page": {
+   "title": "VRTX",
+   "path": "/vrtx/",
+   "port": 8099
+  }
+ }
+]

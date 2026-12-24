@@ -1,0 +1,1239 @@
+[
+ {
+  "id": "acepro",
+  "name": "ACEPRO (Kobra-S1 ACE driver)",
+  "repo": "https://github.com/Kobra-S1/ACEPRO",
+  "category": "filament",
+  "kind": "klipper-extra",
+  "summary": "ACE Pro / ACE 2 Pro driver focused on Anycubic Kobra printers running Klipper, with KlipperScreen and Mainsail/Fluidd dashboards.",
+  "why": "For keeping the ACE Pro on a Kobra printer converted to mainline Klipper.",
+  "stars": 50,
+  "last_push": "2026-12-19",
+  "license": "GPL-3.0",
+  "status": "active",
+  "archived": false,
+  "hardware": [
+   "Anycubic ACE Pro / ACE 2 Pro + adapter"
+  ],
+  "requires": [],
+  "recommends": [
+   {
+    "id": "spoolman",
+    "reason": "Spool inventory server it reads and writes"
+   },
+   {
+    "id": "klipperscreen",
+    "reason": "Optional ACE panel"
+   }
+  ],
+  "conflicts": [
+   {
+    "id": "valgace",
+    "reason": "Both provide an ace driver"
+   },
+   {
+    "id": "happy-hare",
+    "reason": "Both drive tool changes"
+   },
+   {
+    "id": "afc-klipper-add-on",
+    "reason": "Both install temperature_ace.py"
+   }
+  ],
+  "replaces": [],
+  "touches": [
+   "klipper-extras",
+   "printer.cfg",
+   "moonraker.conf",
+   "klippy-env-pip"
+  ],
+  "firmware_support": {
+   "klipper": true,
+   "kalico": null
+  },
+  "printer_cfg": null,
+  "update_manager": null,
+  "install": {
+   "method": "script",
+   "clone_dir": "~/ACEPRO",
+   "script": "installer.sh",
+   "interactive": true,
+   "guide": "https://github.com/Kobra-S1/ACEPRO#-installation"
+  },
+  "services": [],
+  "restart": "klipper",
+  "gcode_commands": [],
+  "risk": "high",
+  "caveats": "Branch dev is default. Non-interactive: ./installer.sh --printer K3 --all (replaces printer.cfg, with backup). KlipperScreen component applies a core patch; Fluidd card rebuilds Fluidd. pip install pyserial into klippy-env.",
+  "sources": [
+   "https://github.com/Kobra-S1/ACEPRO#-installation"
+  ]
+ },
+ {
+  "id": "afc-klipper-add-on",
+  "name": "AFC (Automated Filament Control)",
+  "repo": "https://github.com/AFCProject/AFC-Klipper-Add-On",
+  "category": "filament",
+  "kind": "klipper-extra",
+  "summary": "Klipper add-on for Box Turtle, Night Owl and other filament changers, with lanes, runout handling and Spoolman support.",
+  "why": "For automatic colour and material changes with Box Turtle and similar units.",
+  "stars": 288,
+  "last_push": "2026-12-22",
+  "license": "GPL-3.0",
+  "status": "active",
+  "archived": false,
+  "hardware": [
+   "Box Turtle, Night Owl or another supported unit with MCU"
+  ],
+  "requires": [],
+  "recommends": [
+   {
+    "id": "spoolman",
+    "reason": "Spool inventory server it reads and writes"
+   },
+   {
+    "id": "moonraker-spoolman",
+    "reason": "Needs the [spoolman] section in Moonraker to track the active spool"
+   },
+   {
+    "id": "mainsail",
+    "reason": "README requires a web UI: Mainsail or Fluidd"
+   },
+   {
+    "id": "fluidd",
+    "reason": "Alternative web UI to Mainsail"
+   }
+  ],
+  "conflicts": [
+   {
+    "id": "happy-hare",
+    "reason": "AFC installer aborts if Happy Hare is installed"
+   },
+   {
+    "id": "valgace",
+    "reason": "Both install temperature_ace.py into klippy/extras"
+   },
+   {
+    "id": "acepro",
+    "reason": "Both install temperature_ace.py into klippy/extras"
+   }
+  ],
+  "replaces": [],
+  "touches": [
+   "klipper-extras",
+   "printer.cfg",
+   "moonraker.conf"
+  ],
+  "firmware_support": {
+   "klipper": true,
+   "kalico": true
+  },
+  "printer_cfg": "[include AFC/*.cfg]",
+  "update_manager": "[update_manager afc-software]\ntype: git_repo\npath: ~/AFC-Klipper-Add-On\norigin: https://github.com/AFCProject/AFC-Klipper-Add-On.git\nmanaged_services: klipper\nprimary_branch: main\nis_system_service: False\ninfo_tags:\n    desc=AFC Klipper Add On",
+  "install": {
+   "method": "script",
+   "clone_dir": "~/AFC-Klipper-Add-On",
+   "script": "install-afc.sh",
+   "interactive": true,
+   "needs_sudo": true,
+   "guide": "https://github.com/AFCProject/AFC-Klipper-Add-On#installation",
+   "uninstall_note": "install-afc.sh (uninstall option in the menu)"
+  },
+  "services": [],
+  "restart": "both",
+  "gcode_commands": [],
+  "risk": "high",
+  "caveats": "Menu-driven Python installer (needs a terminal). Repo moved from ArmoredTurtle to AFCProject. Re-run installer to update. Uninstall entry exists in the menu code; exact key not verified. Kalico support inferred from README attribution. Hardware calibration required. A web UI (Mainsail or Fluidd) is a stated prerequisite; either one satisfies it.",
+  "sources": [
+   "https://github.com/AFCProject/AFC-Klipper-Add-On",
+   "https://github.com/AFCProject/AFC-Klipper-Add-On/tree/main/installer"
+  ],
+  "tested": "2026-12-23"
+ },
+ {
+  "id": "filaman-system",
+  "name": "FilaMan",
+  "repo": "https://github.com/Fire-Devils/filaman-system",
+  "category": "filament",
+  "kind": "service",
+  "summary": "Alternative self-hosted filament manager with plugins, labels, drying/moisture tracking and an ESP32 NFC scale companion.",
+  "why": "When you want more inventory features than Spoolman, such as moisture status, users and plugins.",
+  "stars": 117,
+  "last_push": "2026-12-22",
+  "license": "MIT",
+  "status": "active",
+  "archived": false,
+  "hardware": [],
+  "requires": [],
+  "recommends": [],
+  "conflicts": [
+   {
+    "id": "spoolman",
+    "reason": "Two separate inventories of the same spools; pick one as the source of truth"
+   }
+  ],
+  "replaces": [],
+  "touches": [],
+  "firmware_support": {
+   "klipper": null,
+   "kalico": null
+  },
+  "printer_cfg": null,
+  "update_manager": null,
+  "install": {
+   "method": "manual",
+   "guide": "https://github.com/Fire-Devils/filaman-system#installation"
+  },
+  "services": [],
+  "restart": "none",
+  "gcode_commands": [],
+  "risk": "low",
+  "caveats": "Docker-first. Moonraker's [spoolman] component talks to Spoolman, not to FilaMan; direct Klipper usage tracking was not verified (README highlights Bambuddy). Has a Spoolman import.",
+  "sources": [
+   "https://github.com/Fire-Devils/filaman-system#installation"
+  ]
+ },
+ {
+  "id": "happy-hare",
+  "name": "Happy Hare",
+  "repo": "https://github.com/moggieuk/Happy-Hare",
+  "category": "filament",
+  "kind": "klipper-extra",
+  "summary": "Universal multi-material (MMU) driver for ERCF, Box Turtle, Tradrack, Night Owl, ViViD and many more, with Spoolman, NFC and dryer support.",
+  "why": "Drives your filament changer: tool changes, clog and runout handling, spool data.",
+  "stars": 1091,
+  "last_push": "2026-12-22",
+  "license": "GPL-3.0",
+  "status": "active",
+  "archived": false,
+  "hardware": [
+   "A supported MMU/AFC unit with its MCU",
+   "optional NFC readers: PN532, PN5180, PN7160 or RC522"
+  ],
+  "requires": [],
+  "recommends": [
+   {
+    "id": "spoolman",
+    "reason": "Spool inventory server it reads and writes"
+   },
+   {
+    "id": "moonraker-spoolman",
+    "reason": "Needs the [spoolman] section in Moonraker to track the active spool"
+   },
+   {
+    "id": "klipperscreen-happy-hare-edition",
+    "reason": "Touchscreen MMU panels"
+   }
+  ],
+  "conflicts": [
+   {
+    "id": "afc-klipper-add-on",
+    "reason": "AFC installer refuses to install when Happy Hare is present"
+   },
+   {
+    "id": "valgace",
+    "reason": "Both drive the multi-material unit and tool changes"
+   },
+   {
+    "id": "acepro",
+    "reason": "Both drive the multi-material unit and tool changes"
+   }
+  ],
+  "replaces": [],
+  "touches": [
+   "klipper-extras",
+   "printer.cfg",
+   "moonraker.conf",
+   "klippy-env-pip"
+  ],
+  "firmware_support": {
+   "klipper": true,
+   "kalico": true
+  },
+  "printer_cfg": "[mmu_server]\nenable_file_preprocessor: True\nenable_toolchange_next_pos: True\nupdate_spoolman_location: True\nspoolman_live_updates: True\n# (moonraker.conf; printer config is generated by the installer)",
+  "update_manager": "[update_manager happy-hare]\ntype: git_repo\npath: ~/Happy-Hare\norigin: https://github.com/moggieuk/Happy-Hare.git\nprimary_branch: main\nmanaged_services: klipper moonraker",
+  "install": {
+   "method": "script",
+   "clone_dir": "~/Happy-Hare",
+   "script": "install.sh",
+   "interactive": true,
+   "guide": "https://moggieuk.github.io/Happy-Hare-Doc/Installation/",
+   "uninstall": "install.sh -u"
+  },
+  "services": [],
+  "restart": "both",
+  "gcode_commands": [
+   "MMU_STATUS",
+   "MMU_SPOOLMAN",
+   "MMU_GATE_MAP",
+   "MMU_SELECT",
+   "MMU_PRELOAD",
+   "MMU_NFC_SCAN"
+  ],
+  "risk": "high",
+  "caveats": "First run opens a terminal menuconfig; must be run from the repo dir, never with sudo. v4 (current, v4.3.0 2026-12-22) is incompatible with v3 configs; v3 stays on branch v3. Hardware calibration required. NFC reading is marked beta; Bambu tags need pycryptodome and OpenPrintTag needs cbor2 in klippy-env; OpenPrintTag needs PN5180 or PN7160. Installer adds the update_manager and [mmu_server] blocks itself. Links a Moonraker component (mmu_server).",
+  "sources": [
+   "https://github.com/moggieuk/Happy-Hare",
+   "https://moggieuk.github.io/Happy-Hare-Doc/Installation/",
+   "https://github.com/moggieuk/Happy-Hare/tree/main/extras/mmu/unit/nfc"
+  ]
+ },
+ {
+  "id": "idryer-unit",
+  "name": "iDryer Unit",
+  "repo": "https://github.com/pavluchenkor/iDryer-Unit",
+  "category": "filament",
+  "kind": "firmware",
+  "summary": "Open-hardware filament dryer and storage unit whose controller can run as a Klipper MCU.",
+  "why": "For a complete buildable dryer that can show up in the printer UI.",
+  "stars": 147,
+  "last_push": "2026-10-10",
+  "license": "GPL-3.0",
+  "status": "active",
+  "archived": false,
+  "hardware": [
+   "iDryer Unit printed/assembled hardware with controller board, PTC heater (110-230 V)"
+  ],
+  "requires": [],
+  "recommends": [],
+  "conflicts": [],
+  "replaces": [],
+  "touches": [
+   "mcu-firmware",
+   "printer.cfg"
+  ],
+  "firmware_support": {
+   "klipper": true,
+   "kalico": null
+  },
+  "printer_cfg": null,
+  "update_manager": null,
+  "install": {
+   "method": "manual",
+   "guide": "https://docs.idryer.org/en/projects/idryer/unit/controller/firmware/"
+  },
+  "services": [],
+  "restart": "firmware",
+  "gcode_commands": [],
+  "risk": "high",
+  "caveats": "Mains voltage hardware. Klipper setup steps are on docs.idryer.org and were not verified here. Alternative standalone firmware exists.",
+  "sources": [
+   "https://github.com/pavluchenkor/iDryer-Unit"
+  ]
+ },
+ {
+  "id": "klipper-filament-dryer",
+  "name": "Klipper Filament Dryer",
+  "repo": "https://github.com/Turge08/klipper_filament_dryer",
+  "category": "filament",
+  "kind": "klipper-extra",
+  "summary": "Klipper extra that switches a dryer heater based on humidity or a timer, with optional venting macros.",
+  "why": "For controlling a DIY heated drybox from Klipper.",
+  "stars": 45,
+  "last_push": "2024-11-07",
+  "license": "GPL-3.0",
+  "status": "slow",
+  "archived": false,
+  "hardware": [
+   "Heater, humidity sensor (BME280/680), MCU, optional vent servo"
+  ],
+  "requires": [],
+  "recommends": [
+   {
+    "id": "klipper-humidity-sensors",
+    "reason": "Provides the sensor object"
+   }
+  ],
+  "conflicts": [],
+  "replaces": [],
+  "touches": [
+   "klipper-extras",
+   "printer.cfg",
+   "moonraker.conf"
+  ],
+  "firmware_support": {
+   "klipper": true,
+   "kalico": null
+  },
+  "printer_cfg": "[filament_dryer filament_dryer]\ninterval: 1\nsensor: dryer_sensor\nheater: dryer_heater\ntarget_humidity: 30\nauto_target_temp: 60\nmanual_target_temp: 80",
+  "update_manager": "[update_manager klipper_filament_dryer]\ntype: git_repo\npath: ~/klipper_filament_dryer\norigin: https://github.com/Turge08/klipper_filament_dryer\nis_system_service: False",
+  "install": {
+   "method": "script",
+   "clone_dir": "~/klipper_filament_dryer",
+   "script": "install.sh",
+   "interactive": false,
+   "needs_sudo": true,
+   "links": [
+    {
+     "src": "src/filament_dryer.py",
+     "dst": "klipper/klippy/extras/filament_dryer.py"
+    }
+   ],
+   "guide": "https://github.com/Turge08/klipper_filament_dryer#install",
+   "uninstall": "install.sh -u"
+  },
+  "services": [],
+  "restart": "klipper",
+  "gcode_commands": [
+   "DRY_FILAMENT",
+   "STOP_FILAMENT_DRYER",
+   "GET_FILAMENT_DRYER_INFO"
+  ],
+  "risk": "high",
+  "caveats": "Self-declared beta, last push 2024-11. Controls a mains/high-power heater: fire risk, use thermal fuses. Installer appends update_manager itself; its stop step actually calls 'systemctl start'.",
+  "sources": [
+   "https://github.com/Turge08/klipper_filament_dryer#install"
+  ],
+  "tested": "2026-12-23"
+ },
+ {
+  "id": "klipper-filament-force",
+  "name": "Filament Force runout/jam detection",
+  "repo": "https://github.com/charliemayall/klipper-filament-force",
+  "category": "filament",
+  "kind": "klipper-extra",
+  "summary": "Uses the toolhead load cell to detect filament runout and jams from extrusion force.",
+  "why": "On load-cell toolheads (mainly Bondtech INDX) that lack a separate filament sensor.",
+  "stars": 8,
+  "last_push": "2026-09-04",
+  "license": null,
+  "status": "active",
+  "archived": false,
+  "hardware": [
+   "toolhead load cell exposed to extrusion force"
+  ],
+  "requires": [],
+  "recommends": [],
+  "conflicts": [],
+  "replaces": [],
+  "touches": [
+   "klipper-extras",
+   "printer.cfg",
+   "moonraker.conf"
+  ],
+  "firmware_support": {
+   "klipper": true,
+   "kalico": true
+  },
+  "printer_cfg": "[include filament_force.cfg]",
+  "update_manager": "[update_manager filament_force]\ntype: git_repo\npath: ~/klipper-filament-force\norigin: https://github.com/charliemayall/klipper-filament-force.git\nprimary_branch: main\nmanaged_services: klipper\nis_system_service: False\npost_update_script: install.sh",
+  "install": {
+   "method": "script",
+   "clone_dir": "~/klipper-filament-force",
+   "script": "install.sh",
+   "guide": "https://github.com/charliemayall/klipper-filament-force/blob/main/README.md"
+  },
+  "services": [],
+  "restart": "klipper",
+  "gcode_commands": [
+   "FILAMENT_FORCE_CAL_OH_SHIT",
+   "FILAMENT_FORCE_TEST_RUNOUT",
+   "FILAMENT_FORCE_SET"
+  ],
+  "risk": "medium",
+  "caveats": "Niche, young. License not a recognised SPDX id. Calibration pushes filament into a cold nozzle.",
+  "sources": [
+   "https://github.com/charliemayall/klipper-filament-force",
+   "https://github.com/charliemayall/klipper-filament-force/blob/main/README.md"
+  ],
+  "tested": "2026-12-23"
+ },
+ {
+  "id": "klipper-filament-sensors",
+  "name": "Runout and motion sensors (built in)",
+  "repo": "https://github.com/Klipper3d/klipper",
+  "category": "filament",
+  "kind": "klipper-extra",
+  "summary": "Built-in Klipper support for filament switch and motion sensors that pause the print on runout or jam.",
+  "why": "So you do not come home to a printer that printed air for hours.",
+  "builtin": "klipper",
+  "license": "GPL-3.0",
+  "status": "active",
+  "archived": false,
+  "hardware": [
+   "Filament switch or encoder motion sensor (e.g. BTT SFS)"
+  ],
+  "requires": [],
+  "recommends": [],
+  "conflicts": [],
+  "replaces": [],
+  "touches": [
+   "printer.cfg"
+  ],
+  "firmware_support": {
+   "klipper": true,
+   "kalico": true
+  },
+  "printer_cfg": "[filament_motion_sensor my_sensor]\ndetection_length: 7.0\nextruder: extruder\nswitch_pin: <pin>",
+  "update_manager": null,
+  "install": {
+   "method": "config-only",
+   "interactive": false,
+   "needs_sudo": false,
+   "guide": "https://www.klipper3d.org/Config_Reference.html#filament_motion_sensor"
+  },
+  "services": [],
+  "restart": "klipper",
+  "gcode_commands": [
+   "QUERY_FILAMENT_SENSOR",
+   "SET_FILAMENT_SENSOR"
+  ],
+  "risk": "low",
+  "caveats": "Stars/dates are for the whole Klipper repo. Needs a PAUSE macro ([pause_resume]). Too small detection_length gives false triggers. Switch variant: [filament_switch_sensor name] with switch_pin.",
+  "sources": [
+   "https://www.klipper3d.org/Config_Reference.html#filament_motion_sensor"
+  ],
+  "tested": "2026-12-23"
+ },
+ {
+  "id": "klipper-filament-width-sensor",
+  "name": "Filament width sensor (built in)",
+  "repo": "https://github.com/Klipper3d/klipper",
+  "category": "filament",
+  "kind": "klipper-extra",
+  "summary": "Built-in Hall or TSL1401CL filament diameter measurement with optional flow compensation.",
+  "why": "For filament with varying diameter.",
+  "builtin": "klipper",
+  "license": "GPL-3.0",
+  "status": "active",
+  "archived": false,
+  "hardware": [
+   "Hall or TSL1401CL width sensor on two/one analog pins"
+  ],
+  "requires": [],
+  "recommends": [],
+  "conflicts": [],
+  "replaces": [],
+  "touches": [
+   "printer.cfg"
+  ],
+  "firmware_support": {
+   "klipper": true,
+   "kalico": true
+  },
+  "printer_cfg": "[hall_filament_width_sensor]\nadc1: <pin>\nadc2: <pin>",
+  "update_manager": null,
+  "install": {
+   "method": "config-only",
+   "interactive": false,
+   "needs_sudo": false,
+   "guide": "https://www.klipper3d.org/Hall_Filament_Width_Sensor.html"
+  },
+  "services": [],
+  "restart": "klipper",
+  "gcode_commands": [
+   "QUERY_FILAMENT_WIDTH",
+   "ENABLE_FILAMENT_WIDTH_SENSOR",
+   "DISABLE_FILAMENT_WIDTH_SENSOR"
+  ],
+  "risk": "medium",
+  "caveats": "Stars/dates are for the whole Klipper repo. Niche; calibration needed, see the doc for all required options.",
+  "sources": [
+   "https://www.klipper3d.org/Hall_Filament_Width_Sensor.html"
+  ],
+  "tested": "2026-12-23"
+ },
+ {
+  "id": "klipper-humidity-sensors",
+  "name": "Drybox humidity monitoring (built in)",
+  "repo": "https://github.com/Klipper3d/klipper",
+  "category": "filament",
+  "kind": "klipper-extra",
+  "summary": "Built-in temperature/humidity sensor support (BME280, SHT3x, AHT2x, HTU21D) to show drybox conditions in the web UI.",
+  "why": "To see whether stored filament is still dry, without a separate device.",
+  "builtin": "klipper",
+  "license": "GPL-3.0",
+  "status": "active",
+  "archived": false,
+  "hardware": [
+   "I2C humidity sensor wired to an MCU or Linux host"
+  ],
+  "requires": [],
+  "recommends": [],
+  "conflicts": [],
+  "replaces": [],
+  "touches": [
+   "printer.cfg"
+  ],
+  "firmware_support": {
+   "klipper": true,
+   "kalico": true
+  },
+  "printer_cfg": "[temperature_sensor drybox]\nsensor_type: BME280",
+  "update_manager": null,
+  "install": {
+   "method": "config-only",
+   "interactive": false,
+   "needs_sudo": false,
+   "guide": "https://www.klipper3d.org/Config_Reference.html#temperature-sensors"
+  },
+  "services": [],
+  "restart": "klipper",
+  "gcode_commands": [],
+  "risk": "low",
+  "caveats": "Stars/dates are for the whole Klipper repo. Add i2c_mcu/i2c_bus/i2c_address for your wiring. Humidity visibility depends on the front end.",
+  "sources": [
+   "https://www.klipper3d.org/Config_Reference.html#temperature-sensors"
+  ],
+  "tested": "2026-12-23"
+ },
+ {
+  "id": "moonraker-spoolman",
+  "name": "Spoolman link (Moonraker)",
+  "repo": "https://github.com/Arksine/moonraker",
+  "category": "filament",
+  "kind": "moonraker-component",
+  "summary": "Moonraker's built-in [spoolman] component reports used filament to Spoolman and exposes the active spool to front ends.",
+  "why": "Needed next to Spoolman so usage is counted and the active spool can be picked in the UI.",
+  "builtin": "moonraker",
+  "license": "GPL-3.0",
+  "status": "active",
+  "archived": false,
+  "hardware": [],
+  "requires": [
+   {
+    "id": "spoolman",
+    "reason": "Needs a reachable Spoolman server"
+   }
+  ],
+  "recommends": [],
+  "conflicts": [],
+  "replaces": [],
+  "touches": [
+   "moonraker.conf",
+   "printer.cfg"
+  ],
+  "firmware_support": {
+   "klipper": true,
+   "kalico": true
+  },
+  "printer_cfg": "[gcode_macro SET_ACTIVE_SPOOL]\ngcode:\n  {% if params.ID %}\n    {% set id = params.ID|int %}\n    {action_call_remote_method(\n       \"spoolman_set_active_spool\",\n       spool_id=id\n    )}\n  {% else %}\n    {action_respond_info(\"Parameter 'ID' is required\")}\n  {% endif %}\n\n[gcode_macro CLEAR_ACTIVE_SPOOL]\ngcode:\n  {action_call_remote_method(\n    \"spoolman_set_active_spool\",\n    spool_id=None\n  )}",
+  "update_manager": null,
+  "install": {
+   "method": "moonraker-only",
+   "interactive": false,
+   "needs_sudo": false,
+   "guide": "https://moonraker.readthedocs.io/en/latest/configuration/#spoolman"
+  },
+  "services": [],
+  "restart": "moonraker",
+  "gcode_commands": [
+   "SET_ACTIVE_SPOOL",
+   "CLEAR_ACTIVE_SPOOL"
+  ],
+  "risk": "low",
+  "caveats": "moonraker.conf needs: [spoolman] / server: http://<host>:7912 / sync_rate: 5. Macros are optional and are also shipped by other add-ons (duplicates override each other).",
+  "sources": [
+   "https://raw.githubusercontent.com/Arksine/moonraker/master/docs/configuration.md"
+  ],
+  "tested": "2026-12-23"
+ },
+ {
+  "id": "nfc2klipper",
+  "name": "nfc2klipper",
+  "repo": "https://github.com/bofh69/nfc2klipper",
+  "category": "filament",
+  "kind": "service",
+  "summary": "Service on the printer host that reads NFC tags with a PN532 and sets the active spool and filament, and can write tags from a web page.",
+  "why": "For picking the active spool by tapping it on a cheap PN532 wired directly to the host.",
+  "stars": 110,
+  "last_push": "2026-12-17",
+  "license": "GPL-3.0",
+  "status": "active",
+  "archived": false,
+  "hardware": [
+   "PN532 NFC reader (UART; README uses Elechouse V3 at 3.3 V)",
+   "NFC tags (NTAG etc.)"
+  ],
+  "requires": [
+   {
+    "id": "moonraker-spoolman",
+    "reason": "Needs the [spoolman] section in Moonraker to track the active spool"
+   },
+   {
+    "id": "spoolman",
+    "reason": "Spool inventory server it reads and writes"
+   }
+  ],
+  "recommends": [
+   {
+    "id": "spoolman2slicer",
+    "reason": "Adds ASSERT_ACTIVE_FILAMENT to slicer profiles"
+   }
+  ],
+  "conflicts": [],
+  "replaces": [],
+  "touches": [
+   "systemd",
+   "printer.cfg",
+   "moonraker.conf"
+  ],
+  "firmware_support": {
+   "klipper": true,
+   "kalico": null
+  },
+  "printer_cfg": "[save_variables]\n# plus the macros SET_ACTIVE_SPOOL, CLEAR_ACTIVE_SPOOL, SET_ACTIVE_FILAMENT, ASSERT_ACTIVE_FILAMENT from klipper-spoolman.cfg",
+  "update_manager": "[update_manager nfc2klipper]\ntype: git_repo\nchannel: dev\npath: ~/nfc2klipper\norigin: https://github.com/bofh69/nfc2klipper.git\nprimary_branch: main\nvirtualenv: ~/nfc2klipper/venv\nrequirements: requirements.txt\nmanaged_services: nfc2klipper\ninfo_tags:\n    desc=nfc2klipper",
+  "install": {
+   "method": "manual",
+   "clone_dir": "~/nfc2klipper",
+   "needs_sudo": true,
+   "guide": "https://github.com/bofh69/nfc2klipper#readme"
+  },
+  "services": [
+   "nfc2klipper_backend.service",
+   "nfc2klipper_api.service (optional web UI)"
+  ],
+  "restart": "klipper",
+  "gcode_commands": [
+   "SET_ACTIVE_SPOOL",
+   "CLEAR_ACTIVE_SPOOL",
+   "SET_ACTIVE_FILAMENT",
+   "ASSERT_ACTIVE_FILAMENT"
+  ],
+  "risk": "low",
+  "caveats": "No installer: create venv, pip install -r requirements.txt, copy config to ~/.config/nfc2klipper/, copy service files (hard-coded User=pi and /home/pi). Service file names are *_backend/_api while the update_manager block says managed_services: nfc2klipper. PN532 cannot read ISO15693 (OpenPrintTag). OpenTag3D support untested with real tags. nfcpy PN532 bug may need a patch. Web UI has no auth. Serial port must be enabled. Vendor tags need a Spoolman extra field nfc_id.",
+  "sources": [
+   "https://github.com/bofh69/nfc2klipper#readme"
+  ]
+ },
+ {
+  "id": "openams",
+  "name": "OpenAMS",
+  "repo": "https://github.com/OpenAMSOrg/openams",
+  "category": "filament",
+  "kind": "klipper-extra",
+  "summary": "Drives Bambu AMS units (via a Cortex Bridge board or OpenAMS boards) and other MMUs from a Klipper printer.",
+  "why": "For using a Bambu AMS with a Klipper printer.",
+  "stars": 11,
+  "last_push": "2026-12-22",
+  "license": "MIT",
+  "status": "active",
+  "archived": false,
+  "hardware": [
+   "AMS 1 / AMS 2 Pro / AMS HT with Cortex Bridge board and buffer, or AMS with OpenAMS mainboard + FPS (CAN)"
+  ],
+  "requires": [],
+  "recommends": [
+   {
+    "id": "spoolman",
+    "reason": "Spool inventory server it reads and writes"
+   }
+  ],
+  "conflicts": [],
+  "replaces": [],
+  "touches": [
+   "klipper-extras",
+   "printer.cfg",
+   "moonraker.conf",
+   "systemd",
+   "apt"
+  ],
+  "firmware_support": {
+   "klipper": true,
+   "kalico": true
+  },
+  "printer_cfg": "[include oams.cfg]",
+  "update_manager": "[update_manager openams]\ntype: git_repo\npath: ~/openams\norigin: https://github.com/OpenAMSOrg/openams.git\nprimary_branch: main\nmanaged_services: klipper moonraker",
+  "install": {
+   "method": "manual",
+   "guide": "https://github.com/OpenAMSOrg/openams/blob/main/docs/guide/install.md"
+  },
+  "services": [],
+  "restart": "both",
+  "gcode_commands": [],
+  "risk": "high",
+  "caveats": "Klipper does not start until the board UUIDs and the tag key are filled in in oams.cfg, so this needs the project's own guide and a terminal. The installer sets up Spoolman unless --no-spoolman and downloads a ~200 MB tag library unless --no-taglib-download. Fast-moving, few stars. Coexistence with Happy Hare not verified.",
+  "sources": [
+   "https://github.com/OpenAMSOrg/openams",
+   "https://github.com/OpenAMSOrg/openams/blob/main/docs/guide/install.md"
+  ]
+ },
+ {
+  "id": "roadrunner-filament-sensor",
+  "name": "Roadrunner filament sensor",
+  "repo": "https://github.com/EiNSTeiN-/roadrunner-filament-sensor",
+  "category": "filament",
+  "kind": "klipper-extra",
+  "summary": "High-resolution AS5600-based filament motion sensor that detects under-extrusion, jams and runout and measures maximum volumetric flow.",
+  "why": "When a simple runout switch is not enough and partial clogs must be caught early.",
+  "stars": 276,
+  "last_push": "2025-08-24",
+  "license": null,
+  "status": "slow",
+  "archived": false,
+  "hardware": [
+   "Self-built Roadrunner sensor (RP2040 + AS5600, printed parts)"
+  ],
+  "requires": [],
+  "recommends": [],
+  "conflicts": [],
+  "replaces": [],
+  "touches": [
+   "klipper-extras",
+   "printer.cfg",
+   "moonraker.conf",
+   "klippy-env-pip",
+   "mcu-firmware"
+  ],
+  "firmware_support": {
+   "klipper": true,
+   "kalico": null
+  },
+  "printer_cfg": "[high_resolution_filament_sensor roadrunner]\nextruder: extruder\nuart_rx_pin: P0.0\nuart_tx_pin: P0.1\npause_on_runout: False\nrotation_distance: 23.4\nunderextrusion_max_rate: 0.5\nunderextrusion_period: 5\nhysteresis_bits: 3",
+  "update_manager": "[update_manager roadrunner-filament-sensor]\ntype: git_repo\npath: ~/roadrunner-filament-sensor\norigin: https://github.com/EiNSTeiN-/roadrunner-filament-sensor.git\ninstall_script: install.sh\nprimary_branch: main\nmanaged_services: klipper",
+  "install": {
+   "method": "script",
+   "clone_dir": "~/roadrunner-filament-sensor",
+   "script": "install.sh",
+   "interactive": false,
+   "needs_sudo": true,
+   "links": [
+    {
+     "src": "klippy/extras/*.py",
+     "dst": "klipper/klippy/extras/"
+    }
+   ],
+   "guide": "https://github.com/EiNSTeiN-/roadrunner-filament-sensor#klipper-installation"
+  },
+  "services": [],
+  "restart": "klipper",
+  "gcode_commands": [
+   "CALIBRATE_FILAMENT_SENSOR_ROTATION_DISTANCE",
+   "CALIBRATE_MAX_FLOW",
+   "FILAMENT_SENSOR_MEASURE",
+   "ENABLE_NONLINEAR_EXTRUSION"
+  ],
+  "risk": "medium",
+  "caveats": "Sensor board has its own RP2040 firmware to flash. No license declared. Last push 2025-08. No uninstall script.",
+  "sources": [
+   "https://github.com/EiNSTeiN-/roadrunner-filament-sensor#klipper-installation"
+  ],
+  "tested": "2026-12-23"
+ },
+ {
+  "id": "spool2klipper",
+  "name": "spool2klipper",
+  "repo": "https://github.com/bofh69/spool2klipper",
+  "category": "filament",
+  "kind": "service",
+  "summary": "Moonraker agent that copies the active spool's Spoolman data into Klipper macros when the spool changes.",
+  "why": "When your own macros should react to the data of the loaded filament.",
+  "stars": 32,
+  "last_push": "2026-12-07",
+  "license": "GPL-3.0",
+  "status": "active",
+  "archived": false,
+  "hardware": [],
+  "requires": [
+   {
+    "id": "moonraker-spoolman",
+    "reason": "Needs the [spoolman] section in Moonraker to track the active spool"
+   },
+   {
+    "id": "spoolman",
+    "reason": "Spool inventory server it reads and writes"
+   }
+  ],
+  "recommends": [
+   {
+    "id": "spoolman2slicer",
+    "reason": "Slicer side of the same filament check workflow"
+   }
+  ],
+  "conflicts": [],
+  "replaces": [],
+  "touches": [
+   "systemd",
+   "printer.cfg",
+   "moonraker.conf"
+  ],
+  "firmware_support": {
+   "klipper": true,
+   "kalico": null
+  },
+  "printer_cfg": "[gcode_macro _SPOOLMAN_SET_FIELD_filament_id]\ngcode:\n  {% if params.VALUE %}\n    SAVE_VARIABLE VARIABLE=active_filament_id VALUE={params.VALUE|int}\n  {% endif %}",
+  "update_manager": "[update_manager spool2klipper]\ntype: git_repo\nchannel: dev\npath: ~/spool2klipper\nvirtualenv: ~/spool2klipper/venv\norigin: https://github.com/bofh69/spool2klipper.git\nprimary_branch: main\nrequirements: requirements.txt\nmanaged_services: spool2klipper\ninfo_tags:\n    desc=spool2klipper",
+  "install": {
+   "method": "manual",
+   "clone_dir": "~/spool2klipper",
+   "needs_sudo": true,
+   "guide": "https://github.com/bofh69/spool2klipper#readme"
+  },
+  "services": [
+   "spool2klipper.service"
+  ],
+  "restart": "klipper",
+  "gcode_commands": [],
+  "risk": "low",
+  "caveats": "Manual venv and service setup. Needs [save_variables] for the example macros. You write the _SPOOLMAN_SET_FIELD_<field> macros yourself.",
+  "sources": [
+   "https://github.com/bofh69/spool2klipper#readme"
+  ]
+ },
+ {
+  "id": "spoolman",
+  "name": "Spoolman",
+  "repo": "https://github.com/Donkie/Spoolman",
+  "category": "filament",
+  "kind": "service",
+  "summary": "Self-hosted filament spool inventory with a web UI, usage tracking, labels and NFC/RFID tag linking.",
+  "why": "When you want to know what filament you own and whether a spool has enough left for the next print.",
+  "stars": 3216,
+  "last_push": "2026-12-21",
+  "license": "MIT",
+  "status": "active",
+  "archived": false,
+  "hardware": [],
+  "requires": [],
+  "recommends": [
+   {
+    "id": "moonraker-spoolman",
+    "reason": "Connects Spoolman to the printer so usage is subtracted automatically"
+   }
+  ],
+  "conflicts": [],
+  "replaces": [],
+  "touches": [
+   "systemd",
+   "apt"
+  ],
+  "firmware_support": {
+   "klipper": true,
+   "kalico": true
+  },
+  "printer_cfg": null,
+  "update_manager": null,
+  "install": {
+   "method": "script",
+   "clone_dir": "~/Spoolman",
+   "download": "https://github.com/Donkie/Spoolman/releases/latest/download/spoolman.zip",
+   "script": "scripts/install.sh -systemd=yes",
+   "interactive": false,
+   "needs_sudo": true,
+   "guide": "https://github.com/Donkie/Spoolman/wiki/Installation"
+  },
+  "services": [
+   "Spoolman.service"
+  ],
+  "restart": "none",
+  "gcode_commands": [],
+  "risk": "low",
+  "caveats": "Installed from the release zip, so Moonraker does not update it. To update, move ~/Spoolman away and install again; the spools are kept in ~/.local/share/spoolman. The installer downloads uv and Python packages, which takes some minutes on a Pi. No password. Port 7912. NFC tags are linked by UID since v0.27.0, OpenPrintTag is read since v0.27.1.",
+  "sources": [
+   "https://github.com/Donkie/Spoolman/wiki/Installation",
+   "https://github.com/Donkie/Spoolman/wiki/Tag-scanners",
+   "https://github.com/Donkie/Spoolman/releases"
+  ],
+  "tested": "2026-12-23"
+ },
+ {
+  "id": "spoolman2slicer",
+  "name": "spoolman2slicer",
+  "repo": "https://github.com/bofh69/spoolman2slicer",
+  "category": "filament",
+  "kind": "script",
+  "summary": "Generates OrcaSlicer, PrusaSlicer, SuperSlicer and CrealityPrint filament profiles from Spoolman.",
+  "why": "So you do not have to enter every filament twice, in Spoolman and in the slicer.",
+  "stars": 116,
+  "last_push": "2026-03-30",
+  "license": "GPL-3.0",
+  "status": "active",
+  "archived": false,
+  "hardware": [],
+  "requires": [
+   {
+    "id": "spoolman",
+    "reason": "Spool inventory server it reads and writes"
+   }
+  ],
+  "recommends": [],
+  "conflicts": [],
+  "replaces": [],
+  "touches": [],
+  "firmware_support": {
+   "klipper": true,
+   "kalico": null
+  },
+  "printer_cfg": null,
+  "update_manager": null,
+  "install": {
+   "method": "manual",
+   "clone_dir": "~/spoolman2slicer",
+   "needs_sudo": false,
+   "guide": "https://github.com/bofh69/spoolman2slicer#installation"
+  },
+  "services": [],
+  "restart": "none",
+  "gcode_commands": [],
+  "risk": "low",
+  "caveats": "Meant to run on the PC where the slicer is, not necessarily on the printer host; also on PyPI and Docker. install.sh is a community interactive menu. Changes nothing in Klipper.",
+  "sources": [
+   "https://github.com/bofh69/spoolman2slicer#installation"
+  ]
+ },
+ {
+  "id": "spoolmanscale",
+  "name": "SpoolmanScale",
+  "repo": "https://github.com/Niko11111/SpoolmanScale",
+  "category": "filament",
+  "kind": "firmware",
+  "summary": "DIY ESP32 touchscreen scale with NFC that weighs spools, updates Spoolman or FilaMan and can set the active spool through Moonraker.",
+  "why": "When calculated remaining weight drifts from reality, or to register partly used spools accurately.",
+  "stars": 200,
+  "last_push": "2026-12-22",
+  "license": "GPL-3.0",
+  "status": "active",
+  "archived": false,
+  "hardware": [
+   "ESP32 touchscreen board",
+   "load cell with NAU7802 or HX711",
+   "PN532, or PN7160 for OpenPrintTag"
+  ],
+  "requires": [],
+  "recommends": [
+   {
+    "id": "spoolman",
+    "reason": "Spool inventory server it reads and writes"
+   },
+   {
+    "id": "filaman-system",
+    "reason": "Alternative backend"
+   }
+  ],
+  "conflicts": [],
+  "replaces": [],
+  "touches": [
+   "mcu-firmware"
+  ],
+  "firmware_support": {
+   "klipper": null,
+   "kalico": null
+  },
+  "printer_cfg": null,
+  "update_manager": null,
+  "install": {
+   "method": "manual",
+   "guide": "https://niko11111.github.io/SpoolmanScale"
+  },
+  "services": [],
+  "restart": "none",
+  "gcode_commands": [],
+  "risk": "low",
+  "caveats": "Separate device flashed by web flasher, OTA updates; nothing installed on the Klipper host. Needs a backend (Spoolman, FilaMan, BamBuddy or the hosted Spooly).",
+  "sources": [
+   "https://github.com/Niko11111/SpoolmanScale",
+   "https://niko11111.github.io/SpoolmanScale-Docs/"
+  ]
+ },
+ {
+  "id": "spoolsense-middleware",
+  "name": "SpoolSense (middleware)",
+  "repo": "https://github.com/SpoolSense/spoolsense_middleware",
+  "category": "filament",
+  "kind": "service",
+  "summary": "Host service that takes NFC scans from SpoolSense scanners over MQTT and assigns spools for single toolheads, toolchangers, AFC lanes or Happy Hare gates.",
+  "why": "For toolchangers and multi-material printers where a tap should say which spool went where.",
+  "stars": 7,
+  "last_push": "2026-12-10",
+  "license": "GPL-3.0",
+  "status": "active",
+  "archived": false,
+  "hardware": [
+   "SpoolSense scanner (ESP32 + NFC reader)"
+  ],
+  "requires": [
+   {
+    "id": "spoolsense-scanner",
+    "reason": "Provides the NFC scans"
+   },
+   {
+    "id": "mosquitto",
+    "reason": "MQTT broker between scanner and middleware"
+   }
+  ],
+  "recommends": [
+   {
+    "id": "spoolman",
+    "reason": "Spool inventory server it reads and writes"
+   },
+   {
+    "id": "moonraker-spoolman",
+    "reason": "Needs the [spoolman] section in Moonraker to track the active spool"
+   },
+   {
+    "id": "afc-klipper-add-on",
+    "reason": "Lane assignment support"
+   },
+   {
+    "id": "happy-hare",
+    "reason": "Gate assignment support"
+   }
+  ],
+  "conflicts": [],
+  "replaces": [],
+  "touches": [
+   "systemd",
+   "printer.cfg",
+   "moonraker.conf"
+  ],
+  "firmware_support": {
+   "klipper": true,
+   "kalico": null
+  },
+  "printer_cfg": null,
+  "update_manager": "[update_manager spoolsense]\ntype: git_repo\npath: ~/SpoolSense\norigin: https://github.com/SpoolSense/spoolsense_middleware.git\nprimary_branch: master\nmanaged_services: spoolsense",
+  "install": {
+   "method": "manual",
+   "clone_dir": "~/SpoolSense",
+   "needs_sudo": true,
+   "guide": "https://github.com/SpoolSense/spoolsense-installer#readme"
+  },
+  "services": [
+   "spoolsense.service"
+  ],
+  "restart": "both",
+  "gcode_commands": [
+   "ASSIGN_SPOOL",
+   "UPDATE_TAG"
+  ],
+  "risk": "low",
+  "caveats": "Interactive installer lives in a separate repo and also flashes the ESP32; manual path in docs/middleware-setup.md. MQTT broker is not installed by it. Config ~/SpoolSense/config.yaml. Installer pins latest release tag while the update_manager block follows master. Happy Hare mode needs middleware >= 1.8.6. Small user base (young project).",
+  "sources": [
+   "https://github.com/SpoolSense/spoolsense_middleware",
+   "https://github.com/SpoolSense/spoolsense-installer"
+  ]
+ },
+ {
+  "id": "spoolsense-scanner",
+  "name": "SpoolSense Scanner (ESP32 firmware)",
+  "repo": "https://github.com/SpoolSense/spoolsense_scanner",
+  "category": "filament",
+  "kind": "firmware",
+  "summary": "ESP32 NFC scanner firmware that reads OpenPrintTag, TigerTag, OpenTag3D, OpenSpool and Bambu tags, with a web UI for writing tags.",
+  "why": "For a standalone reader next to the spool holder, including OpenPrintTag reading with a PN5180.",
+  "stars": 31,
+  "last_push": "2026-12-21",
+  "license": "Apache-2.0",
+  "status": "active",
+  "archived": false,
+  "hardware": [
+   "ESP32 / S3 / C3 / C6 board",
+   "PN5180 (all formats) or PN532 / RC522 (ISO14443A only)",
+   "optional display, keypad, LED"
+  ],
+  "requires": [],
+  "recommends": [
+   {
+    "id": "spoolsense-middleware",
+    "reason": "Needed to drive Klipper"
+   },
+   {
+    "id": "spoolman",
+    "reason": "Spool inventory server it reads and writes"
+   }
+  ],
+  "conflicts": [],
+  "replaces": [],
+  "touches": [
+   "mcu-firmware"
+  ],
+  "firmware_support": {
+   "klipper": null,
+   "kalico": null
+  },
+  "printer_cfg": null,
+  "update_manager": null,
+  "install": {
+   "method": "manual",
+   "guide": "https://spoolsense.org/installation/web-flasher/"
+  },
+  "services": [],
+  "restart": "none",
+  "gcode_commands": [],
+  "risk": "low",
+  "caveats": "Flashed to the ESP32 via browser web flasher or the SpoolSense installer, not installed on the host; updates itself OTA (not via Moonraker). Without middleware it only reads/writes and syncs Spoolman.",
+  "sources": [
+   "https://github.com/SpoolSense/spoolsense_scanner",
+   "https://spoolsense.org/installation/web-flasher/"
+  ]
+ },
+ {
+  "id": "valgace",
+  "name": "ValgACE (Anycubic ACE Pro)",
+  "repo": "https://github.com/agrloki/ValgACE",
+  "category": "filament",
+  "kind": "klipper-extra",
+  "summary": "Klipper driver for the Anycubic ACE Pro 4-slot unit with drying control, RFID reading and a web dashboard.",
+  "why": "For connecting an ACE Pro to a generic Klipper printer.",
+  "stars": 40,
+  "last_push": "2026-10-16",
+  "license": "GPL-3.0",
+  "status": "active",
+  "archived": false,
+  "hardware": [
+   "Anycubic ACE Pro + USB adapter cable"
+  ],
+  "requires": [],
+  "recommends": [],
+  "conflicts": [
+   {
+    "id": "acepro",
+    "reason": "Both provide an ace driver in klippy/extras"
+   },
+   {
+    "id": "happy-hare",
+    "reason": "Both drive tool changes"
+   },
+   {
+    "id": "afc-klipper-add-on",
+    "reason": "Both install temperature_ace.py"
+   }
+  ],
+  "replaces": [],
+  "touches": [
+   "klipper-extras",
+   "printer.cfg",
+   "moonraker.conf",
+   "klippy-env-pip"
+  ],
+  "firmware_support": {
+   "klipper": true,
+   "kalico": null
+  },
+  "printer_cfg": "[include ace.cfg]",
+  "update_manager": "[update_manager ValgACE]\ntype: git_repo\npath: ~/ValgACE\nprimary_branch: main\norigin: https://github.com/agrloki/ValgACE.git\nmanaged_services: klipper",
+  "install": {
+   "method": "script",
+   "clone_dir": "~/ValgACE",
+   "script": "install.sh",
+   "interactive": false,
+   "needs_sudo": true,
+   "links": [
+    {
+     "src": "extras/ace.py",
+     "dst": "klipper/klippy/extras/ace.py"
+    },
+    {
+     "src": "extras/temperature_ace.py",
+     "dst": "klipper/klippy/extras/temperature_ace.py"
+    },
+    {
+     "src": "moonraker/ace_status.py",
+     "dst": "moonraker/moonraker/components/ace_status.py"
+    }
+   ],
+   "guide": "https://github.com/agrloki/ValgACE/blob/main/install.sh",
+   "uninstall": "install.sh -u"
+  },
+  "services": [],
+  "restart": "both",
+  "gcode_commands": [],
+  "risk": "medium",
+  "caveats": "Script must be run from the repo dir (uses $PWD). Appends [ace_status] and update_manager to moonraker.conf itself. README says the main repo is moving to GitVerse, so GitHub may lag. Docs mainly Russian, English copies exist. Uninstall leaves conf sections.",
+  "sources": [
+   "https://github.com/agrloki/ValgACE/blob/main/install.sh"
+  ],
+  "tested": "2026-12-23"
+ }
+]

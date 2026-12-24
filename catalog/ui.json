@@ -1,0 +1,797 @@
+[
+ {
+  "id": "crowsnest",
+  "name": "Crowsnest",
+  "repo": "https://github.com/mainsail-crew/crowsnest",
+  "category": "ui",
+  "kind": "service",
+  "summary": "Webcam streaming service for one or more cameras.",
+  "why": "Without it Mainsail and Fluidd usually have no live camera picture.",
+  "stars": 401,
+  "last_push": "2026-10-04",
+  "license": "GPL-3.0",
+  "status": "active",
+  "archived": false,
+  "hardware": [
+   "USB webcam or Raspberry Pi camera"
+  ],
+  "requires": [],
+  "recommends": [
+   {
+    "id": "mainsail",
+    "reason": "Camera view and config UI"
+   },
+   {
+    "id": "fluidd",
+    "reason": "Camera view"
+   }
+  ],
+  "conflicts": [],
+  "replaces": [],
+  "touches": [
+   "apt",
+   "systemd",
+   "moonraker.conf"
+  ],
+  "firmware_support": {
+   "klipper": true,
+   "kalico": null
+  },
+  "printer_cfg": null,
+  "update_manager": "[update_manager crowsnest]\ntype: git_repo\npath: ~/crowsnest\norigin: https://github.com/mainsail-crew/crowsnest.git\nprimary_branch: v5\nmanaged_services: crowsnest\nsystem_dependencies: system-dependencies.json\nvirtualenv: ~/crowsnest-env\nrequirements: requirements.txt",
+  "install": {
+   "method": "script",
+   "clone_dir": "~/crowsnest",
+   "script": "sudo tools/install.sh",
+   "interactive": true,
+   "needs_sudo": true,
+   "guide": "https://docs.mainsail.xyz/crowsnest/setup/installation",
+   "uninstall": "tools/uninstall.sh"
+  },
+  "services": [
+   "crowsnest"
+  ],
+  "restart": "moonraker",
+  "gcode_commands": [],
+  "risk": "medium",
+  "caveats": "Asks at the end whether to reboot: answer N and reboot later from the menu. Detects an old webcamd. Debian-based, Python 3.10+.",
+  "sources": [
+   "https://github.com/mainsail-crew/crowsnest"
+  ],
+  "tested": "2026-12-23"
+ },
+ {
+  "id": "cyd-klipper",
+  "name": "CYD-Klipper",
+  "repo": "https://github.com/suchmememanyskill/CYD-Klipper",
+  "category": "ui",
+  "kind": "firmware",
+  "summary": "Firmware that turns a cheap ESP32 touch display into a wireless printer status and control panel.",
+  "why": "A very cheap desk display with status, temperatures, macros and power control.",
+  "stars": 497,
+  "last_push": "2025-09-29",
+  "license": "GPL-3.0",
+  "status": "slow",
+  "archived": false,
+  "hardware": [
+   "ESP32-2432S028R or similar 'Cheap Yellow Display'"
+  ],
+  "requires": [],
+  "recommends": [],
+  "conflicts": [],
+  "replaces": [],
+  "touches": [],
+  "firmware_support": {
+   "klipper": true,
+   "kalico": null
+  },
+  "printer_cfg": null,
+  "update_manager": null,
+  "install": {
+   "method": "manual",
+   "guide": "https://suchmememanyskill.github.io/CYD-Klipper/"
+  },
+  "services": [],
+  "restart": "none",
+  "gcode_commands": [],
+  "risk": "low",
+  "caveats": "Flashed from a desktop Chrome/Edge web installer onto the display, not from the printer host. OTA updates built in.",
+  "sources": [
+   "https://github.com/suchmememanyskill/CYD-Klipper"
+  ]
+ },
+ {
+  "id": "droidklipp",
+  "name": "DroidKlipp",
+  "repo": "https://github.com/CodeMasterCody3D/DroidKlipp",
+  "category": "ui",
+  "kind": "service",
+  "summary": "Uses an old Android phone or tablet over USB as the KlipperScreen display.",
+  "why": "Reuse a spare phone instead of buying a printer screen.",
+  "stars": 60,
+  "last_push": "2026-06-27",
+  "license": "GPL-3.0",
+  "status": "slow",
+  "archived": false,
+  "hardware": [
+   "Android device",
+   "USB cable"
+  ],
+  "requires": [
+   {
+    "id": "klipperscreen",
+    "reason": "Expects ~/KlipperScreen and ~/.KlipperScreen-env"
+   }
+  ],
+  "recommends": [],
+  "conflicts": [],
+  "replaces": [],
+  "touches": [
+   "apt",
+   "systemd"
+  ],
+  "firmware_support": {
+   "klipper": true,
+   "kalico": null
+  },
+  "printer_cfg": null,
+  "update_manager": null,
+  "install": {
+   "method": "manual",
+   "clone_dir": "~/DroidKlipp",
+   "needs_sudo": true,
+   "guide": "https://github.com/CodeMasterCody3D/DroidKlipp/blob/main/README.md"
+  },
+  "services": [
+   "adb_monitor"
+  ],
+  "restart": "none",
+  "gcode_commands": [],
+  "risk": "medium",
+  "caveats": "Needs the companion APK installed by hand. Offered as a KIAUH extension; installer path not inspected.",
+  "sources": [
+   "https://github.com/CodeMasterCody3D/DroidKlipp"
+  ]
+ },
+ {
+  "id": "fluidd",
+  "name": "Fluidd",
+  "repo": "https://github.com/fluidd-core/fluidd",
+  "category": "ui",
+  "kind": "ui",
+  "summary": "Alternative browser interface for Klipper with a configurable dashboard.",
+  "why": "Choose it instead of, or next to, Mainsail if you prefer its layout.",
+  "stars": 1869,
+  "last_push": "2026-12-22",
+  "license": "GPL-3.0",
+  "status": "active",
+  "archived": false,
+  "hardware": [],
+  "requires": [],
+  "recommends": [],
+  "conflicts": [],
+  "replaces": [],
+  "touches": [
+   "nginx",
+   "moonraker.conf",
+   "apt"
+  ],
+  "firmware_support": {
+   "klipper": true,
+   "kalico": null
+  },
+  "printer_cfg": null,
+  "update_manager": "[update_manager fluidd]\ntype: web\nchannel: stable\nrepo: fluidd-core/fluidd\npath: ~/fluidd",
+  "install": {
+   "method": "manual",
+   "clone_dir": "~/fluidd",
+   "needs_sudo": true,
+   "guide": "https://github.com/fluidd-core/fluidd/blob/develop/docs/docs/features/updates.md"
+  },
+  "services": [],
+  "restart": "moonraker",
+  "gcode_commands": [],
+  "risk": "low",
+  "caveats": "Static release zip served by nginx, not a git clone (easiest route: KIAUH). Running both UIs needs different ports. No native plugin system.",
+  "sources": [
+   "https://github.com/fluidd-core/fluidd"
+  ]
+ },
+ {
+  "id": "guppyscreen",
+  "name": "Guppy Screen",
+  "repo": "https://github.com/ballaswag/guppyscreen",
+  "category": "ui",
+  "kind": "ui",
+  "summary": "Small native touch interface, popular on Creality K1-class printers.",
+  "why": "Low-memory screen UI for stock Creality hardware.",
+  "stars": 347,
+  "last_push": "2024-07-15",
+  "license": "GPL-3.0",
+  "status": "abandoned",
+  "archived": false,
+  "hardware": [
+   "touchscreen"
+  ],
+  "requires": [],
+  "recommends": [],
+  "conflicts": [
+   {
+    "id": "klipperscreen",
+    "reason": "Installer disables the KlipperScreen service"
+   },
+   {
+    "id": "helixscreen",
+    "reason": "Only one program can own the touchscreen"
+   }
+  ],
+  "replaces": [],
+  "touches": [
+   "klipper-extras",
+   "printer.cfg",
+   "systemd"
+  ],
+  "firmware_support": {
+   "klipper": true,
+   "kalico": null
+  },
+  "printer_cfg": null,
+  "update_manager": null,
+  "install": {
+   "method": "script",
+   "clone_dir": "~/guppyscreen",
+   "script": "installer-deb.sh",
+   "needs_sudo": true,
+   "guide": "https://github.com/ballaswag/guppyscreen/blob/main/README.md"
+  },
+  "services": [
+   "guppyscreen",
+   "disable_blinking_cursor"
+  ],
+  "restart": "klipper",
+  "gcode_commands": [],
+  "risk": "high",
+  "caveats": "No push since 2024-07. Debian installer adds Klipper extras, replaces/links gcode_shell_command and edits wpa_supplicant service. K1 uses installer.sh. probielodan/guppyscreen is a small maintained fork (not evaluated).",
+  "sources": [
+   "https://github.com/ballaswag/guppyscreen"
+  ],
+  "tested": "2026-12-23"
+ },
+ {
+  "id": "helixscreen",
+  "name": "HelixScreen",
+  "repo": "https://github.com/prestonbrown/helixscreen",
+  "category": "ui",
+  "kind": "ui",
+  "summary": "Newer lightweight touchscreen interface with its own screen plugins and many printer profiles.",
+  "why": "You want a modern screen UI that uses less memory than KlipperScreen.",
+  "stars": 434,
+  "last_push": "2026-12-22",
+  "license": "GPL-3.0",
+  "status": "active",
+  "archived": false,
+  "hardware": [
+   "touchscreen (800x480 or 1024x600 best tested)"
+  ],
+  "requires": [],
+  "recommends": [],
+  "conflicts": [
+   {
+    "id": "klipperscreen",
+    "reason": "The installer replaces the active screen program"
+   },
+   {
+    "id": "guppyscreen",
+    "reason": "Only one program can own the touchscreen"
+   }
+  ],
+  "replaces": [],
+  "touches": [
+   "systemd"
+  ],
+  "firmware_support": {
+   "klipper": true,
+   "kalico": null
+  },
+  "printer_cfg": null,
+  "update_manager": null,
+  "install": {
+   "method": "manual",
+   "guide": "https://github.com/prestonbrown/helixscreen/blob/main/docs/user/INSTALL.md",
+   "uninstall_note": "curl -sSL https://releases.helixscreen.org/install.sh | sh -s -- --uninstall"
+  },
+  "services": [],
+  "restart": "none",
+  "gcode_commands": [],
+  "risk": "medium",
+  "caveats": "Install: curl -sSL https://releases.helixscreen.org/install.sh | sh (--update to update). Also a KIAUH extension. Young, fast-moving project; script is downloaded from the project's own domain.",
+  "sources": [
+   "https://github.com/prestonbrown/helixscreen",
+   "https://github.com/prestonbrown/helixscreen/blob/main/README.md"
+  ]
+ },
+ {
+  "id": "klipper-btt-tft-bridge",
+  "name": "BTT TFT Bridge",
+  "repo": "https://github.com/oterek/klipper-btt-tft-bridge",
+  "category": "ui",
+  "kind": "klipper-extra",
+  "summary": "Lets a BigTreeTech TFT run in full Touch Mode on Klipper, including progress of prints started from the web UI.",
+  "why": "To keep using the BTT TFT after moving from Marlin.",
+  "stars": 12,
+  "last_push": "2026-12-20",
+  "license": "MIT",
+  "status": "active",
+  "archived": false,
+  "hardware": [
+   "BTT TFT (e.g. TFT35 E3)",
+   "USB-TTL adapter"
+  ],
+  "requires": [],
+  "recommends": [],
+  "conflicts": [],
+  "replaces": [],
+  "touches": [
+   "klipper-extras",
+   "printer.cfg"
+  ],
+  "firmware_support": {
+   "klipper": true,
+   "kalico": null
+  },
+  "printer_cfg": "[tftbridge]\ntft_device: /dev/serial/by-id/usb-XXXXXXXX\ntft_baud: 115200",
+  "update_manager": null,
+  "install": {
+   "method": "manual",
+   "clone_dir": "~/klipper-btt-tft-bridge",
+   "needs_sudo": false,
+   "guide": "https://github.com/oterek/klipper-btt-tft-bridge/blob/main/README.md"
+  },
+  "services": [],
+  "restart": "klipper",
+  "gcode_commands": [],
+  "risk": "medium",
+  "caveats": "README copies the file; no installer or update_manager. Untracked file makes Klipper report dirty unless added to .git/info/exclude. TFT config.ini must be edited on its SD card.",
+  "sources": [
+   "https://github.com/oterek/klipper-btt-tft-bridge",
+   "https://github.com/oterek/klipper-btt-tft-bridge/blob/main/README.md"
+  ]
+ },
+ {
+  "id": "klipper-wire-configurator",
+  "name": "Klipper Wire Configurator",
+  "repo": "https://github.com/SartorialGrunt0/Klipper-Wire-Configurator",
+  "category": "ui",
+  "kind": "ui",
+  "summary": "Visual config editor that shows boards and wiring as cards and connection lines, with live validation and diffs.",
+  "why": "When setting up or understanding a printer.cfg without reading it line by line.",
+  "stars": 19,
+  "last_push": "2026-12-22",
+  "license": "GPL-3.0",
+  "status": "active",
+  "archived": false,
+  "hardware": [],
+  "requires": [],
+  "recommends": [],
+  "conflicts": [],
+  "replaces": [],
+  "touches": [
+   "systemd",
+   "apt",
+   "moonraker.conf",
+   "nginx",
+   "printer.cfg"
+  ],
+  "firmware_support": {
+   "klipper": true,
+   "kalico": null
+  },
+  "printer_cfg": null,
+  "update_manager": "[update_manager klipper-wire-configurator]\ntype: git_repo\nchannel: dev\npath: ~/Klipper-Wire-Configurator\nrequirements: backend/requirements.txt\nmanaged_services: klipper-wire-configurator",
+  "install": {
+   "method": "script",
+   "clone_dir": "~/Klipper-Wire-Configurator",
+   "script": "scripts/install.sh",
+   "needs_sudo": true,
+   "guide": "https://github.com/SartorialGrunt0/Klipper-Wire-Configurator/blob/main/README.md",
+   "uninstall": "scripts/install.sh --uninstall"
+  },
+  "services": [
+   "klipper-wire-configurator"
+  ],
+  "restart": "none",
+  "gcode_commands": [],
+  "risk": "medium",
+  "caveats": "Heavy for a small host: installs Node.js (may add NodeSource repo) and builds the frontend. Port 8099. Writes live config files. Update block in README lacks an origin line in the excerpt seen; the installer writes the real one. Young.",
+  "sources": [
+   "https://github.com/SartorialGrunt0/Klipper-Wire-Configurator",
+   "https://github.com/SartorialGrunt0/Klipper-Wire-Configurator/blob/main/README.md"
+  ]
+ },
+ {
+  "id": "klipperscreen",
+  "name": "KlipperScreen",
+  "repo": "https://github.com/KlipperScreen/KlipperScreen",
+  "category": "ui",
+  "kind": "ui",
+  "summary": "Touchscreen interface that runs on the printer host.",
+  "why": "You have a screen wired to the Pi and want to control the printer without a phone or PC.",
+  "stars": 1408,
+  "last_push": "2026-12-17",
+  "license": "AGPL-3.0",
+  "status": "active",
+  "archived": false,
+  "hardware": [
+   "HDMI or DSI touchscreen"
+  ],
+  "requires": [],
+  "recommends": [],
+  "conflicts": [
+   {
+    "id": "helixscreen",
+    "reason": "Only one program can own the touchscreen"
+   },
+   {
+    "id": "guppyscreen",
+    "reason": "Only one program can own the touchscreen"
+   }
+  ],
+  "replaces": [],
+  "touches": [
+   "apt",
+   "systemd",
+   "moonraker.conf"
+  ],
+  "firmware_support": {
+   "klipper": true,
+   "kalico": null
+  },
+  "printer_cfg": null,
+  "update_manager": "[update_manager KlipperScreen]\ntype: git_repo\npath: ~/KlipperScreen\norigin: https://github.com/KlipperScreen/KlipperScreen.git\nvirtualenv: ~/.KlipperScreen-env\nrequirements: scripts/KlipperScreen-requirements.txt\nsystem_dependencies: scripts/system-dependencies.json\nmanaged_services: KlipperScreen",
+  "install": {
+   "method": "script",
+   "clone_dir": "~/KlipperScreen",
+   "script": "scripts/KlipperScreen-install.sh",
+   "interactive": true,
+   "needs_sudo": true,
+   "guide": "https://github.com/KlipperScreen/KlipperScreen/blob/master/docs/Installation.md"
+  },
+  "services": [
+   "KlipperScreen"
+  ],
+  "restart": "moonraker",
+  "gcode_commands": [],
+  "risk": "low",
+  "caveats": "Unattended: BACKEND=\"X\" SERVICE=\"Y\" NETWORK=\"Y\" START=1 ./KlipperScreen/scripts/KlipperScreen-install.sh . No uninstaller found.",
+  "sources": [
+   "https://github.com/KlipperScreen/KlipperScreen"
+  ]
+ },
+ {
+  "id": "klipperscreen-happy-hare-edition",
+  "name": "KlipperScreen - Happy Hare Edition",
+  "repo": "https://github.com/moggieuk/KlipperScreen-Happy-Hare-Edition",
+  "category": "ui",
+  "kind": "ui",
+  "summary": "Fork of KlipperScreen with dedicated MMU panels for Happy Hare.",
+  "why": "For controlling the filament changer from a touchscreen.",
+  "stars": 181,
+  "last_push": "2026-12-02",
+  "license": "AGPL-3.0",
+  "status": "active",
+  "archived": false,
+  "hardware": [
+   "KlipperScreen touchscreen"
+  ],
+  "requires": [
+   {
+    "id": "happy-hare",
+    "reason": "Panels only work with Happy Hare"
+   },
+   {
+    "id": "klipperscreen",
+    "reason": "Set up stock KlipperScreen first, then swap the folder"
+   }
+  ],
+  "recommends": [],
+  "conflicts": [
+   {
+    "id": "klipperscreen",
+    "reason": "Replaces the ~/KlipperScreen checkout"
+   }
+  ],
+  "replaces": [
+   {
+    "id": "klipperscreen",
+    "reason": "Superset fork installed in its place"
+   }
+  ],
+  "touches": [
+   "moonraker.conf",
+   "systemd"
+  ],
+  "firmware_support": {
+   "klipper": true,
+   "kalico": null
+  },
+  "printer_cfg": null,
+  "update_manager": "[update_manager KlipperScreen]\ntype: git_repo\npath: ~/KlipperScreen\norigin: https://github.com/moggieuk/KlipperScreen-Happy-Hare-Edition.git\nenv: ~/.KlipperScreen-env/bin/python\nrequirements: scripts/KlipperScreen-requirements.txt\ninstall_script: scripts/KlipperScreen-install.sh\nmanaged_services: KlipperScreen",
+  "install": {
+   "method": "manual",
+   "clone_dir": "~/KlipperScreen",
+   "needs_sudo": true,
+   "guide": "https://github.com/moggieuk/KlipperScreen-Happy-Hare-Edition#installation"
+  },
+  "services": [
+   "KlipperScreen.service (from stock KlipperScreen)"
+  ],
+  "restart": "moonraker",
+  "gcode_commands": [],
+  "risk": "medium",
+  "caveats": "Install: mv KlipperScreen KlipperScreen.orig; git clone this repo as ~/KlipperScreen; cd happy_hare; ./install_ks.sh -g <num_gates>. README wording predates Happy Hare v4; v4 compatibility not verified. The update_manager block sits in a commented-out part of the README.",
+  "sources": [
+   "https://github.com/moggieuk/KlipperScreen-Happy-Hare-Edition#installation"
+  ]
+ },
+ {
+  "id": "knomi",
+  "name": "BTT KNOMI (stock firmware)",
+  "repo": "https://github.com/bigtreetech/KNOMI",
+  "category": "ui",
+  "kind": "firmware",
+  "summary": "Official firmware and Klipper config for BIGTREETECH's small round toolhead display.",
+  "why": "For a cute animated status screen on the toolhead.",
+  "stars": 297,
+  "last_push": "2026-11-19",
+  "license": null,
+  "status": "active",
+  "archived": false,
+  "hardware": [
+   "BTT KNOMI1 or KNOMI2"
+  ],
+  "requires": [],
+  "recommends": [],
+  "conflicts": [
+   {
+    "id": "knomi_serial",
+    "reason": "alternative firmware for the same KNOMI V2"
+   }
+  ],
+  "replaces": [],
+  "touches": [
+   "printer.cfg",
+   "mcu-firmware"
+  ],
+  "firmware_support": {
+   "klipper": true,
+   "kalico": null
+  },
+  "printer_cfg": null,
+  "update_manager": null,
+  "install": {
+   "method": "manual",
+   "guide": "https://github.com/bigtreetech/KNOMI"
+  },
+  "services": [],
+  "restart": "klipper",
+  "gcode_commands": [],
+  "risk": "low",
+  "caveats": "Firmware is updated over the display's web page (OTA); add KNOMI.cfg from the repo to the Klipper config. No license file detected.",
+  "sources": [
+   "https://github.com/bigtreetech/KNOMI"
+  ]
+ },
+ {
+  "id": "knomi_serial",
+  "name": "knomi_serial",
+  "repo": "https://github.com/Vylyne/knomi_serial",
+  "category": "ui",
+  "kind": "klipper-extra",
+  "summary": "Alternative KNOMI V2 firmware that talks to the Klipper host over USB instead of WiFi, with toolchanger support.",
+  "why": "When the KNOMI's WiFi is unreliable or you run one display per tool.",
+  "stars": 1,
+  "last_push": "2026-11-13",
+  "license": "GPL-3.0",
+  "status": "active",
+  "archived": false,
+  "hardware": [
+   "BTT KNOMI V2 or similar round ESP32-S3 display, USB cable"
+  ],
+  "requires": [
+   {
+    "id": "platformio",
+    "reason": "to build and flash, or esptool with a release image"
+   }
+  ],
+  "recommends": [],
+  "conflicts": [
+   {
+    "id": "knomi",
+    "reason": "replaces the stock firmware"
+   }
+  ],
+  "replaces": [
+   {
+    "id": "knomi",
+    "reason": "alternative firmware for the same display"
+   }
+  ],
+  "touches": [
+   "klipper-extras",
+   "printer.cfg",
+   "moonraker.conf",
+   "apt",
+   "systemd",
+   "mcu-firmware"
+  ],
+  "firmware_support": {
+   "klipper": true,
+   "kalico": null
+  },
+  "printer_cfg": "[knomi_serial T0_knomi]\ndevice_id: 19aa44\ntool: T0\nheater_hotend: extruder\nheater_bed: heater_bed\npages: tool, gcode",
+  "update_manager": "[update_manager knomi_serial]\ntype: git_repo\npath: <repo clone path>\norigin: https://github.com/Vylyne/knomi_serial.git\nprimary_branch: main\nmanaged_services: <set by install.sh>",
+  "install": {
+   "method": "manual",
+   "needs_sudo": true,
+   "guide": "https://github.com/Vylyne/knomi_serial#installation"
+  },
+  "services": [
+   "knomi_serial"
+  ],
+  "restart": "both",
+  "gcode_commands": [],
+  "risk": "medium",
+  "caveats": "Very niche (1 star) but actively developed. Firmware flashing is a manual step. Installer has --no-watch and --no-root flags. No clone directory fixed in the docs.",
+  "sources": [
+   "https://github.com/Vylyne/knomi_serial"
+  ]
+ },
+ {
+  "id": "mainsail",
+  "name": "Mainsail",
+  "repo": "https://github.com/mainsail-crew/mainsail",
+  "category": "ui",
+  "kind": "ui",
+  "summary": "Popular browser interface for controlling and monitoring a Klipper printer.",
+  "why": "You want to start prints, edit configs, watch the camera and update software from a browser, without SSH.",
+  "stars": 2270,
+  "last_push": "2026-12-22",
+  "license": "GPL-3.0",
+  "status": "active",
+  "archived": false,
+  "hardware": [],
+  "requires": [],
+  "recommends": [],
+  "conflicts": [],
+  "replaces": [],
+  "touches": [
+   "nginx",
+   "moonraker.conf",
+   "apt"
+  ],
+  "firmware_support": {
+   "klipper": true,
+   "kalico": null
+  },
+  "printer_cfg": null,
+  "update_manager": "[update_manager mainsail]\ntype: web\nchannel: stable\nrepo: mainsail-crew/mainsail\npath: ~/mainsail",
+  "install": {
+   "method": "manual",
+   "clone_dir": "~/mainsail",
+   "needs_sudo": true,
+   "guide": "https://github.com/mainsail-crew/docs/blob/zensical/docs/setup/manual.md"
+  },
+  "services": [],
+  "restart": "moonraker",
+  "gcode_commands": [],
+  "risk": "low",
+  "caveats": "Static release zip served by nginx, not a git clone (easiest route: KIAUH). Running both UIs needs different ports. No native plugin system.",
+  "sources": [
+   "https://github.com/mainsail-crew/mainsail"
+  ]
+ },
+ {
+  "id": "sailhand",
+  "name": "Sailhand",
+  "repo": "https://github.com/freakydude/sailhand",
+  "category": "ui",
+  "kind": "ui",
+  "summary": "Native touchscreen interface (no browser or desktop) with Happy Hare, AFC, toolchanger and Spoolman support.",
+  "why": "As a lighter alternative to KlipperScreen on the printer display.",
+  "stars": 25,
+  "last_push": "2026-12-22",
+  "license": "GPL-3.0",
+  "status": "active",
+  "archived": false,
+  "hardware": [
+   "display, ideally 5 inch 800x480 touch"
+  ],
+  "requires": [],
+  "recommends": [
+   {
+    "id": "spoolman",
+    "reason": "spool display"
+   },
+   {
+    "id": "happy-hare",
+    "reason": "MMU screens"
+   }
+  ],
+  "conflicts": [
+   {
+    "id": "klipperscreen",
+    "reason": "both want the same display"
+   }
+  ],
+  "replaces": [],
+  "touches": [
+   "systemd",
+   "moonraker.conf"
+  ],
+  "firmware_support": {
+   "klipper": true,
+   "kalico": null
+  },
+  "printer_cfg": null,
+  "update_manager": null,
+  "install": {
+   "method": "manual",
+   "guide": "https://github.com/freakydude/sailhand/blob/main/README.md",
+   "uninstall": "scripts/uninstall.sh"
+  },
+  "services": [],
+  "restart": "none",
+  "gcode_commands": [],
+  "risk": "medium",
+  "caveats": "Install script is a release asset (bash get-sailhand.sh -m http://127.0.0.1:7125), not read. Needs Debian 12 / Bookworm / Ubuntu 22.04+. Spare-time project. Likely overlaps the UI category.",
+  "sources": [
+   "https://github.com/freakydude/sailhand",
+   "https://github.com/freakydude/sailhand/blob/main/README.md"
+  ]
+ },
+ {
+  "id": "voyager-ui",
+  "name": "Voyager UI",
+  "repo": "https://github.com/ozancs/voyager-ui",
+  "category": "ui",
+  "kind": "ui",
+  "summary": "An alternative, rearrangeable web interface that runs next to Mainsail or Fluidd.",
+  "why": "To try a customizable workspace without giving up your current UI.",
+  "stars": 34,
+  "last_push": "2026-12-22",
+  "license": "GPL-3.0",
+  "status": "active",
+  "archived": false,
+  "hardware": [],
+  "requires": [],
+  "recommends": [],
+  "conflicts": [],
+  "replaces": [],
+  "touches": [
+   "nginx",
+   "moonraker.conf",
+   "apt"
+  ],
+  "firmware_support": {
+   "klipper": true,
+   "kalico": null
+  },
+  "printer_cfg": null,
+  "update_manager": "[update_manager voyager-ui]\ntype: web\nchannel: stable\nrepo: ozancs/voyager-ui\npath: ~/voyager-ui",
+  "install": {
+   "method": "manual",
+   "needs_sudo": true,
+   "guide": "https://github.com/ozancs/voyager-ui/blob/main/README.md",
+   "uninstall": "install.sh --uninstall"
+  },
+  "services": [],
+  "restart": "moonraker",
+  "gcode_commands": [],
+  "risk": "low",
+  "caveats": "curl|bash installer with prompts; default port 1977; may add the subnet to trusted_clients (asks). Author states it is AI-assisted. Young (Sept 2026). Creality K1/Sonic Pad unsupported. Update block name/path derived from install.sh.",
+  "sources": [
+   "https://github.com/ozancs/voyager-ui",
+   "https://github.com/ozancs/voyager-ui/blob/main/README.md"
+  ]
+ }
+]

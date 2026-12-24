@@ -1,0 +1,1326 @@
+[
+ {
+  "id": "beamklipper",
+  "name": "Beam Klipper",
+  "repo": "https://github.com/utkabobr/BeamKlipper",
+  "category": "system",
+  "kind": "service",
+  "summary": "Android app that runs Klipper, Moonraker, Fluidd and Mainsail on a phone without root.",
+  "why": "Use it to reuse an old Android phone as the printer host.",
+  "stars": 183,
+  "last_push": "2025-05-22",
+  "license": "GPL-3.0",
+  "status": "slow",
+  "archived": false,
+  "hardware": [
+   "Android 5.0+ device with USB OTG"
+  ],
+  "requires": [],
+  "recommends": [],
+  "conflicts": [],
+  "replaces": [],
+  "touches": [
+   "mcu-firmware"
+  ],
+  "firmware_support": {
+   "klipper": true,
+   "kalico": null
+  },
+  "printer_cfg": null,
+  "update_manager": null,
+  "install": {
+   "method": "manual",
+   "guide": "https://github.com/utkabobr/BeamKlipper"
+  },
+  "services": [],
+  "restart": "firmware",
+  "gcode_commands": [],
+  "risk": "medium",
+  "caveats": "APK from Releases; bundled Klipper is old (MCU firmware must match, prebuilt v0.12.0). Not installable from a Klipper host.",
+  "sources": [
+   "https://github.com/utkabobr/BeamKlipper"
+  ]
+ },
+ {
+  "id": "creality",
+  "name": "Simple AF (pellcorp/creality)",
+  "repo": "https://github.com/pellcorp/creality",
+  "category": "system",
+  "kind": "firmware",
+  "summary": "Replacement Klipper environment for Creality OS printers and SBC-driven machines that requires a probe of your choice.",
+  "why": "Use it when the stock Creality software is too limiting and you are fitting a probe such as Beacon, Cartographer, Eddy or BLTouch.",
+  "stars": 128,
+  "last_push": "2026-12-22",
+  "license": null,
+  "status": "active",
+  "archived": false,
+  "hardware": [
+   "Creality K1, K1C, K1 Max, K1 SE",
+   "Creality Ender-3 V3 KE",
+   "Creality Ender-5 Max",
+   "Creality CR-10 SE",
+   "Creality Ender-3 V3",
+   "Creality Ender-3 V3 SE with Nebula Pad",
+   "Creality Ender-3 V1, V1 Pro, Neo, V2, V2 Neo with Nebula Pad",
+   "Cartesian or CoreXY printers with Raspberry Pi / Orange Pi style SBC",
+   "A supported probe (Cartographer, EddyNG, load cells, Beacon, BLTouch/CR-Touch/3D Touch, Microprobe or Klicky)"
+  ],
+  "requires": [],
+  "recommends": [],
+  "conflicts": [
+   {
+    "id": "creality-helper-script",
+    "reason": "factory reset required after using the Helper Script"
+   }
+  ],
+  "replaces": [],
+  "touches": [
+   "klipper-extras",
+   "klipper-core-patch",
+   "printer.cfg",
+   "moonraker.conf",
+   "systemd",
+   "mcu-firmware"
+  ],
+  "firmware_support": {
+   "klipper": true,
+   "kalico": true
+  },
+  "printer_cfg": null,
+  "update_manager": null,
+  "install": {
+   "method": "manual",
+   "clone_dir": "/usr/data/pellcorp",
+   "guide": "https://pellcorp.github.io/creality-wiki/getting-started/"
+  },
+  "services": [],
+  "restart": "firmware",
+  "gcode_commands": [],
+  "risk": "high",
+  "caveats": "installer.sh takes --install <probe> --mount <Mount>. Documented steps disable git SSL verification (git config --global http.sslVerify false). Uses its own Klipper/Kalico forks. Only OrcaSlicer supported. Revert path not verified (factory reset pages). touches is partly inferred from the related forks. No license detected.",
+  "sources": [
+   "https://github.com/pellcorp/creality",
+   "https://pellcorp.github.io/creality-wiki/getting-started/"
+  ]
+ },
+ {
+  "id": "creality-helper-script",
+  "name": "Creality Helper Script",
+  "repo": "https://github.com/Guilouz/Creality-Helper-Script",
+  "category": "system",
+  "kind": "script",
+  "summary": "Menu-driven script run on the printer that installs and removes extra features on rooted Creality K1 and Ender-3 V3 series firmware.",
+  "why": "Use it to add web interfaces and common extras to a Creality printer while keeping the stock system.",
+  "stars": 365,
+  "last_push": "2025-05-21",
+  "license": "GPL-3.0",
+  "status": "slow",
+  "archived": false,
+  "hardware": [
+   "Creality K1 series",
+   "Creality Ender-3 V3 series"
+  ],
+  "requires": [],
+  "recommends": [],
+  "conflicts": [
+   {
+    "id": "creality",
+    "reason": "SimpleAF requires a factory reset if the Helper Script was used"
+   }
+  ],
+  "replaces": [],
+  "touches": [
+   "klipper-extras",
+   "printer.cfg",
+   "moonraker.conf",
+   "nginx",
+   "systemd"
+  ],
+  "firmware_support": {
+   "klipper": true,
+   "kalico": null
+  },
+  "printer_cfg": null,
+  "update_manager": null,
+  "install": {
+   "method": "manual",
+   "clone_dir": "/usr/data/helper-script",
+   "needs_sudo": false,
+   "guide": "https://github.com/Guilouz/Creality-Helper-Script-Wiki/blob/main/docs/helper-script/helper-script-installation.md"
+  },
+  "services": [],
+  "restart": "both",
+  "gcode_commands": [],
+  "risk": "high",
+  "caveats": "Needs root and SSH on the printer. Minimum stock firmware: K1 1.3.3.5, KE 1.1.0.12, Ender-3 V3 1.2.1.3; factory reset advised first. Some features missing on KE. Run: sh /usr/data/helper-script/helper.sh. Removal is through its Remove menu. 'services' not enumerated.",
+  "sources": [
+   "https://github.com/Guilouz/Creality-Helper-Script",
+   "https://github.com/Guilouz/Creality-Helper-Script-Wiki"
+  ]
+ },
+ {
+  "id": "k2-improvements",
+  "name": "K2 Improvements",
+  "repo": "https://github.com/jamincollins/k2-improvements",
+  "category": "system",
+  "kind": "script",
+  "summary": "Set of per-feature installers for rooted Creality K2 printers, including Entware, updated Moonraker/Fluidd, macros and Cartographer support.",
+  "why": "Adds missing Klipper tooling to the K2; the repository is archived, so treat it as a reference.",
+  "stars": 166,
+  "last_push": "2025-04-07",
+  "license": "GPL-3.0",
+  "status": "abandoned",
+  "archived": true,
+  "hardware": [
+   "Creality K2 Plus (other K2 models not confirmed)",
+   "Cartographer probe (only for the Cartographer variant)"
+  ],
+  "requires": [],
+  "recommends": [],
+  "conflicts": [],
+  "replaces": [],
+  "touches": [
+   "klipper-extras",
+   "printer.cfg",
+   "moonraker.conf",
+   "klippy-env-pip",
+   "systemd"
+  ],
+  "firmware_support": {
+   "klipper": true,
+   "kalico": null
+  },
+  "printer_cfg": null,
+  "update_manager": null,
+  "install": {
+   "method": "manual",
+   "guide": "https://github.com/jamincollins/k2-improvements"
+  },
+  "services": [],
+  "restart": "both",
+  "gcode_commands": [],
+  "risk": "high",
+  "caveats": "Archived. Not compatible with Creality auto-calibration. Needs root; default root password set by the project should be changed. Factory reset recommended first.",
+  "sources": [
+   "https://github.com/jamincollins/k2-improvements"
+  ]
+ },
+ {
+  "id": "kiauh",
+  "name": "KIAUH",
+  "repo": "https://github.com/dw-0/kiauh",
+  "category": "system",
+  "kind": "script",
+  "summary": "Text-menu installer and updater for Klipper, Moonraker, web UIs and extensions.",
+  "why": "The usual way to set up or repair a Klipper host, but it needs a terminal.",
+  "stars": 4633,
+  "last_push": "2026-11-10",
+  "license": "GPL-3.0",
+  "status": "active",
+  "archived": false,
+  "hardware": [],
+  "requires": [],
+  "recommends": [],
+  "conflicts": [],
+  "replaces": [],
+  "touches": [
+   "apt",
+   "systemd",
+   "nginx",
+   "klipper-extras",
+   "moonraker.conf",
+   "printer.cfg"
+  ],
+  "firmware_support": {
+   "klipper": true,
+   "kalico": null
+  },
+  "printer_cfg": null,
+  "update_manager": null,
+  "install": {
+   "method": "link",
+   "clone_dir": "~/kiauh",
+   "interactive": false,
+   "needs_sudo": false,
+   "guide": "https://github.com/dw-0/kiauh/blob/master/README.md",
+   "links": []
+  },
+  "services": [],
+  "restart": "none",
+  "gcode_commands": [],
+  "risk": "medium",
+  "caveats": "Only downloaded here. Start it with ~/kiauh/kiauh.sh in the Terminal; everything in it is chosen in its own menus.",
+  "sources": [
+   "https://github.com/dw-0/kiauh"
+  ],
+  "tested": "2026-12-23"
+ },
+ {
+  "id": "klipper-backup",
+  "name": "Klipper-Backup",
+  "repo": "https://github.com/Staubgeborener/Klipper-Backup",
+  "category": "system",
+  "kind": "script",
+  "summary": "Backs up printer configs to a GitHub repository, manually or automatically.",
+  "why": "Recover settings after a dead SD card or a bad config change.",
+  "stars": 533,
+  "last_push": "2026-12-22",
+  "license": "GPL-3.0",
+  "status": "active",
+  "archived": false,
+  "hardware": [],
+  "requires": [],
+  "recommends": [
+   {
+    "id": "gcode-shell-command",
+    "reason": "Trigger a backup from a macro"
+   }
+  ],
+  "conflicts": [],
+  "replaces": [],
+  "touches": [
+   "apt",
+   "systemd",
+   "moonraker.conf"
+  ],
+  "firmware_support": {
+   "klipper": true,
+   "kalico": null
+  },
+  "printer_cfg": null,
+  "update_manager": "[update_manager klipper-backup]\ntype: git_repo\npath: ~/klipper-backup\norigin: https://github.com/Staubgeborener/klipper-backup.git\nmanaged_services: moonraker\nprimary_branch: main",
+  "install": {
+   "method": "script",
+   "clone_dir": "~/klipper-backup",
+   "script": "install.sh",
+   "interactive": true,
+   "needs_sudo": true,
+   "guide": "https://klipperbackup.xyz"
+  },
+  "services": [
+   "klipper-backup-filewatch"
+  ],
+  "restart": "moonraker",
+  "gcode_commands": [],
+  "risk": "medium",
+  "caveats": "Needs a GitHub token. Make the target repo private: configs can contain API keys/tokens. Optional services (file watch) are chosen during install. Also a KIAUH extension.",
+  "sources": [
+   "https://github.com/Staubgeborener/Klipper-Backup",
+   "https://github.com/Staubgeborener/Klipper-Backup/blob/main/install.sh"
+  ]
+ },
+ {
+  "id": "klipper-doctor",
+  "name": "Klipper Doctor",
+  "repo": "https://github.com/kd-011/klipper-doctor",
+  "category": "system",
+  "kind": "script",
+  "summary": "Reads klippy.log or printer.cfg and explains in plain English why Klipper stopped and what to try.",
+  "why": "When Klipper shuts down and the log is hard to understand.",
+  "stars": 1,
+  "last_push": "2026-12-22",
+  "license": "MIT",
+  "status": "active",
+  "archived": false,
+  "hardware": [],
+  "requires": [
+   {
+    "id": "nodejs",
+    "reason": "needs Node 18 or newer"
+   }
+  ],
+  "recommends": [],
+  "conflicts": [],
+  "replaces": [],
+  "touches": [],
+  "firmware_support": {
+   "klipper": true,
+   "kalico": null
+  },
+  "printer_cfg": null,
+  "update_manager": null,
+  "install": {
+   "method": "manual",
+   "needs_sudo": false,
+   "guide": "https://github.com/kd-011/klipper-doctor/blob/main/README.md"
+  },
+  "services": [],
+  "restart": "none",
+  "gcode_commands": [],
+  "risk": "low",
+  "caveats": "Run with npx klipper-doctor <file>; has a browser version too. English only. Young. Good candidate for a built-in diagnose button.",
+  "sources": [
+   "https://github.com/kd-011/klipper-doctor",
+   "https://github.com/kd-011/klipper-doctor/blob/main/README.md"
+  ]
+ },
+ {
+  "id": "klipper-estimator",
+  "name": "Klipper Estimator (Moonraker analysis)",
+  "repo": "https://github.com/Annex-Engineering/klipper_estimator",
+  "category": "system",
+  "kind": "moonraker-component",
+  "summary": "Recalculates print time using Klipper motion planning; Moonraker can download and run it automatically on uploaded files.",
+  "why": "Use it when slicer time estimates are consistently off.",
+  "stars": 344,
+  "last_push": "2024-04-27",
+  "license": "MIT",
+  "status": "abandoned",
+  "archived": true,
+  "hardware": [],
+  "requires": [],
+  "recommends": [],
+  "conflicts": [],
+  "replaces": [],
+  "touches": [
+   "moonraker.conf"
+  ],
+  "firmware_support": {
+   "klipper": true,
+   "kalico": null
+  },
+  "printer_cfg": null,
+  "update_manager": null,
+  "moonraker_cfg": "[analysis]\nenable_auto_analysis: True\nenable_estimator_updates: True",
+  "install": {
+   "method": "moonraker-only",
+   "interactive": false,
+   "needs_sudo": false,
+   "guide": "https://github.com/Arksine/moonraker/blob/master/docs/configuration.md"
+  },
+  "services": [],
+  "restart": "moonraker",
+  "gcode_commands": [],
+  "risk": "low",
+  "caveats": "Upstream repo is archived (read-only) but Moonraker still integrates it and downloads the binary itself. Post-processing rewrites estimate and M73 lines in the uploaded file. Needs a reasonably recent Moonraker. Delta kinematic limits not implemented.",
+  "sources": [
+   "https://github.com/Annex-Engineering/klipper_estimator",
+   "https://github.com/Arksine/moonraker/blob/master/docs/configuration.md"
+  ]
+ },
+ {
+  "id": "klipper-flsun-speeder-pad",
+  "name": "FLSUN Speeder Pad guide and configs",
+  "repo": "https://github.com/Guilouz/Klipper-Flsun-Speeder-Pad",
+  "category": "system",
+  "kind": "docs",
+  "summary": "Guide to get root on the FLSUN Speeder Pad and run official Klipper builds with improved configs.",
+  "why": "Use it when a Speeder Pad is stuck on FLSUN's slow, outdated software sources.",
+  "stars": 242,
+  "last_push": "2024-10-25",
+  "license": "GPL-3.0",
+  "status": "abandoned",
+  "archived": false,
+  "hardware": [
+   "FLSUN Speeder Pad"
+  ],
+  "requires": [],
+  "recommends": [],
+  "conflicts": [],
+  "replaces": [],
+  "touches": [
+   "printer.cfg",
+   "moonraker.conf",
+   "apt",
+   "mcu-firmware"
+  ],
+  "firmware_support": {
+   "klipper": true,
+   "kalico": null
+  },
+  "printer_cfg": null,
+  "update_manager": null,
+  "install": {
+   "method": "manual",
+   "guide": "https://github.com/Guilouz/Klipper-Flsun-Speeder-Pad/wiki"
+  },
+  "services": [],
+  "restart": "firmware",
+  "gcode_commands": [],
+  "risk": "high",
+  "caveats": "No push since late 2024; instructions may be outdated. Wiki steps not reviewed in detail.",
+  "sources": [
+   "https://github.com/Guilouz/Klipper-Flsun-Speeder-Pad"
+  ]
+ },
+ {
+  "id": "klipper-network-status",
+  "name": "Network Status",
+  "repo": "https://github.com/Primus27/klipper_network_status",
+  "category": "system",
+  "kind": "klipper-extra",
+  "summary": "Exposes IP address, Wi-Fi name and connection state to macros and LCD menus.",
+  "why": "For printers with a simple LCD where you need to see the IP address.",
+  "stars": 2,
+  "last_push": "2026-06-06",
+  "license": "GPL-3.0",
+  "status": "active",
+  "archived": false,
+  "hardware": [],
+  "requires": [],
+  "recommends": [],
+  "conflicts": [],
+  "replaces": [],
+  "touches": [
+   "klipper-extras",
+   "klippy-env-pip",
+   "printer.cfg",
+   "moonraker.conf"
+  ],
+  "firmware_support": {
+   "klipper": true,
+   "kalico": null
+  },
+  "printer_cfg": "[network_status]",
+  "update_manager": "[update_manager klipper_network_status]\ntype: git_repo\npath: ~/klipper_network_status\norigin: https://github.com/Primus27/klipper_network_status.git\nvirtualenv: ~/klippy-env\nrequirements: requirements.txt\nmanaged_services: klipper",
+  "install": {
+   "method": "script",
+   "clone_dir": "~/klipper_network_status",
+   "script": "install.sh",
+   "interactive": false,
+   "links": [
+    {
+     "src": "network_status.py",
+     "dst": "klipper/klippy/extras/network_status.py"
+    }
+   ],
+   "guide": "https://github.com/Primus27/klipper_network_status/blob/main/README.md"
+  },
+  "services": [],
+  "restart": "klipper",
+  "gcode_commands": [],
+  "risk": "low",
+  "caveats": "Small, 2 stars. No uninstaller.",
+  "sources": [
+   "https://github.com/Primus27/klipper_network_status",
+   "https://github.com/Primus27/klipper_network_status/blob/main/README.md"
+  ],
+  "tested": "2026-12-23"
+ },
+ {
+  "id": "klipper-plr",
+  "name": "klipper-plr (ankurv2k6)",
+  "repo": "https://github.com/ankurv2k6/klipper-plr",
+  "category": "system",
+  "kind": "klipper-extra",
+  "summary": "Klipper module that saves print state periodically and resumes after an interruption.",
+  "why": "Power-loss recovery as a real Klipper module; optional top endstops help restore Z.",
+  "stars": 49,
+  "last_push": "2025-02-26",
+  "license": "GPL-3.0",
+  "status": "slow",
+  "archived": false,
+  "hardware": [],
+  "requires": [],
+  "recommends": [],
+  "conflicts": [
+   {
+    "id": "yumi-plr",
+    "reason": "Two power-loss systems would fight"
+   }
+  ],
+  "replaces": [],
+  "touches": [
+   "klipper-extras",
+   "printer.cfg"
+  ],
+  "firmware_support": {
+   "klipper": true,
+   "kalico": null
+  },
+  "printer_cfg": null,
+  "update_manager": null,
+  "install": {
+   "method": "manual",
+   "guide": "https://github.com/ankurv2k6/klipper-plr/blob/main/README.md"
+  },
+  "services": [],
+  "restart": "klipper",
+  "gcode_commands": [
+   "PLR_RESUME_PRINT"
+  ],
+  "risk": "high",
+  "caveats": "Manual wget into klippy/extras, no update path, last push 2025-02. Config section is long; read README. Recovery is never guaranteed.",
+  "sources": [
+   "https://github.com/ankurv2k6/klipper-plr"
+  ]
+ },
+ {
+  "id": "klipper-ttc-fix",
+  "name": "Klipper TTC fix",
+  "repo": "https://github.com/supercrossed/klipper-ntp-control",
+  "category": "system",
+  "kind": "klipper-extra",
+  "summary": "Disables host timing disturbances (NTP slewing, CPU scaling, USB autosuspend, Wi-Fi power save) while Klipper runs.",
+  "why": "When prints fail with Timer too close or similar MCU timing errors.",
+  "stars": 1,
+  "last_push": "2026-03-13",
+  "license": null,
+  "status": "slow",
+  "archived": false,
+  "hardware": [],
+  "requires": [],
+  "recommends": [],
+  "conflicts": [],
+  "replaces": [],
+  "touches": [
+   "klipper-extras",
+   "printer.cfg",
+   "sudoers"
+  ],
+  "firmware_support": {
+   "klipper": true,
+   "kalico": null
+  },
+  "printer_cfg": "[include ttc_fix.cfg]\n[include ttc_macros.cfg]",
+  "update_manager": null,
+  "install": {
+   "method": "manual",
+   "needs_sudo": true,
+   "guide": "https://github.com/supercrossed/klipper-ntp-control/blob/master/README.md"
+  },
+  "services": [],
+  "restart": "klipper",
+  "gcode_commands": [
+   "TTC_STATUS"
+  ],
+  "risk": "high",
+  "caveats": "Installs a sudoers rule and changes host system settings; 1 star, no license, single push. Copies files (no auto update). Show only in an advanced section.",
+  "sources": [
+   "https://github.com/supercrossed/klipper-ntp-control",
+   "https://github.com/supercrossed/klipper-ntp-control/blob/master/README.md"
+  ]
+ },
+ {
+  "id": "klipper-usb-copy-gcode",
+  "name": "USB G-code Auto Copy",
+  "repo": "https://github.com/Novin3dp/Klipper-USB-Copy-gcode",
+  "category": "system",
+  "kind": "service",
+  "summary": "Copies G-code from an inserted USB stick into printer storage automatically.",
+  "why": "For users who transfer files by USB stick instead of network upload.",
+  "stars": 1,
+  "last_push": "2026-12-04",
+  "license": "MIT",
+  "status": "active",
+  "archived": false,
+  "hardware": [
+   "USB port"
+  ],
+  "requires": [],
+  "recommends": [
+   {
+    "id": "klipperscreen",
+    "reason": "progress popup"
+   },
+   {
+    "id": "helixscreen",
+    "reason": "progress popup"
+   }
+  ],
+  "conflicts": [],
+  "replaces": [],
+  "touches": [
+   "systemd",
+   "udev"
+  ],
+  "firmware_support": {
+   "klipper": true,
+   "kalico": null
+  },
+  "printer_cfg": null,
+  "update_manager": null,
+  "install": {
+   "method": "manual",
+   "needs_sudo": true,
+   "guide": "https://github.com/Novin3dp/Klipper-USB-Copy-gcode/blob/main/README.md",
+   "uninstall": "uninstall.sh"
+  },
+  "services": [
+   "usb-gcode-copy@"
+  ],
+  "restart": "none",
+  "gcode_commands": [],
+  "risk": "medium",
+  "caveats": "Written for BTT CB1 and Mellow FLY hosts; may prompt for the Klipper home dir. No update_manager. Young, 1 star.",
+  "sources": [
+   "https://github.com/Novin3dp/Klipper-USB-Copy-gcode",
+   "https://github.com/Novin3dp/Klipper-USB-Copy-gcode/blob/main/README.md"
+  ]
+ },
+ {
+  "id": "klipper-virtual-pins",
+  "name": "Virtual Pins",
+  "repo": "https://github.com/pedrolamas/klipper-virtual-pins",
+  "category": "system",
+  "kind": "klipper-extra",
+  "summary": "Adds simulated pins so features that require a pin can work without free hardware pins.",
+  "why": "When a config section demands a pin you do not have, or for testing macros.",
+  "stars": 46,
+  "last_push": "2026-12-03",
+  "license": "MIT",
+  "status": "active",
+  "archived": false,
+  "hardware": [],
+  "requires": [],
+  "recommends": [],
+  "conflicts": [],
+  "replaces": [],
+  "touches": [
+   "klipper-extras",
+   "printer.cfg"
+  ],
+  "firmware_support": {
+   "klipper": true,
+   "kalico": null
+  },
+  "printer_cfg": "[virtual_pins]",
+  "update_manager": null,
+  "install": {
+   "method": "script",
+   "clone_dir": "~/klipper-virtual-pins",
+   "script": "install.sh",
+   "interactive": false,
+   "needs_sudo": false,
+   "links": [
+    {
+     "src": "virtual_pins.py",
+     "dst": "klipper/klippy/extras/virtual_pins.py"
+    }
+   ],
+   "guide": "https://github.com/pedrolamas/klipper-virtual-pins/blob/main/README.md"
+  },
+  "services": [],
+  "restart": "klipper",
+  "gcode_commands": [],
+  "risk": "low",
+  "caveats": "Cannot simulate stepper step/dir pins. Installer adds the file to Klipper .git/info/exclude so the repo stays clean. A virtual_pins module was also under discussion for Klipper core (Dec 2026).",
+  "sources": [
+   "https://github.com/pedrolamas/klipper-virtual-pins",
+   "https://github.com/pedrolamas/klipper-virtual-pins/blob/main/README.md"
+  ],
+  "tested": "2026-12-23"
+ },
+ {
+  "id": "klippermaintenance",
+  "name": "Klipper Maintenance",
+  "repo": "https://github.com/3DCoded/KlipperMaintenance",
+  "category": "system",
+  "kind": "klipper-extra",
+  "summary": "Reminds you about maintenance based on print hours, filament used or elapsed time.",
+  "why": "So lubrication, filter changes and cleaning are not forgotten.",
+  "stars": 40,
+  "last_push": "2026-04-17",
+  "license": "GPL-3.0",
+  "status": "slow",
+  "archived": false,
+  "hardware": [],
+  "requires": [],
+  "recommends": [],
+  "conflicts": [],
+  "replaces": [],
+  "touches": [
+   "klipper-extras",
+   "printer.cfg",
+   "moonraker.conf"
+  ],
+  "firmware_support": {
+   "klipper": true,
+   "kalico": null
+  },
+  "printer_cfg": "[maintain]\n\n[maintain xyrods]\nlabel: XY smooth rods\ntrigger: print_time\nthreshold: 250\nmessage: Lubricate XY smooth rods",
+  "update_manager": "[update_manager KlipperMaintenance]\ntype: git_repo\npath: ~/KlipperMaintenance\norigin: https://github.com/3DCoded/KlipperMaintenance.git\nprimary_branch: main\nis_system_service: False\ninstall_script: install.sh",
+  "install": {
+   "method": "script",
+   "clone_dir": "~/KlipperMaintenance",
+   "script": "install.sh",
+   "interactive": false,
+   "needs_sudo": false,
+   "links": [
+    {
+     "src": "maintain.py",
+     "dst": "klipper/klippy/extras/maintain.py"
+    }
+   ],
+   "guide": "https://github.com/3DCoded/KlipperMaintenance/blob/docs/docs/install.md"
+  },
+  "services": [],
+  "restart": "klipper",
+  "gcode_commands": [
+   "MAINTAIN_STATUS",
+   "CHECK_MAINTENANCE",
+   "UPDATE_MAINTENANCE"
+  ],
+  "risk": "low",
+  "caveats": "install.sh is a hard link (ln -f); rerun it and restart Klipper after updates. Untracked file in klippy/extras can mark Klipper dirty. Console/display only, no web page.",
+  "sources": [
+   "https://github.com/3DCoded/KlipperMaintenance"
+  ],
+  "tested": "2026-12-23"
+ },
+ {
+  "id": "klippocket",
+  "name": "KlipPocket",
+  "repo": "https://github.com/Brozinga/KlipPocket",
+  "category": "system",
+  "kind": "service",
+  "summary": "Android app that turns a phone or tablet into a Klipper or Kalico host with bundled web interfaces.",
+  "why": "Use it as a maintained phone-based alternative to a Raspberry Pi.",
+  "stars": 14,
+  "last_push": "2026-11-30",
+  "license": "GPL-3.0",
+  "status": "active",
+  "archived": false,
+  "hardware": [
+   "Android 5.0+ phone or tablet",
+   "USB connection to the printer"
+  ],
+  "requires": [],
+  "recommends": [],
+  "conflicts": [],
+  "replaces": [],
+  "touches": [
+   "mcu-firmware"
+  ],
+  "firmware_support": {
+   "klipper": true,
+   "kalico": true
+  },
+  "printer_cfg": null,
+  "update_manager": null,
+  "install": {
+   "method": "manual",
+   "guide": "https://github.com/Brozinga/KlipPocket"
+  },
+  "services": [],
+  "restart": "firmware",
+  "gcode_commands": [],
+  "risk": "medium",
+  "caveats": "Small, new project (few stars). APK install, not from a Klipper host.",
+  "sources": [
+   "https://github.com/Brozinga/KlipPocket"
+  ]
+ },
+ {
+  "id": "mainsailos",
+  "name": "MainsailOS",
+  "repo": "https://github.com/mainsail-crew/MainsailOS",
+  "category": "system",
+  "kind": "firmware",
+  "summary": "Ready-made SBC image with Klipper, Moonraker, Mainsail, Crowsnest and Sonar.",
+  "why": "Use it to set up a fresh Klipper host with the least manual work.",
+  "stars": 760,
+  "last_push": "2026-11-28",
+  "license": "GPL-3.0",
+  "status": "active",
+  "archived": false,
+  "hardware": [
+   "Raspberry Pi",
+   "Orange Pi Zero 2 / Zero 3 / 3 LTS / 4 LTS (Armbian-based)"
+  ],
+  "requires": [],
+  "recommends": [],
+  "conflicts": [
+   {
+    "id": "ratos",
+    "reason": "both are complete host images"
+   }
+  ],
+  "replaces": [],
+  "touches": [
+   "systemd",
+   "apt",
+   "nginx",
+   "moonraker.conf"
+  ],
+  "firmware_support": {
+   "klipper": true,
+   "kalico": null
+  },
+  "printer_cfg": null,
+  "update_manager": null,
+  "install": {
+   "method": "manual",
+   "guide": "https://docs.mainsail.xyz/mainsailos/"
+  },
+  "services": [],
+  "restart": "none",
+  "gcode_commands": [],
+  "risk": "medium",
+  "caveats": "Full image, erases the card. MCU firmware is flashed separately.",
+  "sources": [
+   "https://github.com/mainsail-crew/MainsailOS",
+   "https://docs.mainsail.xyz/mainsailos/"
+  ]
+ },
+ {
+  "id": "moonraker-job-queue",
+  "name": "Job queue for auto-ejection (Moonraker built-in)",
+  "repo": "https://github.com/Arksine/moonraker",
+  "category": "system",
+  "kind": "moonraker-component",
+  "summary": "Queues G-code files and can start the next one automatically, with G-code run between jobs.",
+  "why": "Enables unattended batch printing on belt printers or machines that can eject parts.",
+  "builtin": "moonraker",
+  "license": "GPL-3.0",
+  "status": "active",
+  "archived": false,
+  "hardware": [
+   "belt printer or a way to clear the bed (only for automatic transition)"
+  ],
+  "requires": [],
+  "recommends": [
+   {
+    "id": "printguard",
+    "reason": "watches unattended runs"
+   }
+  ],
+  "conflicts": [],
+  "replaces": [],
+  "touches": [
+   "moonraker.conf"
+  ],
+  "firmware_support": {
+   "klipper": true,
+   "kalico": null
+  },
+  "printer_cfg": null,
+  "update_manager": null,
+  "install": {
+   "method": "manual",
+   "guide": "https://github.com/Arksine/moonraker/blob/master/docs/configuration.md"
+  },
+  "services": [],
+  "restart": "moonraker",
+  "gcode_commands": [],
+  "risk": "high",
+  "caveats": "Built into Klipper/Moonraker: nothing to clone; stars and push date are those of the host repo. automatic_transition defaults to False. Nothing verifies the bed is clear: if ejection fails the next print starts onto the old part. No maintained open-source Klipper part-ejection plugin or bed-clear check was found.",
+  "sources": [
+   "https://github.com/Arksine/moonraker/blob/master/docs/configuration.md"
+  ]
+ },
+ {
+  "id": "moonraker-neuralyzer",
+  "name": "Neuralyzer",
+  "repo": "https://github.com/mjonuschat/moonraker-neuralyzer",
+  "category": "system",
+  "kind": "moonraker-component",
+  "summary": "Automatically removes junk entries from the print history and corrects the totals.",
+  "why": "When failed starts and aborted probes distort print and filament statistics.",
+  "stars": 0,
+  "last_push": "2026-09-30",
+  "license": "GPL-3.0",
+  "status": "active",
+  "archived": false,
+  "hardware": [],
+  "requires": [],
+  "recommends": [],
+  "conflicts": [],
+  "replaces": [],
+  "touches": [
+   "moonraker-components",
+   "moonraker.conf",
+   "printer.cfg"
+  ],
+  "firmware_support": {
+   "klipper": true,
+   "kalico": null
+  },
+  "printer_cfg": null,
+  "update_manager": null,
+  "install": {
+   "method": "manual",
+   "needs_sudo": true,
+   "guide": "https://github.com/mjonuschat/moonraker-neuralyzer/blob/main/README.md"
+  },
+  "services": [],
+  "restart": "moonraker",
+  "gcode_commands": [
+   "NEURALYZER_START"
+  ],
+  "risk": "medium",
+  "caveats": "Deletes history records: start with dry-run enabled ([neuralyzer] dry run option). README passes the Moonraker path as argument. Zero stars, young. Link target inferred from component convention.",
+  "sources": [
+   "https://github.com/mjonuschat/moonraker-neuralyzer",
+   "https://github.com/mjonuschat/moonraker-neuralyzer/blob/main/README.md"
+  ]
+ },
+ {
+  "id": "moonraker-power",
+  "name": "Smart plugs and power devices (Moonraker built-in)",
+  "repo": "https://github.com/Arksine/moonraker",
+  "category": "system",
+  "kind": "moonraker-component",
+  "summary": "Switch printer power or accessories via GPIO relays, Shelly, Tasmota, TP-Link, Home Assistant, MQTT, USB hubs and more.",
+  "why": "Turn the printer off after a print or power it on automatically when a job is uploaded.",
+  "builtin": "moonraker",
+  "license": "GPL-3.0",
+  "status": "active",
+  "archived": false,
+  "hardware": [
+   "relay on a GPIO or a supported smart plug"
+  ],
+  "requires": [],
+  "recommends": [],
+  "conflicts": [],
+  "replaces": [],
+  "touches": [
+   "moonraker.conf"
+  ],
+  "firmware_support": {
+   "klipper": true,
+   "kalico": null
+  },
+  "printer_cfg": null,
+  "update_manager": null,
+  "install": {
+   "method": "manual",
+   "guide": "https://github.com/Arksine/moonraker/blob/master/docs/configuration.md"
+  },
+  "services": [],
+  "restart": "moonraker",
+  "gcode_commands": [],
+  "risk": "medium",
+  "caveats": "Built into Klipper/Moonraker: nothing to clone; stars and push date are those of the host repo. moonraker.conf example: [power printer] type: gpio, pin: gpio26, off_when_shutdown: True, initial_state: off. Consider locked_while_printing: True. Mains relay wiring needs care.",
+  "sources": [
+   "https://github.com/Arksine/moonraker/blob/master/docs/configuration.md"
+  ]
+ },
+ {
+  "id": "moonraker-sensor",
+  "name": "Power meter and MQTT sensors (Moonraker built-in)",
+  "repo": "https://github.com/Arksine/moonraker",
+  "category": "system",
+  "kind": "moonraker-component",
+  "summary": "Collects readings such as power and energy from MQTT devices and can record them in the job history.",
+  "why": "Shows how much electricity each print used.",
+  "builtin": "moonraker",
+  "license": "GPL-3.0",
+  "status": "active",
+  "archived": false,
+  "hardware": [
+   "MQTT-capable metering plug (e.g. Tasmota/Shelly)",
+   "MQTT broker"
+  ],
+  "requires": [],
+  "recommends": [
+   {
+    "id": "moonraker-power",
+    "reason": "control the same plug"
+   }
+  ],
+  "conflicts": [],
+  "replaces": [],
+  "touches": [
+   "moonraker.conf"
+  ],
+  "firmware_support": {
+   "klipper": true,
+   "kalico": null
+  },
+  "printer_cfg": null,
+  "update_manager": null,
+  "install": {
+   "method": "manual",
+   "guide": "https://github.com/Arksine/moonraker/blob/master/docs/configuration.md"
+  },
+  "services": [],
+  "restart": "moonraker",
+  "gcode_commands": [],
+  "risk": "low",
+  "caveats": "Built into Klipper/Moonraker: nothing to clone; stars and push date are those of the host repo. Only type mqtt is supported; needs a [mqtt] section and a state_response_template. Frontend display support varies.",
+  "sources": [
+   "https://github.com/Arksine/moonraker/blob/master/docs/configuration.md"
+  ]
+ },
+ {
+  "id": "prometheus-klipper-exporter",
+  "name": "Prometheus Klipper Exporter",
+  "repo": "https://github.com/scross01/prometheus-klipper-exporter",
+  "category": "system",
+  "kind": "service",
+  "summary": "Exports temperatures, print state and host metrics to Prometheus/Grafana.",
+  "why": "Long-term graphs and monitoring of one or more printers.",
+  "stars": 78,
+  "last_push": "2026-12-22",
+  "license": "MIT",
+  "status": "active",
+  "archived": false,
+  "hardware": [],
+  "requires": [],
+  "recommends": [],
+  "conflicts": [],
+  "replaces": [],
+  "touches": [
+   "systemd"
+  ],
+  "firmware_support": {
+   "klipper": true,
+   "kalico": null
+  },
+  "printer_cfg": null,
+  "update_manager": null,
+  "install": {
+   "method": "manual",
+   "needs_sudo": true,
+   "guide": "https://github.com/scross01/prometheus-klipper-exporter/blob/main/README.md"
+  },
+  "services": [
+   "klipper-exporter"
+  ],
+  "restart": "none",
+  "gcode_commands": [],
+  "risk": "low",
+  "caveats": "Binary or Docker; unit file assumes user pi. Needs a separate Prometheus and Grafana, ideally not on the printer host.",
+  "sources": [
+   "https://github.com/scross01/prometheus-klipper-exporter"
+  ]
+ },
+ {
+  "id": "ratos",
+  "name": "RatOS",
+  "repo": "https://github.com/Rat-OS/RatOS",
+  "category": "system",
+  "kind": "firmware",
+  "summary": "Preconfigured Raspberry Pi image with Klipper, Moonraker, Mainsail and a hardware setup wizard.",
+  "why": "Use it for a guided setup, especially on Rat Rig machines.",
+  "stars": 235,
+  "last_push": "2026-06-27",
+  "license": "GPL-3.0",
+  "status": "active",
+  "archived": false,
+  "hardware": [
+   "Raspberry Pi",
+   "16 GB or larger SD card"
+  ],
+  "requires": [],
+  "recommends": [],
+  "conflicts": [
+   {
+    "id": "mainsailos",
+    "reason": "both are complete host images"
+   }
+  ],
+  "replaces": [],
+  "touches": [
+   "systemd",
+   "apt",
+   "nginx",
+   "printer.cfg",
+   "moonraker.conf",
+   "mcu-firmware"
+  ],
+  "firmware_support": {
+   "klipper": true,
+   "kalico": null
+  },
+  "printer_cfg": null,
+  "update_manager": null,
+  "install": {
+   "method": "manual",
+   "guide": "https://os.ratrig.com/docs/installation"
+  },
+  "services": [],
+  "restart": "firmware",
+  "gcode_commands": [],
+  "risk": "medium",
+  "caveats": "Full SD image, erases the card. Install page recommends the 32-bit image. Supported printer list not verified.",
+  "sources": [
+   "https://github.com/Rat-OS/RatOS",
+   "https://os.ratrig.com/docs/installation"
+  ]
+ },
+ {
+  "id": "sonar",
+  "name": "Sonar",
+  "repo": "https://github.com/mainsail-crew/sonar",
+  "category": "system",
+  "kind": "service",
+  "summary": "Keeps the Wi-Fi connection alive and reconnects it when it drops.",
+  "why": "The web UI becomes unreachable from time to time on Wi-Fi.",
+  "stars": 110,
+  "last_push": "2026-09-22",
+  "license": "GPL-3.0",
+  "status": "active",
+  "archived": false,
+  "hardware": [
+   "Wi-Fi host"
+  ],
+  "requires": [],
+  "recommends": [],
+  "conflicts": [],
+  "replaces": [],
+  "touches": [
+   "apt",
+   "systemd",
+   "moonraker.conf"
+  ],
+  "firmware_support": {
+   "klipper": true,
+   "kalico": null
+  },
+  "printer_cfg": null,
+  "update_manager": "[update_manager sonar]\ntype: git_repo\npath: ~/sonar\norigin: https://github.com/mainsail-crew/sonar.git\nprimary_branch: main\nmanaged_services: sonar\ninstall_script: tools/install.sh",
+  "install": {
+   "method": "manual",
+   "guide": "https://github.com/mainsail-crew/sonar/blob/main/README.md"
+  },
+  "services": [
+   "sonar"
+  ],
+  "restart": "moonraker",
+  "gcode_commands": [],
+  "risk": "low",
+  "caveats": "Needs 'make config' and then 'sudo make install' in a terminal. Pointless on wired hosts.",
+  "sources": [
+   "https://github.com/mainsail-crew/sonar"
+  ]
+ },
+ {
+  "id": "sovol-sv06-firmware",
+  "name": "Sovol SV06 Klipper config (bassamanator)",
+  "repo": "https://github.com/bassamanator/Sovol-SV06-firmware",
+  "category": "system",
+  "kind": "docs",
+  "summary": "Complete Klipper configuration with macros and slicer profiles for the Sovol SV06 family, with branches for other boards.",
+  "why": "Use it as a tested starting config when converting an SV06 from Marlin to Klipper.",
+  "stars": 1096,
+  "last_push": "2026-09-25",
+  "license": "AGPL-3.0",
+  "status": "active",
+  "archived": false,
+  "hardware": [
+   "Sovol SV06",
+   "Sovol SV06 with SKR-Mini-E3-V3 (branch skr-mini-e3-v3)",
+   "Sovol SV06 Plus (branch sv06-plus)",
+   "A separate Klipper host (e.g. Raspberry Pi)"
+  ],
+  "requires": [],
+  "recommends": [],
+  "conflicts": [],
+  "replaces": [],
+  "touches": [
+   "printer.cfg",
+   "mcu-firmware"
+  ],
+  "firmware_support": {
+   "klipper": true,
+   "kalico": null
+  },
+  "printer_cfg": null,
+  "update_manager": null,
+  "install": {
+   "method": "manual",
+   "guide": "https://github.com/bassamanator/Sovol-SV06-firmware"
+  },
+  "services": [],
+  "restart": "klipper",
+  "gcode_commands": [],
+  "risk": "medium",
+  "caveats": "Clones into the config folder itself (git clone -b master --single-branch ... .), which overwrites/occupies existing config: back up first. MCU flash via microSD. Assumes a single Klipper instance.",
+  "sources": [
+   "https://github.com/bassamanator/Sovol-SV06-firmware"
+  ]
+ },
+ {
+  "id": "ttyd",
+  "name": "ttyd web terminal",
+  "repo": "https://github.com/tsl0922/ttyd",
+  "category": "system",
+  "kind": "service",
+  "summary": "Puts a Linux terminal in the browser.",
+  "why": "Run the odd command on the printer host without an SSH client.",
+  "stars": 12752,
+  "last_push": "2026-11-24",
+  "license": "MIT",
+  "status": "active",
+  "archived": false,
+  "hardware": [],
+  "requires": [],
+  "recommends": [],
+  "conflicts": [],
+  "replaces": [],
+  "touches": [
+   "apt",
+   "systemd"
+  ],
+  "firmware_support": {
+   "klipper": true,
+   "kalico": null
+  },
+  "printer_cfg": null,
+  "update_manager": null,
+  "install": {
+   "method": "manual",
+   "needs_sudo": true,
+   "guide": "https://github.com/tsl0922/ttyd/blob/main/README.md"
+  },
+  "services": [],
+  "restart": "none",
+  "gcode_commands": [],
+  "risk": "high",
+  "caveats": "A web shell is full host access: require authentication (-c or reverse proxy), never expose to the internet. Writable mode needs -W; default port 7681. Install: sudo apt install ttyd (package availability per distro not checked). Alternatives: butlerx/wetty, sorenisanerd/gotty.",
+  "sources": [
+   "https://github.com/tsl0922/ttyd"
+  ]
+ },
+ {
+  "id": "yumi-plr",
+  "name": "YUMI Power Loss Recovery",
+  "repo": "https://github.com/Yumi-Lab/Yumi_PLR",
+  "category": "system",
+  "kind": "macros",
+  "summary": "Macros and scripts that try to resume a print after a power cut.",
+  "why": "Save a long print after a power failure or MCU disconnect.",
+  "stars": 49,
+  "last_push": "2026-11-07",
+  "license": null,
+  "status": "active",
+  "archived": false,
+  "hardware": [],
+  "requires": [
+   {
+    "id": "gcode-shell-command",
+    "reason": "Ships and links its own copy"
+   }
+  ],
+  "recommends": [],
+  "conflicts": [
+   {
+    "id": "klipper-plr",
+    "reason": "Two power-loss systems would fight over the same G-code hooks"
+   }
+  ],
+  "replaces": [],
+  "touches": [
+   "klipper-extras",
+   "printer.cfg",
+   "moonraker.conf"
+  ],
+  "firmware_support": {
+   "klipper": true,
+   "kalico": null
+  },
+  "printer_cfg": "[include plr.cfg]",
+  "update_manager": "[update_manager YUMI_PLR]\ntype: git_repo\npath: ~/YUMI_PLR\norigin: https://github.com/Yumi-Lab/Yumi_PLR.git\nprimary_branch: main\nsystem_dependencies: system_dependencies.json\nis_system_service: False\nmanaged_services: klipper",
+  "install": {
+   "method": "script",
+   "clone_dir": "~/YUMI_PLR",
+   "script": "install.sh",
+   "guide": "https://github.com/Yumi-Lab/Yumi_PLR/blob/main/install.sh"
+  },
+  "services": [],
+  "restart": "both",
+  "gcode_commands": [
+   "RESUME_INTERRUPTED",
+   "LOG_Z",
+   "G31"
+  ],
+  "risk": "high",
+  "caveats": "No licence. README requires user 'pi'. Installer overwrites gcode_shell_command.py and prepends includes to printer.cfg and moonraker.conf. Needs slicer start/end/layer G-code. Resume works only if Z did not move.",
+  "sources": [
+   "https://github.com/Yumi-Lab/Yumi_PLR"
+  ],
+  "tested": "2026-12-23"
+ }
+]

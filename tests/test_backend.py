@@ -1,0 +1,1619 @@
+import asyncio
+import json
+import os
+import re
+import socket
+import tempfile
+import unittest
+from pathlib import Path
+from types import SimpleNamespace
+from unittest.mock import patch
+
+from tornado.httpclient import AsyncHTTPClient, HTTPClientError, HTTPRequest
+from tornado.httpserver import HTTPServer, _HTTPRequestContext
+from tornado.iostream import IOStream
+from tornado.testing import AsyncTestCase, gen_test
+from tornado.web import Application
+from tornado.websocket import WebSocketHandler, websocket_connect
+
+from klippantry.app import Klippantry, make_app
+from klippantry import boardfiles
+from klippantry.boardconfig import CHIPS, choices, settings
+from klippantry.boards import RULES, devices
+from klippantry.catalog import Catalog
+from klippantry.contents import contents
+from klippantry.jobs import Job, JobFailed, Jobs
+from klippantry.pages import menu
+from klippantry.ptys import question, reading_tty
+from klippantry.site import page_rules, render
+from klippantry.util import UserError, write_json
+
+
+REAL_EXEC = Jobs._exec
+
+
+# Head comments from Klipper config/, through the first active section.
+SKR = """# This file contains common pin mappings for the BIGTREETECH SKR mini
+# E3 v3.0. To use this config, the firmware should be compiled for the
+# STM32G0B1 with a "8KiB bootloader" and USB communication.
+
+# The "make flash" command does not work on the SKR mini E3. Instead,
+# after running "make", copy the generated "out/klipper.bin" file to a
+# file named "firmware.bin" on an SD card and then restart the SKR
+# mini E3 with that SD card.
+
+# See docs/Config_Reference.md for a description of parameters.
+"""
+
+LEVIATHAN = """# This file contains common pin mappings for the LDO Leviathan v1.2.
+
+# To use this config, during "make menuconfig", select "Enable
+# low-level configuration options", select the STM32F446 micro-controller,
+# select a "32KiB bootloader", and select a "12Mhz crystal".
+
+# See docs/Config_Reference.md for a description of parameters.
+
+# HV-STEPPER-0
+"""
+
+SPIDER = """# This file contains common pin mappings for the Fysetc Spider board.
+# To use this config, the firmware should be compiled for the STM32F446.
+# When calling "menuconfig", enable "extra low-level configuration setup"
+# and select the "12MHz crystal" as clock reference.
+# For flashing, write the compiled klipper.bin to memory location 0x08000000
+
+# See docs/Config_Reference.md for a description of parameters.
+"""
+
+PICO = """# This file contains common pin mappings for the BIGTREETECH SKR Pico V1.0
+# To use this config, the firmware should be compiled for the RP2040 with
+# USB communication.
+
+# The "make flash" command does not work on the SKR Pico V1.0. Instead,
+# after running "make", copy the generated "out/klipper.uf2" file
+# to the mass storage device in RP2040 boot mode
+
+# See docs/Config_Reference.md for a description of parameters.
+"""
+
+EBB = """# This file contains common pin mappings for the BIGTREETECH EBBCan
+# Canbus board. To use this config, the firmware should be compiled for the
+# STM32G0B1 with "8 MHz crystal" and "USB (on PA11/PA12)" or "CAN bus (on PB0/PB1)".
+# The "EBB Can" micro-controller will be used to control the components on the nozzle.
+
+# See docs/Config_Reference.md for a description of parameters.
+"""
+
+F6 = """# This file contains common pin mappings for a Fysetc F6 board.
+# To use this config, the firmware should be compiled for the AVR atmega2560.
+
+# See docs/Config_Reference.md for a description of parameters.
+"""
+
+class BoardFiles(unittest.TestCase):
+    def test_defaults(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            menu = root / "src/stm32/Kconfig"
+            menu.parent.mkdir(parents=True)
+            menu.write_text("config STM32_FLASH_START_2000\nconfig STM32_FLASH_START_8000\n"
+                            "config STM32_FLASH_START_0000\nconfig STM32_CLOCK_REF_8M\n"
+                            "config STM32_USB_PA11_PA12\n")
+            chips = choices(root)
+            self.assertEqual(chips["stm32f446"]["defaults"],
+                             dict(bootloader=32, crystal=8, usb="PA11/PA12"))
+            self.assertEqual(chips["stm32g0b1"]["defaults"]["bootloader"], 8)
+            with self.assertRaises(UserError):
+                settings("stm32f446", {}, {})
+
+    def test_comments(self):
+        for text, chip, boot, crystal, pins, flash in (
+                (SKR, "STM32G0B1", 8, None, None, "sd"),
+                (LEVIATHAN, "STM32F446", 32, 12, None, None),
+                (SPIDER, "STM32F446", 0, 12, None, None),
+                (PICO, "RP2040", None, None, None, "uf2"),
+                (EBB, "STM32G0B1", None, 8, "PA11/PA12", None),
+                (F6, "ATMEGA2560", None, None, None, None)):
+            b = boardfiles.parse("generic-test.cfg", text + "[mcu]\n# STM32F405 16KiB bootloader")
+            self.assertEqual((b["chip"], b["bootloader"], b["crystal"], b["usb"], b["flash"]),
+                             (chip, boot, crystal, pins, flash))
+            self.assertEqual(b["text"], text.strip())
+        self.assertEqual(boardfiles.parse("a", SKR)["name"], "BIGTREETECH SKR mini E3 v3.0")
+        self.assertEqual(boardfiles.parse("a", SKR)["filename"], "firmware.bin")
+        self.assertEqual(boardfiles.parse("a", SKR.replace("firmware.bin", "Robin_3.bin"))["filename"], "Robin_3.bin")
+        b = boardfiles.parse("generic-new-board.cfg", "# STM32F401 32KiB bootloader or STM32F103 28KiB bootloader")
+        self.assertEqual(b["name"], "new board")
+        self.assertIsNone(b["chip"])
+        self.assertIsNone(b["bootloader"])
+        self.assertIsNone(boardfiles.parse("a", '# "make flash" does not work')["flash"])
+
+    def test_settings(self):
+        for chip, offset, address, symbol in (
+                ("stm32f103", 2, 0x8000800, "STM32_FLASH_START_800"),
+                ("stm32f407", 128.5, 0x8020200, "STM32_FLASH_START_20200"),
+                ("stm32f446", 32, 0x8008000, "STM32_FLASH_START_8000"),
+                ("stm32h743", 128, 0x8020000, "STM32_FLASH_START_20000"),
+                ("lpc1769", 16, 0x4000, "LPC_FLASH_START_4000"),
+                ("rp2040", 0, 0x10000100, "RPXXXX_FLASH_START_0100"),
+                ("rp2350", 0, 0x10000000, "RPXXXX_FLASH_START_0000"),
+                ("samd21g18", 8, 0x2000, "SAMD_FLASH_START_2000"),
+                ("same54p20", 16, 0x4000, "SAMD_FLASH_START_4000"),
+                ("sam3x8e", None, 0x80000, "ATSAM_USB"),
+                ("sam4s8c", None, 0x400000, "ATSAM_USB"),
+                ("atmega32u4", None, None, "AVR_USB")):
+            clock = 8 if chip.startswith(("stm", "at")) else .032768
+            data = settings(chip, {}, dict(bootloader=offset, crystal=clock, usb="PA11/PA12"))
+            self.assertEqual(data["address"], address)
+            self.assertIn("CONFIG_" + symbol + "=y", data["kconfig"])
+        for bad in (dict(bootloader=None), dict(bootloader=8), dict(crystal=11),
+                    dict(usb="PB14/PB15"), dict(usb=None), dict(crystal=False)):
+            answers = dict(bootloader=32, crystal=12, usb="PA11/PA12")
+            answers.update(bad)
+            with self.assertRaises(UserError):
+                settings("stm32f446", {}, answers)
+        self.assertNotIn("atmega2560", CHIPS)
+
+    @unittest.skipUnless(os.getenv("KLIPPER_CONFIG"), "set KLIPPER_CONFIG to Klipper's config directory")
+    def test_klipper_files(self):
+        folder = Path(os.environ["KLIPPER_CONFIG"])
+        files, examples = boardfiles.read(folder)
+        self.assertTrue(files)
+        self.assertIs(boardfiles.read(folder)[0], files)
+        self.assertEqual(set(files), {p.name for pattern in boardfiles.PATTERNS for p in folder.glob(pattern)})
+        complete = known = confirm = serial = 0
+        chips = choices(folder.parent)
+        for name, profile in files.items():
+            self.assertIn(profile["text"], examples[name])
+            chip = (profile["chip"] or "").lower()
+            known += bool(chip)
+            try:
+                settings(chip, profile, {})
+                complete += 1
+            except UserError:
+                defaults = chips.get(chip, {}).get("defaults", {})
+                answers = {k: v for k, v in defaults.items() if profile.get(k) in (None, [])}
+                # Exercise a listed wiring choice for coverage only. It is
+                # never a default and the dialog still asks for the port.
+                ports = profile.get("serial")
+                if ports:
+                    answers["serial"] = ports[0]
+                try:
+                    settings(chip, profile, answers)
+                    confirm += 1
+                    serial += bool(ports)
+                except UserError:
+                    pass
+        print("Klipper: %d files, %d with one chip, %d complete, %d with defaults to confirm "
+              "(%d also need a listed serial port), %d not buildable from the file"
+              % (len(files), known, complete, confirm, serial, len(files) - complete - confirm))
+        src = folder.parent / "src"
+        if not (src / "Kconfig").exists():
+            return
+        kconfig = "\n".join(f.read_text() for f in src.rglob("Kconfig"))
+        for chip, spec in CHIPS.items():
+            for offset in spec.get("bootloader", [None]):
+                answers = {k: v[0] for k, v in spec.items() if k in ("usb", "serial", "crystal") and v}
+                build = settings(chip, {}, dict(answers, bootloader=offset))
+                for line in build["kconfig"]:
+                    symbol = line[7:-2]
+                    self.assertTrue("config " + symbol + "\n" in kconfig, symbol)
+                    if "_FLASH_START_" in symbol and (offset or chip.startswith("rp")):
+                        match = re.search(r"default (0x[0-9a-fA-F]+) if " + symbol + r"\b", kconfig)
+                        self.assertEqual(int(match[1], 16), build["address"])
+
+
+class FakeMoon(WebSocketHandler):
+    def initialize(self, machine):
+        self.machine = machine
+
+    def on_message(self, message):
+        request = json.loads(message)
+        method = request["method"]
+        m = self.machine
+        status = {"print_stats": {"state": m.printing}, "configfile": {"settings": {"adxl345": {}}},
+                  "motion_report": {"trapq": ["toolhead", "extruder", "manual_stepper x"]}}
+        answers = {
+            "server.info": dict(klippy_connected=True, klippy_state=m.state),
+            "printer.info": dict(state=m.state, state_message=m.message),
+            "machine.system_info": {"system_info": {"service_state": {
+                n: {"active_state": m.service} for n in ("klipper-a", "klipper-b")}}},
+            "printer.objects.list": {"objects": list(status)},
+            "server.history.list": {"jobs": m.history[
+                (request.get("params") or {}).get("start", 0):][:100]},
+            "printer.objects.subscribe": {"status": status},
+            "printer.objects.query": {"status": status},
+        }
+        if method == "server.restart":
+            m.restarts.append("moonraker")
+            self.write_message({"id": request["id"], "result": {}})
+            self.close()
+            return
+        if method == "printer.firmware_restart":
+            m.restarts.append("firmware")
+            m.state, m.message = "ready", m.usual
+        if method == "machine.services.restart":
+            m.restarts.append(request["params"]["service"])
+            if not m.stuck:
+                m.state = "error" if m.fail else "ready"
+            m.message = "bad module" if m.fail is True else m.fail or m.usual
+            m.fail = False
+        self.write_message({"id": request["id"], "result": answers.get(method, {})})
+
+
+class FakeKlippy(WebSocketHandler):
+    """Moonraker's /klippysocket: answers a subscription with one message."""
+    seen = []
+
+    def on_message(self, message):
+        request = json.loads(message)
+        self.seen.append(request)
+        params = request["params"]
+        self.write_message({"id": request["id"], "result": {}})
+        data = [[1.0, 1, 2, 3]] if "sensor" in params else (
+            # 10 mm at 45 degrees with a CoreXY: only one motor turns.
+            [[5.0, 1.0, 10.0, 0.0, [0, 0, 0], [.5 ** .5, .5 ** .5, 0]],
+             [6.0, 1.0, 0.0, 4.0, [0, 0, 0], [-1, 0, 0]]]
+            if params["name"] == "toolhead" else
+            [[5.0, 2.0, -1.0, 0.0, [0, 0, 0], [1, 1, 0]]])
+        self.write_message(dict(params["response_template"], params={"data": data}))
+
+
+class Backend(AsyncTestCase):
+    def setUp(self):
+        super().setUp()
+        self.servers = {}
+        self.streams = []
+        self.remote_ip = "127.0.0.1"
+        self.servers[7178] = HTTPServer(self.get_app())
+        self.http_client = AsyncHTTPClient(force_instance=True)
+
+        # Real Tornado HTTP and websocket frames, without listening on a port.
+        async def connect(client, host, port, **kwargs):
+            left, right = socket.socketpair()
+            server, client = IOStream(left), IOStream(right)
+            self.streams.extend([server, client])
+            self.servers[port].handle_stream(server, (self.remote_ip, port))
+            return client
+
+        original = _HTTPRequestContext.__init__
+        def context(ctx, *args, **kwargs):
+            original(ctx, *args, **kwargs)
+            ctx.remote_ip = self.remote_ip
+
+        for mock in (patch("tornado.tcpclient.TCPClient.connect", connect),
+                     patch.object(_HTTPRequestContext, "__init__", context)):
+            mock.start()
+            self.addCleanup(mock.stop)
+
+    def tearDown(self):
+        for printer in self.kp.printers.values():
+            printer.moonraker._closed()
+        for stream in self.streams:
+            stream.close()
+        self.http_client.close()
+        super().tearDown()
+
+    def get_url(self, path):
+        return "http://127.0.0.1:7178" + path
+
+    def fetch(self, path, **kwargs):
+        return self.io_loop.run_sync(lambda: self.http_client.fetch(
+            self.get_url(path), raise_error=False, **kwargs))
+
+    def get_app(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.root = Path(tmp.name).resolve()
+        self.data = self.root / "store"
+        self.extras = self.root / "klipper/klippy/extras"
+        self.extras.mkdir(parents=True)
+        self.clone = self.root / "addon"
+        self.entries, self.machines = [], []
+        for i, pid in enumerate(("a", "b")):
+            folder = self.root / pid
+            (folder / "config").mkdir(parents=True)
+            (folder / "config/printer.cfg").write_text("[printer]\n")
+            machine = SimpleNamespace(state="ready", message="", usual="", stuck=False, service="active", fail=False, restarts=[], printing="standby", history=[])
+            port = 7125 + i
+            self.servers[port] = HTTPServer(Application([
+                ("/websocket", FakeMoon, {"machine": machine}),
+                ("/klippysocket", FakeKlippy)]))
+            self.machines.append(machine)
+            self.entries.append(dict(id=pid, name=pid.upper(), printer_data=str(folder),
+                                     moonraker="http://127.0.0.1:%d" % port,
+                                     klipper=str(self.root / "klipper"),
+                                     moonraker_dir=str(self.root / "moonraker"),
+                                     klipper_service="klipper-" + pid,
+                                     moonraker_service="moonraker_" + pid))
+        write_json(self.data / "printers.json", self.entries)
+        self.args = SimpleNamespace(data=self.data, api_key=None, no_terminal=True)
+        self.kp = Klippantry(self.args)
+        self.kp.boards.root = self.root
+        self.a, self.b = self.kp.printers.values()
+        self.kp.catalog.items = {"test": dict(
+            id="test", name="Test", repo="https://github.com/example/test",
+            printer_cfg="[demo]", install=dict(method="link", clone_dir=str(self.clone),
+                links=[dict(src="demo.py", dst="klipper/klippy/extras/demo.py"),
+                       dict(src="demo.cfg", dst="printer_data/config/demo.cfg")]))}
+
+        async def fake_exec(jobs, job, argv, cwd=None):
+            self.clone.mkdir()
+            (self.clone / "demo.py").touch()
+            (self.clone / "demo.cfg").touch()
+            return 0
+
+        for mock in (patch.object(Jobs, "_exec", fake_exec),
+                     patch("klippantry.jobs.SETTLE", 0),
+                     patch("klippantry.jobs.POLL", .01),
+                     patch("klippantry.moonraker.RECONNECT_DELAY", .005)):
+            mock.start()
+            self.addCleanup(mock.stop)
+        return make_app(self.kp)
+
+    async def connect(self):
+        for printer in (self.a, self.b):
+            moon = printer.moonraker
+            asyncio.create_task(moon.run())
+            while not moon.objects_configured and not moon.objects:
+                await asyncio.sleep(.005)
+
+
+    async def finish(self, job, expected="done"):
+        while job.state == "running":
+            await asyncio.sleep(.005)
+        self.assertEqual(job.state, expected, bytes(job.stream.buffer))
+
+    def usb(self, usb, serial="123", port="1-1", product=""):
+        folder = self.root / "sys/bus/usb/devices" / port
+        folder.mkdir(parents=True, exist_ok=True)
+        for key, value in zip(("idVendor", "idProduct", "serial", "product"),
+                              [*usb.split(":"), serial, product]):
+            (folder / key).write_text(value + "\n")
+        return folder
+
+    def serial(self, name="Klipper_stm32g0b1xx_123", tty="ttyACM0"):
+        path = self.root / "dev/serial/by-id" / ("usb-" + name + "-if00")
+        path.parent.mkdir(parents=True, exist_ok=True)
+        (self.root / "dev" / tty).touch()
+        path.symlink_to("../../" + tty)
+        return path
+
+    def interface(self, folder, code, number=0):
+        child = folder.with_name(folder.name + ":1." + str(number))
+        child.mkdir(exist_ok=True)
+        for part, value in zip(("Class", "SubClass", "Protocol"), code.split(":")):
+            (child / ("bInterface" + part)).write_text(value + "\n")
+
+    @gen_test
+    async def test_device_rules(self):
+        boards = self.kp.boards
+        await boards.refresh()
+        catalog = Catalog(Path(__file__).resolve().parents[1] / "catalog")
+        for rule in RULES:
+            self.assertTrue(rule["source"])
+            if "plan" in rule:
+                self.assertIn(rule["plan"], rule["addons"])
+                entry = catalog[rule["plan"]]
+                self.assertNotEqual(entry["install"]["method"], "manual")
+                self.assertEqual(rule["config"].splitlines()[0], entry["printer_cfg"].splitlines()[0])
+            for addon in rule["addons"]:
+                self.assertTrue(catalog[addon]["install"]["guide"].startswith("https://"))
+            if rule.get("ask"):
+                self.assertEqual(set(rule["addons"]), {a for o in rule["options"] for a in o["addons"]})
+        examples = [
+            ("beacon", "04d8:0001", "Beacon_Beacon_RevH", ""),
+            ("cartographer", "1d50:614e", "Cartographer_614e", ""),
+            ("cartographer", "1d50:614e", "cartographer_probe", ""),
+            ("idm", "1d50:614e", "idm_idm", ""),
+            ("ace", "28e9:018a", "ANYCUBIC_ACE", ""),
+            ("nevermore", "2e8a:000a", "Nevermore_Filter_pico", ""),
+            ("rp2040", "1d50:614e", "Klipper_rp2040", ""),
+            ("can", "1d50:606f", "", ""),
+            ("camera", "046d:0825", "", "0E:01:00"),
+            ("nfc", "072f:2200", "", "0b:00:00"),
+            ("keyboard", "046d:c31c", "", "03:01:01"),
+            ("android", "18d1:4ee7", "", "ff:42:01"),
+            ("storage", "0781:5567", "", "08:06:50"),
+            ("touch", "222a:0001", "", "03:00:00"),
+            ("serial", "1a86:7523", "1a86_USB_Serial", ""),
+            ("serial", "10c4:ea60", "Silicon_Labs_CP2102", ""),
+            ("serial", "0403:6001", "FTDI_FT232R", ""),
+            ("serial", "303a:1001", "Espressif_USB_JTAG", ""),
+        ]
+        self.assertEqual({r["id"] for r in RULES}, {e[0] for e in examples})
+        for i, (kind, usb, stem, code) in enumerate(examples):
+            serial = "AB%03d" % i
+            folder = self.usb(usb, serial, "2-%d" % i, "Touch Display" if kind == "touch" else "")
+            if code:
+                self.interface(folder, code)
+            if stem:
+                self.serial(stem + "_" + serial, "ttyACM%d" % i)
+        items = (await boards.refresh())["items"]
+        self.assertEqual(len(items), len(examples))
+        for b in items:
+            kind, _, stem, _ = examples[int(b["serial"][2:])]
+            self.assertEqual(b["device"]["id"], kind)
+            self.assertTrue(b["detected"])
+            self.assertEqual(b["prompt"], kind not in ("keyboard", "storage"))
+            self.assertEqual(bool(b["device"].get("ask")), kind in ("serial", "rp2040"))
+            if stem and kind != "nevermore":
+                self.assertIn(stem, b["path"])
+
+    @gen_test
+    async def test_composite_devices(self):
+        camera = self.usb("046d:0825", "A")
+        for n, code in enumerate(("01:01:00", "0e:01:00", "0e:02:00", "03:01:01")):
+            self.interface(camera, code, n)
+        self.usb("2e8a:000a", "B", "1-2", "Nevermore Filter")
+        console = self.serial("Nevermore_Filter_pico_B")
+        link = console.with_name(console.name.replace("-if00", "-if02"))
+        link.symlink_to(console.readlink())
+        items = (await self.kp.boards.refresh())["items"]
+        self.assertEqual([b["device"]["id"] for b in items], ["camera", "nevermore"])
+        self.assertEqual(items[1]["path"], str(link))
+        link.unlink()
+        self.assertIsNone((await self.kp.boards.refresh())["items"][1]["path"])
+
+    @gen_test
+    async def test_usb_exclusions_and_text(self):
+        for i, code in enumerate(("09:00:00", "01:01:00", "e0:01:01", "03:01:02",
+                                  "ff:42:02", "02:06:00", "0e:01:00")):
+            folder = self.usb("abcd:1234", str(i), "2-%d" % i)
+            self.interface(folder, code)
+            if i == 6:
+                (folder / "removable").write_text("fixed")
+        folder = self.usb("04d8:0001", "123", product="Beacon RevH\n<img>\x00\x1b\u202e" + "x" * 300)
+        (folder / "manufacturer").write_text("Beacon")
+        items = (await self.kp.boards.refresh())["items"]
+        self.assertEqual(len(items), 1)
+        self.assertEqual(items[0]["device"]["id"], "beacon")
+        value = items[0]["product"]
+        self.assertTrue(value.isprintable())
+        self.assertNotRegex(value, "[<>]")
+        self.assertLessEqual(len(value), 128)
+
+    @gen_test
+    async def test_first_scan_and_choices(self):
+        boards = self.kp.boards
+        self.usb("0483:df11", "D")
+        self.usb("1d50:606f", "C", "1-2")
+        dfu, can = (await boards.refresh())["items"]
+        self.assertTrue(dfu["prompt"])
+        self.assertFalse(can["prompt"])
+        self.assertEqual(json.loads(boards.seen_path.read_text()), [can["key"]])
+        self.usb("1a86:7523", "", "1-3", "USB Serial")
+        link = self.serial("1a86_USB_Serial", "ttyUSB0")
+        device = (await boards.refresh())["items"][-1]
+        self.assertTrue(device["prompt"])
+        self.assertIsNone(device["choice"])
+        self.assertEqual(device["path"], str(link))
+        key = device["key"]
+        with self.assertRaises(UserError):
+            await boards.identify(key, "eddy")
+        await boards.identify(key, "printer")
+        with patch.dict(os.environ, KLIPPANTRY_DEVICE_ROOT=str(self.root)):
+            saved = Klippantry(self.args).boards
+        device = (await saved.refresh())["items"][-1]
+        self.assertFalse(device["prompt"])
+        self.assertEqual(device["choice"], "printer")
+        link.unlink()
+        folder = self.root / "sys/bus/usb/devices/1-3"
+        (folder / "idVendor").unlink()
+        await boards.refresh()
+        self.usb("1a86:7523", "", "1-3", "USB Serial")
+        self.assertFalse((await boards.refresh())["items"][-1]["prompt"])
+
+    @gen_test
+    async def test_late_serial_link_and_shared_bridge(self):
+        boards = self.kp.boards
+        self.usb("1d50:614e", "A", product="614e")
+        await boards.refresh()
+        self.serial("Cartographer_614e_A")
+        probe, = (await boards.refresh())["items"]
+        self.assertEqual(probe["device"]["id"], "cartographer")
+        self.assertFalse(probe["prompt"])
+
+        bridge = self.usb("0403:6010", "", "2-1", "Dual USB")
+        for i in range(2):
+            tty = "ttyUSB%d" % i
+            link = self.root / "sys/class/tty" / tty / "device"
+            link.parent.mkdir(parents=True)
+            link.symlink_to(bridge)
+            path = self.serial("FTDI_Dual_USB_%d" % i, tty)
+        (self.a.configs.dir / "moonraker.conf").write_text("[tftbridge]\ntft_device: %s\n" % path)
+        probe, adapter = (await boards.refresh())["items"]
+        self.assertIsNone(adapter["path"])  # Neither port is preferred.
+        self.assertEqual(adapter["used_by"], ["A"])
+        self.assertFalse(adapter["prompt"])
+
+    @gen_test
+    async def test_device_in_use_and_cache(self):
+        boards = self.kp.boards
+        await boards.refresh()
+        self.a.installed_state["idm"] = {}
+        self.serial("idm_idm_123")
+        self.serial("Beacon_Beacon_RevH_456", "ttyACM1")
+        folder = self.usb("1d50:614e", "123")
+        (folder / "devnum").write_text("4")
+        cfg = self.b.configs.dir
+        (cfg / "printer.cfg").write_text("[include probes/*.cfg]\n")
+        sub = cfg / "probes"
+        sub.mkdir()
+        line = "port = /dev/serial/by-id/usb-Beacon_Beacon_RevH_456-if00\n"
+        (cfg / "unused.cfg").write_text(line)
+        (sub / "one.cfg").write_text("# " + line)
+        idm, beacon = (await boards.refresh())["items"]
+        self.assertFalse(idm["prompt"])
+        self.assertTrue(beacon["prompt"])
+        with patch("klippantry.boards.devices") as scan, patch.object(self.a.configs, "_walk") as walk:
+            await boards.refresh()
+            scan.assert_not_called()
+            walk.assert_not_called()
+        (sub / "two.cfg").write_text("[beacon]\n" + line)
+        with patch("klippantry.boards.devices") as scan:
+            beacon = (await boards.refresh())["items"][1]
+            scan.assert_not_called()
+        self.assertEqual(beacon["used_by"], ["B"])
+        self.assertFalse(beacon["prompt"])
+        (sub / "two.cfg").write_text("# " + line)
+        self.assertFalse((await boards.refresh())["items"][1]["used_by"])
+        (folder / "devnum").write_text("5")
+        with patch("klippantry.boards.devices", wraps=devices) as scan:
+            await boards.refresh()
+            scan.assert_called_once()
+
+    @gen_test
+    async def test_boards(self):
+        boards = self.kp.boards
+        self.assertEqual((await boards.refresh())["items"], [])
+        ids = ["1d50:614E", "1D50:6177", "0483:df11", "2e8a:0003", "2e8a:000f",
+               "1d50:606f", "0483:5740", "1a86:7523", "046d:0825"]
+        for i, usb in enumerate(ids):
+            self.usb(usb, str(i), "1-%d" % i)
+        path = self.serial("Klipper_stm32g0b1xx_0")
+        self.serial("CanBoot_stm32f072xb_1", "ttyACM1")
+        self.serial("katapult_stm32g0b1xx_222", "ttyACM2")
+        self.serial("CH340_serial", "ttyUSB0")
+        items = (await boards.refresh())["items"]
+        self.assertEqual([b["state"] for b in items], [
+            "klipper", "katapult", "dfu", "rp2040", "rp2350", "can", "unknown", "device", "katapult"])
+        self.assertEqual(items[0]["chip"], "stm32g0b1")
+        self.assertEqual(items[0]["path"], str(path))
+        self.assertEqual(items[1]["chip"], "stm32f072")
+        self.assertNotEqual(items[2]["key"], "2")
+        await boards.ignore("0", True)
+        with patch.dict(os.environ, KLIPPANTRY_DEVICE_ROOT=str(self.root)):
+            saved = Klippantry(self.args).boards
+        self.assertTrue((await saved.refresh())["items"][0]["ignored"])
+        await boards.ignore("0", False)
+        self.assertFalse((await boards.refresh())["items"][0]["ignored"])
+        alias = self.root / "dev/serial/by-path/usb-1"
+        alias.parent.mkdir()
+        alias.symlink_to("../../ttyACM0")
+        cfg = self.b.configs.dir
+        (cfg / "printer.cfg").write_text("[include sub/*.cfg]\n")
+        (cfg / "sub").mkdir()
+        for serial in ("/dev/serial/by-path/usb-1", "/dev/ttyACM0", str(path)):
+            (cfg / "sub/mcu.cfg").write_text("[mcu aux]\nserial = %s # here\n" % serial)
+            self.assertEqual((await boards.refresh())["items"][0]["used_by"], ["B"])
+            with self.assertRaisesRegex(UserError, "board_taken"):
+                await boards.config(self.a, dict(key="0", name="ebb"))
+
+    def test_question(self):
+        for text in (b"Cloning into 'x'...", b"Collecting foo", b"Progress: 80%]\r",
+                     b"Done?\r\n", b"== Install:", b"\x1b[0m "):
+            self.assertIsNone(question(text, lambda: None))
+        self.assertIsNone(question(b"Connecting:", lambda: False))
+        self.assertEqual(question(b"Choose a number", lambda: True), "Choose a number")
+        self.assertEqual(question(b"old\r\n\x1b[32mDelete saved graphs? [y/N]\x1b[0m ", lambda: None),
+                         "Delete saved graphs? [y/N]")
+        self.assertEqual(question(b"[sudo] password for pi: ", lambda: None), "[sudo] password for pi:")
+        self.assertEqual(len(question(b"a" * 250 + b"\x07?", lambda: None)), 200)
+        self.assertIsNone(reading_tty(self.root))
+        (self.root / "wchan").write_text("n_tty_read")
+        self.assertTrue(reading_tty(self.root))
+        (self.root / "wchan").write_text("hrtimer_nanosleep")
+        self.assertFalse(reading_tty(self.root))
+        (self.root / "wchan").write_text("wait_woken")
+        (self.root / "fd").mkdir()
+        (self.root / "fd/4").symlink_to("/dev/tty")
+        with patch("os.uname", return_value=SimpleNamespace(machine="aarch64")):
+            (self.root / "syscall").write_text("63 0x4 0x0 0x1")
+            self.assertTrue(reading_tty(self.root))
+            (self.root / "syscall").write_text("64 0x4 0x0 0x1")
+            self.assertFalse(reading_tty(self.root))
+
+    @gen_test
+    async def test_question_lifetime(self):
+        jobs = self.a.jobs
+        for cancel in (False, True):
+            job = Job("install", "Test")
+            events = []
+            with patch("klippantry.jobs.QUESTION_DELAY", .04), patch.object(
+                    self.a, "broadcast", lambda kind, data: events.append(data["question"])):
+                run = asyncio.create_task(REAL_EXEC(jobs, job, [
+                    "/bin/sh", "-c", "printf 'Delete saved graphs? [y/N] '; read answer; echo done; sleep .1"]))
+                while not job.question and not run.done():
+                    await asyncio.sleep(.01)
+                await asyncio.sleep(.04)
+                self.assertEqual(events, ["Delete saved graphs? [y/N]"])
+                if cancel:
+                    jobs.cancel(job)
+                    self.assertIsNone(job.question)
+                    with self.assertRaises(JobFailed):
+                        await run
+                else:
+                    job.pty.write(b"private-input\r", private=True)
+                    while job.question:
+                        await asyncio.sleep(.005)
+                    self.assertFalse(run.done())
+                    self.assertEqual(await run, 0)
+                    self.assertNotIn(b"private-input", job.stream.buffer)
+                self.assertEqual(events, ["Delete saved graphs? [y/N]", None])
+
+    @gen_test
+    async def test_missing(self):
+        boards = self.kp.boards
+        main = self.a.configs.dir / "printer.cfg"
+        main.write_text("[mcu]\nserial: /dev/serial/by-id/usb-main\n"
+                        "[printer]\nserial: /dev/serial/by-id/usb-test\n"
+                        "[mcu aux]\nserial: /dev/ttyAMA0\n[mcu host]\nserial: /tmp/host\n"
+                        "[mcu can]\ncanbus_uuid: 123\n[include probes.cfg]\n")
+        (main.parent / "probes.cfg").write_text(
+            "[beacon]\nserial: /dev/serial/by-id/usb-beacon\n"
+            "[idm]\nserial = /dev/serial/by-id/usb-idm # probe\n"
+            "[ace]\nserial: /dev/serial/by-id/usb-ace\n")
+        (main.parent / "unused.cfg").write_text("[mcu x]\nserial: /dev/serial/by-id/usb-x\n")
+        self.assertFalse((await boards.refresh())["missing"])
+        missing = (await boards.refresh())["missing"]
+        self.assertEqual([m["name"] for m in missing], ["mcu", "printer", "beacon", "idm", "ace"])
+        self.assertEqual({m["printer"] for m in missing}, {"a"})
+        for device in missing[:2]:
+            with self.assertRaisesRegex(UserError, "board_protected"):
+                await boards.edit(self.a, dict(device, action="off"))
+        path = self.root / "dev/serial/by-id/usb-main"
+        path.parent.mkdir(parents=True)
+        path.touch()
+        data = await boards.refresh()
+        self.assertEqual([m["name"] for m in data["back"]], ["mcu"])
+        self.assertEqual(len(data["missing"]), 4)
+        self.a.moonraker.klippy_state = "ready"
+        self.assertFalse((await boards.refresh())["back"])
+        self.a.moonraker.klippy_state = "disconnected"
+        path.unlink()
+        self.assertEqual(len((await boards.refresh())["missing"]), 4)
+        self.assertGreater((await boards.refresh())["missing"][0]["since"], missing[0]["since"])
+
+    @gen_test
+    async def test_switch_sections(self):
+        await self.connect()
+        boards = self.kp.boards
+        main = self.a.configs.dir / "printer.cfg"
+        aux = main.parent / "parts.cfg"
+        tail = b"#*# <---------------------- SAVE_CONFIG ---------------------->\r\n#*# [probe]\r\n"
+        original = (b"[include parts.cfg]\r\n[printer]\r\n# pin: aux:PA1\r\n"
+                    b"[fan]\r\npin: !aux:PA5\r\n" + tail)
+        user = (b"# keep\r\n[mcu aux]\r\nserial: /dev/serial/by-id/usb-aux\r\n# comment\r\n"
+                b"[adxl345]\r\ncs_pin: aux:PB4\r\n[extruder]\r\nstep_pin: otheraux:PB2")
+        main.write_bytes(original)
+        aux.write_bytes(user)
+        await boards.refresh()
+        device, = (await boards.refresh())["missing"]
+        preview = await boards.preview(self.a, device)
+        self.assertEqual([(r["section"], r["line"]) for r in preview["refs"]],
+                         [("fan", 4), ("adxl345", 5)])
+        self.assertEqual([r["reference"] for r in preview["refs"]], [5, 6])
+        self.assertEqual(preview["main"]["text"].encode(), user[user.index(b"[mcu"):user.index(b"[adxl")])
+        request = dict(device, action="remove", revision=preview["revision"], refs=[0, 1])
+        machine = self.machines[0]
+        for machine.printing in ("printing", "paused"):
+            with self.assertRaisesRegex(UserError, "printer_busy"):
+                await boards.edit(self.a, request)
+        machine.printing = "standby"
+        aux.write_bytes(user.replace(b"# comment", b"# changed"))
+        with self.assertRaisesRegex(UserError, "board_changed"):
+            await boards.edit(self.a, request)
+        aux.write_bytes(user)
+        machine.state, machine.message, machine.fail = "error", "missing controller", True
+        job = await boards.edit(self.a, request)
+        await self.finish(job)
+        self.assertIn("bad module", job.message)
+        self.assertEqual((self.a.configs.backup_dir / job.backup / aux.name).read_bytes(), user)
+        self.assertIn(b"#kp-off# ", aux.read_bytes())
+        self.assertTrue(main.read_bytes().endswith(tail))
+        self.assertIn(b"[extruder]\r\n", aux.read_bytes())
+        path = self.root / device["path"][1:]
+        path.parent.mkdir(parents=True)
+        path.touch()
+        off, = (await boards.refresh())["off"]
+        self.assertTrue(off["connected"])
+        preview = await boards.preview(self.a, off)
+        await self.finish(await boards.edit(self.a, dict(off, action="on", revision=preview["revision"])))
+        self.assertEqual(main.read_bytes(), original)
+        self.assertEqual(aux.read_bytes(), user)
+
+    @gen_test
+    async def test_shared_include_backup(self):
+        await self.connect()
+        boards = self.kp.boards
+        shared = self.root / "shared.cfg"
+        original = b"[beacon]\r\nserial: /dev/serial/by-id/usb-probe"
+        shared.write_bytes(original)
+        for printer in (self.a, self.b):
+            (printer.configs.dir / "printer.cfg").write_text("[include %s]\n" % shared)
+        await boards.refresh()
+        device = (await boards.refresh())["missing"][0]
+        preview = await boards.preview(self.a, device)
+        job = await boards.edit(self.a, dict(device, action="off", revision=preview["revision"]))
+        await self.finish(job)
+        self.assertIn(b"#kp-off# ", shared.read_bytes())
+        self.assertEqual(self.a.configs.restore(job.backup), [str(shared)])
+        self.assertEqual(shared.read_bytes(), original)
+
+    @gen_test
+    async def test_managed_switch(self):
+        await self.connect()
+        boards = self.kp.boards
+        path = self.serial()
+        body = dict(key="123", name="tool", type="ebb12", sections=["adxl345"])
+        await self.finish(await boards.config(self.a, body))
+        cfg = self.a.configs.folder / "board-tool.cfg"
+        original = cfg.read_bytes()
+        path.unlink()
+        await boards.refresh()
+        device, = (await boards.refresh())["missing"]
+        preview = await boards.preview(self.a, device)
+        request = dict(device, action="off", revision=preview["revision"])
+        # A second printer includes the same file.
+        (self.b.configs.dir / "printer.cfg").write_text("[include %s]\n" % cfg)
+        self.machines[1].printing = "paused"
+        with self.assertRaisesRegex(UserError, "printer_busy"):
+            await boards.edit(self.a, request)
+        self.machines[1].printing = "standby"
+        await self.finish(await boards.edit(self.a, request))
+        self.assertTrue(all(line.startswith(b"#kp-off# ") for line in cfg.read_bytes().splitlines()))
+        self.serial()
+        off = (await boards.refresh())["off"][0]
+        preview = await boards.preview(self.a, off)
+        await self.finish(await boards.edit(self.a, dict(off, action="on", revision=preview["revision"])))
+        self.assertEqual(cfg.read_bytes(), original)
+        self.assertEqual(len(self.machines[1].restarts), 2)
+
+    @gen_test
+    async def test_ignored_unplugged(self):
+        boards = self.kp.boards
+        path = self.serial()
+        await boards.ignore("123", True)
+        path.unlink()
+        ignored, = (await boards.refresh())["ignored"]
+        self.assertTrue(ignored["name"] and ignored["date"])
+        await boards.ignore("123", False)
+        self.assertEqual(json.loads(boards.path.read_text()), {})
+        write_json(boards.path, ["old"])
+        old = Klippantry(self.args).boards
+        old.root = self.root
+        self.assertEqual((await old.refresh())["ignored"][0]["key"], "old")
+        await old.ignore("old", False)
+
+    @gen_test
+    async def test_board_config(self):
+        await self.connect()
+        boards = self.kp.boards
+        path = self.serial()
+        body = dict(key="123", name="tool", type="ebb12", sections=["adxl345"])
+        for bad in (dict(key="../tty"), dict(name="bad\n[mcu]"), dict(type="../ebb"),
+                    dict(sections=["adxl345", "[heater]"])):
+            with self.assertRaises(UserError):
+                await boards.config(self.a, dict(body, **bad))
+        cfg = self.a.configs.folder / "board-tool.cfg"
+        main = self.a.configs.dir / "printer.cfg"
+        main.write_text("[mcu TOOL]\n")
+        with self.assertRaisesRegex(UserError, "board_taken"):
+            await boards.config(self.a, body)
+        main.write_text("[printer]\n")
+        self.machines[0].fail = True
+        await self.finish(await boards.config(self.a, body), "rolled_back")
+        self.assertFalse(cfg.exists())
+        self.assertEqual(main.read_text(), "[printer]\n")
+        self.assertEqual(len(self.machines[0].restarts), 2)
+        # Even an unchanged error cannot count as a successful board setup.
+        machine = self.machines[0]
+        machine.state, machine.stuck = "error", True
+        await self.finish(await boards.config(self.a, body), "rolled_back")
+        self.assertFalse(cfg.exists())
+        machine.state, machine.stuck = "ready", False
+        machine.fail = "Can not update MCU 'tool' config as it is shutdown"
+        await self.finish(await boards.config(self.a, body))
+        self.assertEqual(machine.restarts[-1], "firmware")
+        self.assertIn("[mcu tool]\nserial: %s" % path, cfg.read_text())
+        self.assertIn("cs_pin: tool:PB12\nspi_bus: spi2_PB2_PB11_PB10", cfg.read_text())
+        self.assertTrue(self.a.configs.list_backups())
+        with self.assertRaisesRegex(UserError, "board_taken"):
+            await boards.config(self.a, dict(body, name="another"))
+        path.unlink()                 # still removable after unplugging
+        self.machines[0].fail = True
+        await self.finish(await boards.config(self.a, body, True), "rolled_back")
+        self.assertTrue(cfg.exists())
+        await self.finish(await boards.config(self.a, body, True))
+        self.assertFalse(cfg.exists())
+
+    def tools(self, build=":"):
+        folder = self.root / "bin"
+        folder.mkdir()
+        env = patch.dict(os.environ, PATH=str(folder) + ":/usr/bin:/bin", HOME=str(self.root))
+        env.start()
+        self.addCleanup(env.stop)
+        for name, script in {
+            "arm-none-eabi-gcc": ":",
+            "make": """
+echo "$@" >> "$HOME/commands"
+for arg; do
+    case "$arg" in
+        OUT=*) out=${arg#OUT=} ;;
+        KCONFIG_CONFIG=*) config=${arg#KCONFIG_CONFIG=} ;;
+    esac
+done
+cat "$config" >> "$HOME/commands"
+mkdir -p "$out"
+touch "${out}klipper.bin"
+""" + build,
+            "dfu-util": """
+echo "$@" >> "$HOME/commands"
+echo 1d50 > "$HOME/sys/bus/usb/devices/1-1/idVendor"
+echo 614e > "$HOME/sys/bus/usb/devices/1-1/idProduct"
+mkdir -p "$HOME/dev/serial/by-id"
+touch "$HOME/dev/serial/by-id/usb-Klipper_stm32g0b1xx_456-if00"
+""",
+        }.items():
+            path = folder / name
+            path.write_text("#!/bin/sh\nset -e\n" + script + "\n")
+            path.chmod(0o755)
+        return folder
+
+    @gen_test
+    async def test_board_download(self):
+        await self.connect()
+        boards = self.kp.boards
+        folder = self.a.host.klipper / "config"
+        folder.mkdir(parents=True)
+        file = folder / "generic-skr.cfg"
+        file.write_text(SKR + "[stepper_x]\nstep_pin: PA1\n")
+        (folder / "generic-secret.cfg").symlink_to(self.a.configs.dir / "printer.cfg")
+        self.tools('echo klipper > "${out}klipper.bin"')
+        with patch.object(boardfiles, "parse", wraps=boardfiles.parse) as parse:
+            await boards.refresh()
+            parse.assert_not_called()
+            self.assertEqual(list((await boards.files(self.a))[0]), [file.name])
+            await boards.files(self.a)
+            parse.assert_called_once()
+        api = self.get_url("/klippantry/api/")
+        reply = await self.http_client.fetch(api + "session", method="POST",
+            headers={"X-Klippantry": "1"}, body=json.dumps(dict(
+                action="setup", code=self.kp.auth.data["setup_code"], password="test-1234")))
+        headers = {"Cookie": reply.headers["Set-Cookie"].split(";")[0], "X-Klippantry": "1"}
+        url = api + "p/a/boards/"
+        fetch = self.http_client.fetch
+        self.assertEqual((await fetch(url + "file", raise_error=False)).code, 401)
+        self.assertEqual((await fetch(url + "files?file=../printer.cfg", headers=headers, raise_error=False)).code, 404)
+        example = await fetch(url + "files?file=" + file.name, headers=headers)
+        self.assertEqual(json.loads(example.body)["text"], file.read_text())
+        data = json.loads((await fetch(url + "files", headers=headers)).body)
+        self.assertEqual(data["files"][0]["chip"], "STM32G0B1")
+        self.assertEqual(data["chips"]["stm32g0b1"]["bootloader"], [0, 8])
+        body = dict(type=file.name, action="download", name="tool", settings=dict(crystal=8))
+        with self.assertRaisesRegex(UserError, "board_settings"):
+            await boards.firmware(self.a, body)
+        body["settings"]["usb"] = "PA11/PA12"
+        with patch.object(Jobs, "_exec", REAL_EXEC):
+            response = await fetch(url + "firmware", headers=headers, method="POST", body=json.dumps(body))
+            job = self.a.jobs.get(json.loads(response.body)["id"])
+            await self.finish(job)
+            self.assertEqual(job.result, "firmware.bin")
+            self.assertNotIn(" flash ", (self.root / "commands").read_text())
+            reply = await fetch(url + "file", headers=headers)
+            self.assertEqual(reply.headers["Content-Disposition"], 'attachment; filename="firmware.bin"')
+            self.assertEqual(reply.body, b"klipper\n")
+            self.assertAlmostEqual(boards.expiry.when() - asyncio.get_running_loop().time(), 3600, delta=3)
+            await self.finish(await boards.firmware(self.a, body))
+            for path in ("a/boards/file?job=" + job.id, "b/boards/file"):
+                reply = await fetch(api + "p/" + path, headers=headers, raise_error=False)
+                self.assertEqual(reply.code, 404)
+            boards.discard()
+            self.assertEqual((await fetch(url + "file", headers=headers, raise_error=False)).code, 404)
+
+    @gen_test
+    async def test_board_offset_and_update(self):
+        await self.connect()
+        boards = self.kp.boards
+        folder = self.a.host.klipper / "config"
+        folder.mkdir(parents=True)
+        (folder / "generic-ldo.cfg").write_text(LEVIATHAN)
+        self.usb("0483:df11")
+        tools = self.tools()
+        dfu = tools / "dfu-util"
+        dfu.write_text(dfu.read_text().replace("stm32g0b1xx", "stm32f446xx"))
+        body = dict(key="dfu-123", name="tool", type="generic-ldo.cfg", settings=dict(usb="PA11/PA12"))
+        with patch.object(Jobs, "_exec", REAL_EXEC):
+            job = await boards.firmware(self.a, body)
+            await self.finish(job)
+            commands = self.root / "commands"
+            self.assertIn("-s 0x8008000:leave", commands.read_text())
+            self.assertIn("CONFIG_STM32_CLOCK_REF_12M=y", commands.read_text())
+            update = dict(body, key="456", action="update")
+            with self.assertRaisesRegex(UserError, "board_mode"):
+                await boards.firmware(self.a, update)
+            script = self.a.host.klipper / "scripts/flash_usb.py"
+            script.parent.mkdir()
+            script.write_text("MCUTYPES = {'stm32f4': flash_stm32f4}")
+            await self.finish(await boards.firmware(self.a, update))
+            self.assertIn("flash FLASH_DEVICE=" + job.result, commands.read_text())
+            chips = choices(self.a.host.klipper)
+            self.assertEqual(chips["stm32f207"]["update"], [])
+            self.assertEqual(chips["atmega32u4"]["update"], [])
+
+    @gen_test
+    async def test_firmware(self):
+        await self.connect()
+        self.usb("0483:df11")
+        self.tools()
+        boards = self.kp.boards
+        body = dict(key="dfu-123", name="tool", type="ebb12")
+        self.machines[1].printing = "paused"
+        with self.assertRaisesRegex(UserError, "printer_busy"):
+            await boards.firmware(self.a, body)
+        self.machines[1].printing = "standby"
+        config = self.a.host.klipper / ".config"
+        config.write_text("owner")
+        with patch.object(Jobs, "_exec", REAL_EXEC):
+            job = await boards.firmware(self.a, body)
+            await self.finish(job)
+        self.assertTrue(job.public()["result"].endswith("usb-Klipper_stm32g0b1xx_456-if00"))
+        commands = (self.root / "commands").read_text()
+        for line in ("olddefconfig", "CONFIG_STM32_FLASH_START_0000=y", "-s 0x8000000:leave",
+                     "OUT=%s/" % self.data.resolve(), "KCONFIG_CONFIG=%s/" % self.data.resolve()):
+            self.assertIn(line, commands)
+        self.assertEqual(config.read_text(), "owner")
+        self.assertFalse((self.a.host.klipper / "out").exists())
+
+    @gen_test
+    async def test_firmware_refused(self):
+        await self.connect()
+        boards = self.kp.boards
+        self.usb("0483:df11")
+        body = dict(key="dfu-123", name="tool", type="ebb12")
+        with patch.dict(os.environ, PATH=str(self.root)):
+            with self.assertRaisesRegex(UserError, "board_tools") as error:
+                await boards.firmware(self.a, body)
+            self.assertEqual(error.exception.info["missing"], ["make", "gcc-arm-none-eabi", "dfu-util"])
+        self.tools('echo CONFIG_MACH_STM32=y > "$config"')
+        for field in ("key", "type", "name"):
+            for value in ("../bad", "x; touch /tmp/bad", "x\n[heater]", [], None):
+                with self.assertRaises(UserError):
+                    await boards.firmware(self.a, dict(body, **{field: value}))
+        for name in ("mcu", "1bad", "A" * 32):
+            with self.assertRaises(UserError):
+                await boards.config(self.a, dict(body, name=name), True)
+        with patch.object(Jobs, "_exec", REAL_EXEC):
+            job = await boards.firmware(self.a, body)
+            await self.finish(job, "failed")
+            self.assertIn("CONFIG_MACH_STM32G0B1", job.message)
+        self.usb("0483:df11", "567", "1-2")
+        with self.assertRaisesRegex(UserError, "board_many"):
+            await boards.firmware(self.a, body)
+
+    @gen_test
+    async def test_bootloaders(self):
+        await self.connect()
+        boards = self.kp.boards
+        self.tools()
+        body = dict(key="123", name="tool", type="ebb12")
+        path = self.serial("katapult_stm32g0b1xx_123")
+        with self.assertRaisesRegex(UserError, "board_flashtool"):
+            await boards.firmware(self.a, body)
+        tool = self.root / "katapult/scripts/flashtool.py"
+        tool.parent.mkdir(parents=True)
+        tool.touch()
+        calls = []
+
+        async def run(jobs, job, argv, cwd):
+            calls.append(argv)
+            if "olddefconfig" in argv:
+                config = Path(next(a.split("=", 1)[1] for a in argv if a.startswith("KCONFIG_CONFIG=")))
+                job.say(config.read_text())
+            return 0
+
+        with patch.object(Jobs, "_exec", run), patch("klippantry.boards.WAIT", 0):
+            job = await boards.firmware(self.a, body)
+            await self.finish(job, "failed")
+            self.assertIn(b"CONFIG_STM32_FLASH_START_2000=y", job.stream.buffer)
+            self.assertEqual(calls[-1][:5], ["python3", str(tool), "-d", str(path), "-f"])
+            self.assertIn("jumper", job.message)
+            path.unlink()
+            self.usb("2e8a:0003")
+            with self.assertRaisesRegex(UserError, "board_type"):
+                await boards.firmware(self.a, body)
+            job = await boards.firmware(self.a, dict(body, type="rp2040"))
+            await self.finish(job, "failed")
+            self.assertEqual(calls[-1][-2:], ["flash", "FLASH_DEVICE=2e8a:0003"])
+            self.assertIn(b"CONFIG_RPXXXX_FLASH_START_0100=y", job.stream.buffer)
+
+    @gen_test
+    async def test_board_api(self):
+        await self.connect()
+        api = self.get_url("/klippantry/api/")
+        reply = await self.http_client.fetch(api + "session", method="POST",
+            headers={"X-Klippantry": "1"}, body=json.dumps(dict(
+                action="setup", code=self.kp.auth.data["setup_code"], password="test-1234")))
+        headers = {"Cookie": reply.headers["Set-Cookie"].split(";")[0]}
+        url = api + "p/a/boards"
+        anon = await self.http_client.fetch(url, raise_error=False)
+        self.assertEqual(anon.code, 401)
+        reply = await self.http_client.fetch(url + "/ignore", method="POST",
+            headers=headers, body="{}", raise_error=False)
+        self.assertEqual(reply.code, 403)
+        headers["X-Klippantry"] = "1"
+        ws = await websocket_connect(HTTPRequest(
+            api.replace("http:", "ws:") + "p/b/ws", headers=headers))
+        self.serial()
+        data = json.loads((await self.http_client.fetch(url, headers=headers)).body)
+        self.assertEqual(data["printer"], "a")
+        self.assertFalse(data["busy"])
+        self.assertEqual(json.loads(await ws.read_message())["type"], "boards")
+        await self.http_client.fetch(url + "/ignore", headers=headers, method="POST",
+                                     body=json.dumps(dict(key="123", ignored=True)))
+        self.assertTrue(json.loads(await ws.read_message())["data"]["items"][0]["ignored"])
+        ws.close()
+
+    @gen_test
+    async def test_before_flash(self):
+        await self.connect()
+        boards = self.kp.boards
+        self.tools()
+        body = dict(key="dfu-123", name="tool", type="ebb12")
+        for change in ("print", "gone", "two"):
+            folder = self.usb("0483:df11")
+            calls = []
+
+            async def build(jobs, job, argv, cwd):
+                calls.append(argv[0])
+                if len(calls) == 2:
+                    if change == "print":
+                        self.machines[1].printing = "printing"
+                    elif change == "gone":
+                        (folder / "idVendor").unlink()
+                    else:
+                        self.usb("0483:df11", "567", "1-2")
+                return 0
+
+            with patch.object(Jobs, "_exec", build):
+                await self.finish(await boards.firmware(self.a, body), "failed")
+            self.assertEqual(calls, ["make", "make"])
+            self.machines[1].printing = "standby"
+
+    @gen_test
+    async def test_shared_lifetime(self):
+        await self.connect()
+        a, b = self.a, self.b
+        link = self.extras / "demo.py"
+        job = await a.jobs.install(["test"], {}, set())
+        with self.assertRaisesRegex(UserError, "job_running"):
+            await b.jobs.install(["test"], {}, set())
+        await self.finish(job)
+        self.assertTrue(link.is_symlink())
+        self.assertFalse(b.host.installed(b.catalog, b.configs))
+        self.assertEqual(self.machines[1].restarts, ["klipper-b"])
+        self.machines[0].printing = "printing"
+        await self.finish(await b.jobs.install(["test"], {}, set()))
+        self.assertEqual(self.machines[0].restarts, ["klipper-a"])
+        for printer in (a, b):
+            self.assertTrue((printer.configs.folder / "test.cfg").exists())
+            self.assertTrue((printer.configs.dir / "demo.cfg").is_symlink())
+        self.machines[0].printing = "standby"
+        await self.finish(await a.jobs.remove("test"))
+        self.assertFalse((a.configs.dir / "demo.cfg").is_symlink())
+        self.assertTrue((b.configs.dir / "demo.cfg").exists())
+        self.assertTrue(link.exists())
+        self.machines[0].printing = "paused"
+        with self.assertRaisesRegex(UserError, "printer_busy"):
+            await b.jobs.remove("test")
+        self.machines[0].printing = "standby"
+        await self.finish(await b.jobs.remove("test"))
+        self.assertFalse(link.is_symlink())
+        self.assertFalse(self.clone.exists())
+        self.assertEqual(json.loads(self.kp.shared_path.read_text()), {})
+        self.assertEqual(self.machines[0].restarts, ["klipper-a"] * 3)
+
+    @gen_test
+    async def test_busy_and_rollback(self):
+        await self.connect()
+        self.machines[1].printing = "printing"
+        with self.assertRaises(UserError) as caught:
+            await self.a.jobs.install(["test"], {}, set())
+        self.assertEqual(caught.exception.code, "printer_busy")
+        self.assertEqual(caught.exception.info, {"name": "B"})
+        self.assertFalse(self.clone.exists())
+        self.machines[1].printing = "standby"
+        self.machines[1].fail = True
+        await self.finish(await self.a.jobs.install(["test"], {}, set()), "rolled_back")
+        self.assertFalse(self.clone.exists())
+        self.assertFalse((self.extras / "demo.py").is_symlink())
+        self.assertFalse(self.a.installed_state)
+        self.assertFalse(self.kp.shared)
+        self.assertEqual((self.a.configs.dir / "printer.cfg").read_text(), "[printer]\n")
+        for m in self.machines:
+            self.assertEqual(m.state, "ready")
+            self.assertEqual(len(m.restarts), 2)
+
+    @gen_test
+    async def test_not_ready_before(self):
+        await self.connect()
+        off = self.machines[1]
+        off.state, off.stuck = "error", True
+        off.message = off.usual = "no mcu\nmore"
+        # A new problem is still a reason to undo everything.
+        off.fail = True
+        await self.finish(await self.a.jobs.install(["test"], {}, set()), "rolled_back")
+        self.assertFalse(self.clone.exists())
+        # The old problem is reported, not blamed on the add-on.
+        job = await self.a.jobs.install(["test"], {}, set())
+        await self.finish(job)
+        self.assertIn("no mcu", job.message)
+        self.assertIn("klipper-b", off.restarts)
+
+    @gen_test
+    async def test_lost_klipper_is_not_idle(self):
+        await self.connect()
+        self.machines[0].state = "disconnected"
+        with self.assertRaisesRegex(UserError, "printer_unknown"):
+            await self.a.need_idle()
+        self.machines[0].service = "inactive"
+        await self.a.need_idle()
+
+    @gen_test
+    async def test_changed_error_is_new(self):
+        await self.connect()
+        a = self.machines[0]
+        a.state, a.stuck, a.message, a.usual = "error", True, "in printer.cfg\nold", "in printer.cfg\nnew"
+        job = await self.a.jobs.install(["test"], {}, set())
+        await self.finish(job, "failed")    # the undo cannot heal this fake
+        self.assertFalse(self.clone.exists())
+
+    @gen_test
+    async def test_foreign_files_stay(self):
+        await self.connect()
+        path = self.a.configs.folder / "test.cfg"
+        path.parent.mkdir()
+        path.write_text("[mine]\n")
+        await self.finish(await self.a.jobs.install(["test"], {}, set()), "rolled_back")
+        self.assertEqual(path.read_text(), "[mine]\n")
+        await self.finish(await self.a.jobs.install(["test"], {}, {"test"}))
+        await self.finish(await self.a.jobs.remove("test"))
+        self.assertEqual(path.read_text(), "[mine]\n")
+
+    @gen_test
+    async def test_blanks_do_not_block_configured(self):
+        await self.connect()
+        self.kp.catalog["test"]["printer_cfg"] = "[demo]\npin: <pin>"
+        with self.assertRaisesRegex(UserError, "config_has_blanks"):
+            await self.a.jobs.install(["test"], {}, set())
+        (self.a.configs.dir / "printer.cfg").write_text("[printer]\n[demo]\npin: PA1\n")
+        await self.finish(await self.a.jobs.install(["test"], {}, set()))
+        self.assertFalse((self.a.configs.folder / "test.cfg").exists())
+
+    def test_unknown_folder_runs_nothing(self):
+        self.kp.catalog["test"]["install"]["uninstall"] = "uninstall.sh"
+        self.clone.mkdir()
+        (self.clone / "uninstall.sh").touch()
+        self.assertFalse(self.a.jobs.removal_plan("test")["automatic"])
+
+    def test_restore_brings_links_back(self):
+        configs = self.a.configs
+        target = self.root / "timelapse.cfg"
+        target.write_text("[demo]\n")
+        link, dead = configs.dir / "addons/timelapse.cfg", configs.dir / "dead.cfg"
+        link.parent.mkdir()
+        link.symlink_to(target)
+        dead.symlink_to(self.root / "gone.cfg")
+        name = configs.backup("test")
+        link.unlink(), link.parent.rmdir(), dead.unlink()
+        self.assertEqual(configs.restore(name), ["addons/timelapse.cfg"])
+        self.assertEqual(link.resolve(), target.resolve())
+        self.assertFalse(dead.is_symlink())
+
+    @gen_test
+    async def test_own_section_stays(self):
+        await self.connect()
+        cfg = self.a.configs.dir / "printer.cfg"
+        cfg.write_text("[printer]\n[demo]\n")
+        await self.finish(await self.a.jobs.install(["test"], {}, set()))
+        await self.finish(await self.a.jobs.remove("test"))
+        self.assertIn("[demo]", cfg.read_text())
+        # Written after the installation: it needs the add-on.
+        cfg.write_text("[printer]\n")
+        await self.finish(await self.a.jobs.install(["test"], {}, {"test"}))
+        cfg.write_text("[printer]\n[demo]\n")
+        with self.assertRaisesRegex(UserError, "removal_blocked"):
+            await self.a.jobs.remove("test")
+
+    @gen_test
+    async def test_dead_update_entry(self):
+        await self.connect()
+        await self.finish(await self.a.jobs.install(["test"], {}, set()))
+        conf = self.b.configs.dir / "moonraker.conf"
+        rest = "[server]\nport: 7126\n\n%s# About other\n[update_manager other]\npath: ~/other\n"
+        entry = "[update_manager test]\ntype: git_repo\npath: %s\n\n" % self.clone
+        conf.write_text(rest % entry)
+        self.machines[1].fail = True
+        await self.finish(await self.a.jobs.remove("test"), "rolled_back")
+        self.assertEqual(conf.read_text(), rest % entry)
+        await self.finish(await self.a.jobs.remove("test"))
+        self.assertEqual(conf.read_text(), rest % "")
+        self.assertIn("moonraker", self.machines[1].restarts)
+
+    @gen_test
+    async def test_removal_rollback(self):
+        await self.connect()
+        await self.finish(await self.a.jobs.install(["test"], {}, set()))
+        self.machines[1].fail = True
+        await self.finish(await self.a.jobs.remove("test"), "rolled_back")
+        self.assertTrue((self.extras / "demo.py").exists())
+        self.assertTrue((self.a.configs.folder / "test.cfg").exists())
+        self.assertTrue((self.a.configs.dir / "demo.cfg").exists())
+        loaded = Klippantry(self.args)
+        self.assertIn("test", loaded.printers["a"].installed_state)
+        self.assertIn("a", loaded.shared["test"]["users"])
+
+    @gen_test
+    async def test_shared_moonraker_only(self):
+        await self.connect()
+        self.b.host.klipper = self.root / "other"
+        components = self.root / "moonraker/moonraker/components"
+        components.mkdir(parents=True)
+        self.kp.catalog["test"]["install"]["links"] = [
+            dict(src="demo.py", dst="moonraker/moonraker/components/test.py")]
+        self.machines[1].printing = "printing"
+        with self.assertRaisesRegex(UserError, "printer_busy"):
+            await self.a.jobs.install(["test"], {}, set())
+        self.machines[1].printing = "standby"
+        await self.finish(await self.a.jobs.install(["test"], {}, set()))
+        self.assertTrue((components / "test.py").exists())
+        self.assertEqual(self.machines[1].restarts, ["moonraker", "klipper-b"])
+
+    @gen_test
+    async def test_separate_checkouts(self):
+        await self.connect()
+        self.b.host.klipper = self.root / "other"
+        other = self.b.host.klipper / "klippy/extras/demo.py"
+        other.parent.mkdir(parents=True)
+        self.machines[1].printing = "printing"
+        await self.finish(await self.a.jobs.install(["test"], {}, set()))
+        self.machines[1].printing = "standby"
+        await self.finish(await self.b.jobs.install(["test"], {}, set()))
+        await self.finish(await self.a.jobs.remove("test"))
+        self.assertTrue(other.exists())
+        self.assertFalse((self.extras / "demo.py").is_symlink())
+        await self.finish(await self.b.jobs.remove("test"))
+        self.assertFalse(other.is_symlink())
+
+    @gen_test
+    async def test_script(self):
+        await self.connect()
+        install = self.kp.catalog["test"]["install"]
+        install.update(method="script", script="install.sh --opt 'two words'",
+                       uninstall="install.sh -u")
+        calls = []
+
+        def fake_pty(argv, stream, cwd, env, size):
+            if argv[1] == "clone":
+                self.clone.mkdir()
+                for name in ("install.sh", "demo.py", "demo.cfg"):
+                    (self.clone / name).touch()
+            else:
+                calls.append((argv, cwd, env))
+                if "-u" not in argv:
+                    (self.extras / "demo.py").symlink_to(self.clone / "demo.py")
+            future = asyncio.get_running_loop().create_future()
+            future.set_result(0)
+            return SimpleNamespace(exited=future)
+
+        with patch.object(Jobs, "_exec", REAL_EXEC), patch("klippantry.jobs.Pty", fake_pty):
+            for printer in (self.b, self.a):
+                await self.finish(await printer.jobs.install(["test"], {}, set()))
+            for printer in (self.b, self.a):
+                await self.finish(await printer.jobs.remove("test"))
+        self.assertEqual(len(calls), 2)
+        argv, cwd, env = calls[0]
+        self.assertEqual(argv[2:], ["--opt", "two words"])
+        self.assertEqual(cwd, str(self.clone))
+        self.assertEqual(env["KLIPPER_SERVICE"], "klipper-b")
+        self.assertEqual(env["PRINTER_DATA"], str(self.root / "b"))
+        self.assertEqual(env["MOONRAKER_SERVICE"], "moonraker_b")
+        self.assertEqual(calls[1][2]["KLIPPER_SERVICE"], "klipper-a")
+
+    @gen_test
+    async def test_script_rollback(self):
+        await self.connect()
+        install = self.kp.catalog["test"]["install"]
+        install.update(method="script", script="install.sh")
+        module = self.extras / "module.py"
+        module.write_text("before")
+        link = self.extras / "demo.py"
+
+        async def run(*args):
+            module.write_text("after")
+            link.symlink_to(self.clone / "demo.py")
+            (self.a.configs.dir / "new.cfg").write_text("[extra]")
+            return 0
+
+        self.machines[1].fail = True
+        with patch.object(Jobs, "_script", run):
+            await self.finish(await self.a.jobs.install(["test"], {}, set()), "rolled_back")
+        self.assertEqual(module.read_text(), "before")
+        self.assertFalse(link.is_symlink())
+        self.assertFalse((self.a.configs.dir / "new.cfg").exists())
+
+    @gen_test
+    async def test_per_printer_config_only(self):
+        await self.connect()
+        self.machines[1].printing = "printing"
+        self.kp.catalog["test"].update(install=dict(method="config-only"),
+                                       moonraker_cfg="[component]")
+        await self.finish(await self.a.jobs.install(["test"], {}, set()))
+        self.assertTrue((self.a.configs.folder / "test.conf").exists())
+        self.assertFalse(self.b.configs.folder.exists())
+        self.assertFalse(self.kp.shared)
+        self.assertFalse(self.machines[1].restarts)
+
+    @gen_test
+    async def test_travel(self):
+        await self.connect()
+        travel = self.a.travel
+        with patch("klippantry.motion.RETRY", .005):
+            task = asyncio.create_task(travel.run())
+            while not travel.data["total"].get("e"):
+                await asyncio.sleep(.005)
+            self.a.settings_path.write_text('{"travel": false}')
+            travel.stop()
+            await asyncio.sleep(.05)
+            self.assertFalse(travel.running)
+            task.cancel()
+        total = json.loads((self.a.data / "travel.json").read_text())["total"]
+        for axis, way in dict(x=9.071, y=7.071, z=0, a=16.142, b=2, path=12, e=2).items():
+            self.assertAlmostEqual(total[axis], way, 2, axis)
+
+    @gen_test
+    async def test_usage(self):
+        await self.connect()
+        start = 1766000000
+        one = dict(status="completed", start_time=start, filament_used=1000, print_duration=3600)
+        meta = dict(filament_total=2000, filament_weight_total=6)
+        self.machines[0].history = [
+            dict(one, metadata=dict(meta, filament_type="PLA"))] * 101 + [
+            dict(one, status="cancelled", metadata=dict(
+                meta, filament_type='["PETG", "PLA", "TPU"]', filament_weights=[4, 2, 0])),
+            dict(one, metadata=dict(filament_type="ABS-CF")), dict(one, metadata={}),
+            dict(one, status="in_progress", metadata={})]
+        months = await self.a.usage.get()
+        rows, = months.values()
+        self.assertEqual(set(rows), {"PLA", "PETG", "ABS-CF", ""})
+        self.assertEqual(rows["PLA"]["prints"], 102)
+        self.assertAlmostEqual(rows["PLA"]["g"], 304)
+        self.assertAlmostEqual(rows["PETG"]["lost"], 2)
+        self.assertAlmostEqual(rows["ABS-CF"]["g"], 2.5, 1)
+        self.assertTrue(rows["ABS-CF"]["about"])
+        self.assertFalse(rows["PLA"]["about"])
+        self.machines[0].history = []
+        self.assertIs(await self.a.usage.get(), months)
+        self.a.moonraker.emit("history_changed", {})
+        self.assertEqual(await self.a.usage.get(), {})
+
+    @gen_test
+    async def test_contents(self):
+        await self.connect()
+        before = await contents(self.a, "test")
+        self.assertFalse(before["here"] or before["files"][0]["here"])
+        await self.finish(await self.a.jobs.install(["test"], {}, set()))
+        found = await contents(self.a, "test")
+        self.assertTrue(found["here"])
+        self.assertEqual([(f["path"].split("/")[-1], f["here"]) for f in found["files"]],
+                         [("demo.py", True), ("demo.cfg", True)])
+        self.assertEqual(found["sections"][0]["places"][0]["file"].split("/")[-1], "test.cfg")
+
+    @gen_test
+    async def test_live(self):
+        await self.connect()
+        FakeKlippy.seen = []
+        self.kp.auth.setup("127.0.0.1", self.kp.auth.data["setup_code"], "long enough")
+        login = await self.http_client.fetch(
+            self.get_url("/klippantry/api/session"), method="POST",
+            headers={"X-Klippantry": "1"},
+            body=json.dumps(dict(action="login", password="long enough")))
+        cookie = login.headers["Set-Cookie"].split(";")[0]
+
+        def view(sensor):
+            return websocket_connect(HTTPRequest(
+                "ws://127.0.0.1:7178/klippantry/api/p/a/live?sensor=" + sensor,
+                headers={"Cookie": cookie, "Origin": "http://127.0.0.1:7178"}))
+        refused = await view("printer")
+        self.assertIsNone(await refused.read_message())
+        self.assertEqual(refused.close_code, 4004)
+        page = await view("adxl345")
+        marks = set()
+        while len(marks) < 2:
+            marks.add(json.loads(await page.read_message()).get("q"))
+            marks.discard(None)
+        self.assertEqual(marks, {"toolhead", "accel"})
+        self.assertEqual(FakeKlippy.seen[-1]["params"]["sensor"], "adxl345")
+        page.close()
+        while self.a.live:
+            await asyncio.sleep(.005)
+
+    def test_cli_and_invalid_id(self):
+        path = self.data / "printers.json"
+        path.unlink()
+        self.args.moonraker = "ws://localhost:7125/websocket"
+        self.args.klipper = self.root / "klipper"
+        self.args.config = self.root / "a/config"
+        p = Klippantry(self.args).printers["printer"]
+        self.assertEqual(p.moonraker.url, self.args.moonraker)
+        self.assertEqual(p.configs.dir, self.args.config)
+        self.entries[0]["id"] = "../bad"
+        write_json(path, self.entries)
+        with self.assertRaises(ValueError):
+            Klippantry(self.args)
+
+    def test_migration(self):
+        write_json(self.data / "installed.json", {"test": dict(
+            folder=str(self.clone), links=["klipper/klippy/extras/demo.py"], installed=123)})
+        write_json(self.data / "settings.json", {"color": "blue"})
+        for d in ("backups", "measurements"):
+            write_json(self.data / d / "old.json", [1])
+        for _ in range(2):
+            server = Klippantry(self.args)
+            a, b = server.printers.values()
+            self.assertEqual(a.settings(), {"color": "blue"})
+            self.assertEqual(b.settings(), {})
+            self.assertEqual(a.installed_state["test"]["installed"], 123)
+            self.assertFalse(b.installed_state)
+            self.assertEqual(server.shared["test"]["folder"], str(self.clone))
+            for d in ("backups", "measurements"):
+                self.assertTrue((a.data / d / "old.json").exists())
+
+    def test_public_config(self):
+        url = "/klippantry/config.json"
+        reply = json.loads(self.fetch(url, headers={
+            "X-Forwarded-Host": "pi.local:7177"}).body)
+        self.assertEqual(reply["instancesDB"], "json")
+        self.assertEqual(reply["instances"][1], dict(hostname="pi.local", port=7177,
+                                                    path="/printers/b", name="B"))
+        self.kp.printers.pop("b")
+        self.assertEqual(json.loads(self.fetch(url).body), dict(
+            defaultMode="dark", defaultLocale="en", defaultTheme="klippantry",
+            instancesDB="moonraker", instances=[], hostname=None, port=None, path=None))
+
+    def test_login(self):
+        api = "/klippantry/api/"
+        self.assertEqual(self.fetch(api + "printers").code, 401)
+        self.assertEqual(self.fetch(api + "session", method="POST", body="{}").code, 403)
+        headers = {"X-Klippantry": "1", "X-Forwarded-Proto": "https", "X-Real-IP": "10.0.0.7"}
+        def post(data):
+            return self.fetch(api + "session", headers=headers, method="POST",
+                              body=json.dumps(data))
+        self.assertEqual(post(dict(action="setup", code="bad")).code, 403)
+        self.assertIn("10.0.0.7", self.kp.auth.fails)
+        self.remote_ip = "192.168.0.2"
+        self.assertEqual(post(dict(action="setup", code="bad")).code, 403)
+        self.assertIn(self.remote_ip, self.kp.auth.fails)
+        self.remote_ip = "127.0.0.1"
+        reply = post(dict(action="setup", code=self.kp.auth.data["setup_code"],
+                          password="test-pass"))
+        cookie = reply.headers["Set-Cookie"]
+        self.assertIn("Path=/klippantry", cookie)
+        self.assertIn("Secure", cookie)
+        headers["Cookie"] = cookie.split(";")[0]
+        self.assertEqual(self.fetch(api + "printers", headers=headers).code, 200)
+        wrong = self.fetch(api + "p/missing/state", headers=headers)
+        self.assertEqual(wrong.code, 404)
+        self.assertEqual(json.loads(wrong.body), dict(error="no_such_printer", info={}))
+        self.assertEqual(self.fetch(api + "p/a/state", headers=headers).code, 200)
+        self.assertEqual(self.fetch(api + "p/a/ask", headers=headers, method="POST",
+                                    body='{"method":"server.files.list"}').code, 403)
+
+    @gen_test
+    async def test_origin(self):
+        api = self.get_url("/klippantry/api/")
+        reply = await self.http_client.fetch(api + "session", method="POST",
+            headers={"X-Klippantry": "1"}, body=json.dumps(dict(
+                action="setup", code=self.kp.auth.data["setup_code"], password="test-1234")))
+        headers = {"Origin": "https://pi:7177", "X-Forwarded-Host": "pi:7177", "X-Klippantry": "1",
+                   "Cookie": reply.headers["Set-Cookie"].split(";")[0]}
+        url = api.replace("http:", "ws:") + "p/a/ws"
+        ws = await websocket_connect(HTTPRequest(url, headers=headers))
+        self.assertEqual(len(self.kp.sockets), 1)
+        self.a.broadcast("ok", 1)
+        self.assertEqual(json.loads(await ws.read_message())["data"], 1)
+        # A calibration confirmed after somebody else started a print.
+        await self.connect()
+        self.machines[0].printing = "printing"
+        for script, code in (("SAVE_CONFIG", 409), ("DUMP_TMC STEPPER=stepper_x", 200),
+                             ("DUMP_TMC STEPPER=x\nRESTART", 409)):
+            answer = await self.http_client.fetch(
+                api + "p/a/gcode", method="POST", headers=headers, raise_error=False,
+                body=json.dumps({"script": script}))
+            self.assertEqual(answer.code, code, script)
+        # Logging out ends open connections and copied cookies.
+        await self.http_client.fetch(api + "session", method="POST", headers=headers,
+                                     body='{"action":"logout"}')
+        while await ws.read_message() is not None:
+            pass
+        self.assertEqual(ws.close_code, 4001)
+        answer = await self.http_client.fetch(api + "printers", headers=headers, raise_error=False)
+        self.assertEqual(answer.code, 401)
+        reply = await self.http_client.fetch(
+            api + "session", method="POST", headers={"X-Klippantry": "1"},
+            body=json.dumps({"action": "login", "password": "test-1234"}))
+        headers["Cookie"] = reply.headers["Set-Cookie"].split(";")[0]
+        headers["Origin"] = "https://other"
+        with self.assertRaises(HTTPClientError):
+            await websocket_connect(HTTPRequest(url, headers=headers))
+
+    def test_nginx(self):
+        site = render(self.entries, "/srv/kp", cert="/cert", key="/key")
+        for text in ("listen [::]:7177 ssl;", "root /srv/kp/web;", "location /printers/b/",
+                     "location /websocket", "X-Real-IP $remote_addr", "X-Forwarded-For $remote_addr",
+                     "127.0.0.1:8083/", "127.0.0.1:7178/klippantry/config.json",
+                     "try_files $uri $uri/ /index.html", "proxy_request_buffering off;",
+                     "proxy_pass " + self.entries[1]["moonraker"] + "/;"):
+            self.assertIn(text, site)
+        self.assertNotIn("@", site)
+
+    def test_addon_pages(self):
+        root = Path(__file__).resolve().parents[1]
+        catalog = Catalog(root / "catalog")
+        found = dict(page_rules(catalog, 7178))
+        self.assertEqual(found["/server/phase-correction/"],
+                         "http://127.0.0.1:7178/klippantry/page/klipper-phase-correction/")
+        with tempfile.TemporaryDirectory() as folder:
+            config = Path(folder)
+            path = config / ".theme/navi.json"
+            page = {"title": "Phase correction", "path": "/server/phase-correction/"}
+            undo = menu(config, page, True)
+            self.assertEqual(json.loads(path.read_text())[0]["href"], page["path"])
+            self.assertIsNone(menu(config, page, True))
+            undo()
+            self.assertFalse(path.exists())
+            foreign = [{"title": "Phase correction", "href": "/x"}]
+            path.write_text(json.dumps(foreign))
+            self.assertIsNone(menu(config, page, False))
+            path.write_text("{broken")
+            self.assertIsNone(menu(config, page, True))
+            self.assertEqual(path.read_text(), "{broken")
+
+    def test_known_boards(self):
+        root = Path(__file__).resolve().parents[1]
+        boards = json.loads((root / "catalog/data/boards.json").read_text())
+        pictures = (root / "ui/src/klippantry/boardpic.js").read_text()
+        self.assertEqual(len(boards), len({b["id"] for b in boards}))
+        for board in boards:
+            for state in ("dfu", "katapult") if board["mcu"].startswith("stm32") else ("rp2040", "katapult"):
+                offset = board.get(state, board.get("bootloader", 0))
+                settings(board["mcu"], dict(board, bootloader=offset), {})
+            if "picture" in board:
+                self.assertRegex(pictures, r"\b%s: " % board["picture"])
+            for chip, text in board.get("config", {}).items():
+                self.assertTrue(text.startswith("[%s]\n" % chip))
+                self.assertIn(":", text.format(name="x"))
+
+    def test_flows_name_known_steps(self):
+        data = Path(__file__).resolve().parents[1] / "catalog/data"
+        flows = json.loads((data / "flows.json").read_text())
+        guides = {g["id"]: g for g in json.loads((data / "guides.json").read_text())}
+        catalog = Catalog(data.parent)
+        steps = [i for f in flows["flows"] for s in f["steps"]
+                 for i in (sum(s["either"], []) if isinstance(s, dict) else [s])]
+        for name in steps + [r[k] for r in flows["rules"] for k in ("first", "then")]:
+            self.assertIn(name, guides)
+        for guide in guides.values():
+            if "addon" in guide:
+                self.assertIn(guide["addon"], catalog.items)
+
