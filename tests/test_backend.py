@@ -17,7 +17,7 @@ from tornado.web import Application
 from tornado.websocket import WebSocketHandler, websocket_connect
 
 from klippantry.app import Klippantry, make_app
-from klippantry import boardfiles
+from klippantry import boardedit, boardfiles
 from klippantry.boardconfig import CHIPS, choices, settings
 from klippantry.boards import RULES, devices
 from klippantry.catalog import Catalog
@@ -748,6 +748,65 @@ class Backend(AsyncTestCase):
         await self.finish(await boards.edit(self.a, dict(off, action="on", revision=preview["revision"])))
         self.assertEqual(main.read_bytes(), original)
         self.assertEqual(aux.read_bytes(), user)
+
+    @gen_test
+    async def test_commented_by_hand(self):
+        """A sensor used now and then, in a file with a second variant."""
+        await self.connect()
+        boards = self.kp.boards
+        shaper = self.a.configs.dir / "shaper.cfg"
+        (self.a.configs.dir / "printer.cfg").write_text("[include shaper.cfg]\n[printer]\n")
+        other = ("###adxl ldo\n#[mcu rpi]\n#serial: /tmp/klipper_host_mcu\n\n#[adxl345]\n"
+                 "#cs_pin: rpi:None\n#[resonance_tester]\n#accel_chip: adxl345\n"
+                 "#probe_points:\n#   117.5, 117.5, 20 # one\n\n###adxl fly\n")
+        serial = "/dev/serial/by-id/usb-Klipper_rp2040_E66-if00"
+        mine = ("#[mcu adxl]\n#serial: %s\n\n#[adxl345]\n#cs_pin: adxl:gpio9\n"
+                "#spi_software_sclk_pin: adxl:gpio10\n\n#[resonance_tester]\n"
+                "#accel_chip: adxl345\n#probe_points:\n#   117.5, 117.5, 10\n" % serial)
+        tail = "###adxl\n\n[input_shaper]\nshaper_freq_x: 68.6 #80.2\n#shaper_type_y: mzv\n"
+        shaper.write_text(other + mine + tail)
+        data = await boards.refresh(force=True)
+        self.assertEqual((data["off"], data["missing"]), ([], []))   # not there: say nothing
+        path = self.serial("Klipper_rp2040_E66")
+        device, = (await boards.refresh())["off"]
+        self.assertEqual((device["name"], device["marker"], device["path"]), ("adxl", "#", serial))
+        preview = await boards.preview(self.a, device)
+        self.assertEqual([(r["section"], r["line"]) for r in preview["refs"]],
+                         [("adxl345", 16), ("resonance_tester", 20)])
+        request = dict(device, action="on", revision=preview["revision"])
+        machine = self.machines[0]
+        machine.fail = True                       # wrong firmware on the sensor, say
+        await self.finish(await boards.edit(self.a, request), "rolled_back")
+        self.assertEqual(shaper.read_text(), other + mine + tail)
+        machine.fail, machine.state = False, "ready"
+        await self.finish(await boards.edit(self.a, request))
+        on = other + mine.replace("\n#", "\n")[1:] + tail
+        self.assertEqual(shaper.read_text(), on)
+
+        # Off before unplugging: the tester goes with its accelerometer, and all come back.
+        data = await boards.refresh(force=True)
+        self.assertEqual(data["off"], [])
+        used, = data["used"]
+        preview = await boards.preview(self.a, used)
+        self.assertEqual([r["section"] for r in preview["refs"]], ["adxl345", "resonance_tester"])
+        await self.finish(await boards.edit(self.a, dict(
+            used, action="off", revision=preview["revision"], refs=[0, 1])))
+        self.assertEqual(self.a.configs.active("printer.cfg").keys(),
+                         {"include shaper.cfg", "printer", "input_shaper"})
+        self.assertEqual(self.a.configs.sensor_off()["sections"], ["adxl345", "resonance_tester"])
+        path.unlink()
+        self.assertFalse((await boards.refresh())["off"][0]["connected"])
+        self.serial("Klipper_rp2040_E66")
+        off, = (await boards.refresh())["off"]
+        preview = await boards.preview(self.a, off)
+        await self.finish(await boards.edit(self.a, dict(off, action="on", revision=preview["revision"])))
+        self.assertEqual(shaper.read_text(), on)
+
+    def test_commented_blocks(self):
+        lines = ("#[a b]\n#x: 1\n# a remark\n#gcode:\n#   M117 y: 2\n\n#   G28\n#z: 3 # why\n"
+                 "\n#w: 4\n# [c]\n# k: v\n#[d]\nfoo: 1\n#*# [e]\n#[f]\n").splitlines(True)
+        self.assertEqual([(b["section"], b["rows"]) for b in boardedit.commented(lines)],
+                         [("a b", [0, 1, 3, 4, 6, 7]), ("c", [10, 11]), ("d", [12])])
 
     @gen_test
     async def test_shared_include_backup(self):

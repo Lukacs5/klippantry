@@ -203,6 +203,14 @@ def configured(printer, stamps, includes, active):
                     elif not marker:
                         for link in re.findall(r"/dev/serial/by-id/usb-[\w.+-]+", line):
                             yield dict(path=link)
+            for block in boardedit.commented(lines) if main == "printer.cfg" else ():
+                mcu = re.fullmatch(r"mcu (.+)", block["section"], re.I)
+                serial = block["options"].get("serial")
+                if mcu and serial and " " not in serial:
+                    row = next(i for i in block["rows"]
+                               if re.match(r"serial\b", lines[i][len(block["prefix"]):], re.I))
+                    yield dict(file=str(path), line=row + 1, section=block["section"], name=mcu[1],
+                               path=serial, managed=False, marker=boardedit.COMMENTED, protected=False)
             for line in lines:
                 if line.startswith("#*# "):
                     active[main].update(sections(line[4:]))
@@ -340,7 +348,8 @@ class Boards:
 
     def connections(self):
         # Check existence even on a cached scan and for unknown by-id names.
-        absent, back, gone, off = {}, {}, [], []
+        absent, back, gone, off, used = {}, {}, [], [], []
+        in_use = {(e["printer"], e["path"]) for e in self.serials if not e["marker"]}
         # With Klipper ready the controller answers again: nothing left to say.
         running = {p.id for p in self.server.printers.values()
                    if p.moonraker.klippy_state == "ready"}
@@ -348,7 +357,11 @@ class Boards:
             serial = entry["path"]
             key = entry["printer"], entry["section"], serial
             path = self.root / serial[1:] if serial.startswith("/dev/") else Path(serial)
-            if entry["marker"]:
+            if entry["marker"] == boardedit.COMMENTED:
+                # Old remarks are the user's business until the device is there.
+                if path.exists() and (entry["printer"], serial) not in in_use:
+                    off.append(dict(entry, connected=True))
+            elif entry["marker"]:
                 off.append(dict(entry, connected=path.exists()))
             elif not path.exists():
                 since, count = self.absent.get(key, (time.time(), 0))
@@ -358,8 +371,10 @@ class Boards:
             elif (entry["printer"] not in running
                   and (key in self.back or self.absent.get(key, (0, 0))[1] >= 2)):
                 back[key] = self.back.get(key, time.time())
+            if not entry["marker"] and not entry["protected"] and path.exists():
+                used.append(entry)
         self.absent, self.back = absent, back
-        return gone, off, [dict(e, returned=back[k]) for e in self.serials
+        return gone, off, used, [dict(e, returned=back[k]) for e in self.serials
                            if (k := (e["printer"], e["section"], e["path"])) in back]
 
     async def refresh(self, force=False):
@@ -384,8 +399,8 @@ class Boards:
                        or p.moonraker.klippy_state == "disconnected"
                        or p.moonraker.klippy_state == "ready" and not p.moonraker.print_state
                        for p in self.server.printers.values())
-            gone, off, back = self.connections()
-            data = dict(items=items, managed=managed, busy=busy, missing=gone, off=off, back=back,
+            gone, off, used, back = self.connections()
+            data = dict(items=items, managed=managed, busy=busy, missing=gone, off=off, used=used, back=back,
                         running=bool(self.server.jobs.running),
                         printing=[p.id for p in self.server.printers.values() if p.moonraker.busy],
                         ignored=[dict(key=k, **v) for k, v in self.ignored.items()])
@@ -624,7 +639,7 @@ class Boards:
 
     async def device(self, printer, body):
         data = await self.refresh(force=True)
-        for group in ("missing", "off", "managed"):
+        for group in ("missing", "off", "used", "managed"):
             for device in data[group]:
                 if (device["printer"] == printer.id and all(device[k] == body.get(k)
                         for k in ("file", "line", "path", "section"))):

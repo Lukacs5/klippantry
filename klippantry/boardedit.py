@@ -9,6 +9,10 @@ from .util import UserError, write_text
 
 OFF = re.compile(r"^#kp-off# [0-9a-f]{16} ")
 PROTECTED = ("printer", "mcu")
+# A section the user has commented out by hand, not with our marker.
+COMMENTED = "#"
+HEAD = re.compile(r"([ \t]*#[# \t]*)\[([^\]\n]+)\][ \t]*(?:[#;].*)?$")
+OPTION = re.compile(r"(\w+)[ \t]*[:=][ \t]*([^#;\r\n]*)")
 
 
 def blocks(lines):
@@ -28,6 +32,89 @@ def blocks(lines):
     yield name, marker, start, len(lines)
 
 
+def commented(lines):
+    """Sections commented out by hand: name, comment prefix and the lines that
+    belong to them. Remarks in between stay remarks."""
+    for start, line in enumerate(lines):
+        if line.startswith("#*#"):
+            return
+        head = HEAD.match(line.rstrip("\r\n"))
+        if not head:
+            continue
+        prefix, rows, options, is_list = head[1], [start], {}, False
+        for i in range(start + 1, len(lines)):
+            line = lines[i]
+            if not line.strip():
+                if is_list:
+                    continue
+                break
+            if (line.startswith("#*#") or not line.lstrip().startswith("#")
+                    or HEAD.match(line.rstrip("\r\n"))):
+                break
+            text = line[len(prefix):] if line.startswith(prefix) else ""
+            option = OPTION.match(text)
+            if option:
+                options[option[1].lower()] = option[2].strip()
+                is_list = not option[2].strip()
+                rows.append(i)
+            elif (is_list and text[:1] in (" ", "\t") and text.strip()
+                    and not text.lstrip().startswith("#")):
+                rows.append(i)
+        yield dict(section=" ".join(head[2].split()), prefix=prefix, rows=rows, options=options)
+
+
+def chips(options):
+    """Accelerometer sections a [resonance_tester] names."""
+    return {" ".join(v.split()) for k, v in options.items() if k.startswith("accel_chip")}
+
+
+def plan_commented(printer, device):
+    """The controller, what uses its pins and the tester that names its sensor.
+    A file may hold several variants of one section: the one after it counts."""
+    path = Path(device["file"])
+    pin = re.compile(r"(?<!\w)" + re.escape(device["name"]) + r":\w+")
+    files, found, active, main = {}, [], set(), None
+    for file in active_files(printer).values():
+        lines = file.read_bytes().decode("utf-8", "surrogateescape").splitlines(True)
+        files[file] = lines
+        active.update(s.lower() for s, marker, _, _ in blocks(lines) if s and not marker)
+        for block in commented(lines):
+            block["file"] = file
+            if file == path and device["line"] - 1 in block["rows"]:
+                main = block
+            else:
+                found.append(block)
+    if not main or main["section"] != device["section"]:
+        raise UserError("board_changed", 409)
+
+    def nearest(blocks_):
+        def rank(b):
+            distance = b["rows"][0] - main["rows"][0]
+            return b["file"] != path, distance < 0, abs(distance)
+        best = {}
+        for block in sorted(blocks_, key=rank):
+            best.setdefault(block["section"].lower(), block)
+        return list(best.values())
+
+    refs = nearest(b for b in found if any(
+        pin.search(files[b["file"]][i][len(b["prefix"]):].split("#")[0]) for i in b["rows"][1:]))
+    names = {b["section"] for b in refs}
+    if any(b["section"].lower() in active or b["section"].lower() in PROTECTED for b in [main] + refs):
+        raise UserError("board_taken", 409)
+    if "resonance_tester" not in active and "resonance_tester" not in names:
+        refs += nearest(b for b in found if b["section"] == "resonance_tester"
+                        and chips(b["options"]) and chips(b["options"]) <= names)
+
+    def part(block):
+        start, end = block["rows"][0], block["rows"][-1] + 1
+        return dict(section=block["section"], file=str(block["file"]), line=start + 1, end=end,
+                    text="".join(files[block["file"]][start:end]), protected=False, reference=None,
+                    rows=block["rows"], prefix=block["prefix"])
+    main, refs = part(main), [part(b) for b in refs]
+    revision = hashlib.sha256(repr((device, main, refs)).encode()).hexdigest()
+    return dict(main=main, refs=refs, revision=revision), files
+
+
 def active_files(printer):
     files = {}
     printer.configs._walk(printer.configs.dir / "printer.cfg", files)
@@ -38,8 +125,10 @@ def plan(printer, device):
     """Read paths from the include tree only. A preview is valid for one revision."""
     path = Path(device["file"])
     marker = device.get("marker", "")
+    if marker == COMMENTED:
+        return plan_commented(printer, device)
     pin = re.compile(r"(?<!\w)" + re.escape(device["name"]) + r":\w+")
-    files, refs, main = {}, [], None
+    files, refs, main, testers = {}, [], None, []
     for file in active_files(printer).values():
         lines = file.read_bytes().decode("utf-8", "surrogateescape").splitlines(True)
         for section, prefix, start, end in blocks(lines):
@@ -65,17 +154,25 @@ def plan(printer, device):
                     if pin.search(line):
                         reference = i + 1
                         break
-                if not reference:
-                    continue
             part = dict(section=section, file=str(file), line=start + 1, end=end,
                         text="".join(lines[start:end]), protected=protected, reference=reference)
             files[file] = lines
             if target:
                 main = part
-            else:
+            elif marker or reference:
                 refs.append(part)
+            elif section == "resonance_tester":
+                testers.append(part)
     if not main:
         raise UserError("board_changed", 409)
+    # Klipper does not start with a tester whose accelerometer is gone either.
+    names = {part["section"] for part in refs}
+    for part in testers:
+        for number, line in enumerate(part["text"].splitlines(), part["line"]):
+            option = OPTION.match(line)
+            if option and option[1].startswith("accel_chip") and " ".join(option[2].split()) in names:
+                refs.append(dict(part, reference=number))
+                break
     revision = hashlib.sha256(repr((device, main, refs)).encode()).hexdigest()
     return dict(main=main, refs=refs, revision=revision), files
 
@@ -108,6 +205,10 @@ def changes(printer, device, body):
             if part["end"] != len(lines):
                 raise UserError("board_protected", 409)
             edits[path] = None
+            continue
+        if marker == COMMENTED:
+            for i in part["rows"]:
+                edits[path][i] = lines[i].removeprefix(part["prefix"])
             continue
         for i in range(part["line"] - 1, part["end"]):
             edits[path][i] = lines[i].removeprefix(prefix) if marker else prefix + lines[i]

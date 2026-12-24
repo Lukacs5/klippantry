@@ -42,7 +42,9 @@ yourself. Firmware for USB only: CAN boards link to the guides.
 
 When a configured board disappears, it asks whether to wait, to switch the board off
 (everything that uses it is commented out, after a preview, and can be switched on again)
-or to remove it. During a print it only reports. Devices put off or ignored are listed
+or to remove it. During a print it only reports. A device whose sections you
+commented out by hand, such as an accelerometer you only plug in to measure, is recognized
+by its serial path, and one click switches its sections on again. Devices put off or ignored are listed
 under Calibration.
 
 If an add-on's installer asks something, the dashboard says so and the question can be

@@ -14,7 +14,7 @@ from .util import UserError, expand, read_json, write_json, write_text
 
 SECTION = re.compile(r"^\[([^\]]+)\]", re.M)
 SAVED = re.compile(r"^#\*# \[([^\]]+)\]")     # Klipper's SAVE_CONFIG block
-SENSOR_OFF = re.compile(r"^[ \t]*#[# \t]*\[((?:adxl345|lis2dw|lis3dh|mpu9250|icm20948|"
+SENSOR_OFF = re.compile(r"^(?:#kp-off# [0-9a-f]{16} |[ \t]*#[# \t]*)\[((?:adxl345|lis2dw|lis3dh|mpu9250|icm20948|"
                         r"resonance_tester)(?:[ \t][^\]\n]*)?)\]", re.M)
 BACKUP_NAME = re.compile(r"^\d{8}-\d{6}-[a-z0-9-]*$")
 MAIN = ("printer.cfg", "moonraker.conf")

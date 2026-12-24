@@ -1,7 +1,7 @@
 // One USB list for the whole host. A configuration belongs to the selected printer.
 import { h, put, t, ct, on, api, url, S, go, button, sureButton, note, errorText, showError, copyText,
   isBusy, loadLanguage, setRouter, date, toast, emit } from '../core.js';
-import { deviceRows, occurrence, ours, printing, recovery, restart, running } from './missing.js';
+import { commented, deviceRows, occurrence, ours, printing, recovery, restart, running } from './missing.js';
 import { use, watchBoards } from '../live.js';
 import { updateOf } from '../updates.js';
 import { boardPicture, buttonSteps } from '../boardpic.js';
@@ -49,11 +49,11 @@ function notifyJob() {
   toast(link('#/job/' + job.id, t('job.answer', { name: job.title })));
 }
 
-function review(m, action) {
+export function review(m, action) {
   const data = S.boards;
   if (!data || m.printer !== data.printer || wizard || printing(data) || running(data)) return;
   wizard = recovery(data, m, action, (wait) => {
-    if (wait && m.since) later(occurrence(m));
+    if (wait && (m.since || commented(m))) later(occurrence(m));
     wizard.close();
     wizard = null;
     if (wait) emit('boardNext');
@@ -64,7 +64,7 @@ export function boardAttention() {
   const data = S.boards;
   if (!data) return [];
   return [deviceRows(data, review), data.items.filter((b) => skipped(b.key) && !b.configured
-    && !b.ignored && !b.device?.quiet).map((b) =>
+    && !b.ignored && !b.device?.quiet && !data.off.some((m) => b.path?.endsWith(m.path))).map((b) =>
     button(t('boards.not_setup', { name: label(b) }), () => open(data, b), { kind: 'small', disabled: data.busy || running(data) }))];
 }
 
@@ -86,8 +86,10 @@ export function listen(options) {
       if (missing) { review(missing); return; }
       for (const m of [...ours(data, 'back'), ...ours(data, 'off').filter((d) => d.connected)]) {
         if (skipped(occurrence(m))) continue;
+        // Just plugged in and already in the configuration: ask at once.
+        if (commented(m) && data.items.some((b) => b.prompt && !b.ignored && b.path?.endsWith(m.path))) { review(m, 'on'); return; }
         later(occurrence(m));
-        toast(h('span', {}, t('boards.back', m), ' ', m.marker
+        toast(h('span', {}, t(commented(m) ? 'boards.known_title' : 'boards.back', m), ' ', m.marker
           ? button(t('boards.on'), () => review(m, 'on'))
           : S.klippy !== 'ready' && button(t('boards.restart'), () => restart(m))));
       }
@@ -175,11 +177,14 @@ export function boardPanel(ctx) {
       items.map((b) => h('div', { class: 'row between' },
         h('div', { class: 'stack tight grow' }, h('strong', {}, label(b)), h('code', {}, identity(b)),
           h('small', {}, b.detected || t(`boards.state_${b.state}`), b.used_by.length > 0 && ' · ' + t('boards.used', { names: b.used_by.join(', ') }))),
-        available(b) && button(t('boards.setup'), () => open(data, b), { disabled, kind: 'small' }))),
+        available(b) && !data.off.some((m) => b.path?.endsWith(m.path)) && button(t('boards.setup'), () => open(data, b), { disabled, kind: 'small' }))),
       ours(data, 'managed').filter((m) => !printing(data) || !ours(data, 'missing').some((d) => d.file === m.file))
         .map((m) => h('div', { class: 'row between' }, h('div', { class: 'stack tight grow' },
         h('strong', {}, '[' + m.section + ']'), h('code', {}, m.path)),
-      button(t('boards.remove'), () => review(m, 'remove'), { disabled: printing(data) || running(data), kind: 'small' })))),
+      button(t('boards.remove'), () => review(m, 'remove'), { disabled: printing(data) || running(data), kind: 'small' }))),
+      ours(data, 'used').map((m) => h('div', { class: 'row between' }, h('div', { class: 'stack tight grow' },
+        h('strong', {}, '[' + m.section + ']'), h('small', {}, t('boards.before_unplug'))),
+      button(t('boards.off'), () => review(m, 'off'), { disabled: printing(data) || running(data), kind: 'small' })))),
     data.ignored.length > 0 && h('details', { open: expanded }, h('summary', {}, t('boards.ignored', { n: data.ignored.length })),
       data.ignored.map((b) => h('div', { class: 'row between' }, h('div', { class: 'stack tight' },
         b.name, h('small', {}, b.key, b.date && ' · ' + date(b.date))),

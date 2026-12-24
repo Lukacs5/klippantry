@@ -4,6 +4,9 @@ import { h, put, t, date, button, api, go, note, S, isBusy, errorText, showError
 export const printing = (data) => isBusy() || data.printing.includes(data.printer);
 export const running = (data) => data.running || S.jobs.some((j) => j.state === 'running');
 export const ours = (data, group) => data[group].filter((m) => m.printer === data.printer);
+export const commented = (m) => m.marker === '#';
+const SENSOR = /^(adxl345|lis2dw|lis3dh|mpu9250|icm20948|resonance_tester)\b/;
+const file = (m) => m.file.split('/').pop();
 export const occurrence = (m) => ['missing', m.printer, m.section, m.path, m.since || m.returned || m.marker].join('-');
 
 function message(m) {
@@ -26,8 +29,8 @@ export function deviceRows(data, review) {
     ours(data, 'back').map((m) => h('div', { class: 'row between' }, t('boards.back', m),
       !locked && S.klippy !== 'ready' && button(t('boards.restart'), () => restart(m), { kind: 'small' }))),
     ours(data, 'off').map((m) => h('div', { class: 'row between' },
-      h('div', { class: 'stack tight' }, m.connected && h('strong', {}, t('boards.back', m)),
-        t('boards.offline', m), h('code', {}, m.path)),
+      h('div', { class: 'stack tight' }, commented(m) ? [h('strong', {}, m.name), t('boards.known', { file: file(m) })]
+        : [m.connected && h('strong', {}, t('boards.back', m)), t('boards.offline', m)], h('code', {}, m.path)),
       !locked && m.connected && button(t('boards.on'), () => review(m, 'on'), { kind: 'small' }))),
   ];
 }
@@ -55,14 +58,15 @@ export function recovery(data, m, action, finish) {
       if (!box.isConnected) return;
       const restore = mode === 'on';
       const remove = mode === 'remove' && m.managed;
-      const selected = new Set();
-      put(body, !restore && plan.refs.length > 0 && note('warn', t('boards.refs')),
+      // Nothing else needs a sensor that is gone, so these are ticked already.
+      const selected = new Set(plan.refs.map((part, i) => (SENSOR.test(part.section) && !part.protected ? i : -1)).filter((i) => i >= 0));
+      put(body, commented(m) && h('p', {}, t('boards.known', { file: file(m) })), !restore && plan.refs.length > 0 && note('warn', t('boards.refs')),
         plan.refs.map((part, i) => h('div', { class: 'stack tight' },
-          h('label', { class: 'check' }, !restore && !part.protected && h('input', { type: 'checkbox',
+          h('label', { class: 'check' }, !restore && !part.protected && h('input', { type: 'checkbox', checked: selected.has(i),
             onchange: (e) => e.target.checked ? selected.add(i) : selected.delete(i) }),
           '[' + part.section + '] · ' + part.file + ':' + (part.reference || part.line)),
           h('details', {}, h('summary', {}, t('ui.look')), lines(part)))),
-        h('p', {}, t(restore ? 'boards.restore_lines' : remove ? 'boards.delete_file' : 'boards.comment')),
+        h('p', {}, t(commented(m) ? 'boards.uncomment' : restore ? 'boards.restore_lines' : remove ? 'boards.delete_file' : 'boards.comment')),
         lines(plan.main), h('small', {}, t('boards.change')));
       put(actions, cancel, button(t(restore ? 'boards.on' : remove ? 'boards.remove' : 'boards.off'), async () => {
         saving = actions.inert = true;
@@ -79,7 +83,7 @@ export function recovery(data, m, action, finish) {
     actions.inert = false;
   }
 
-  put(box, h('div', { class: 'stack' }, h('h2', {}, data.name, ' · [', m.section, ']'),
+  put(box, h('div', { class: 'stack' }, h('h2', {}, commented(m) ? t('boards.known_title', m) : [data.name, ' · [', m.section, ']']),
     m.since && message(m), body, error, actions));
   put(actions, cancel, !action && !m.protected && [
     button(t('boards.off'), () => preview('off')), button(t('boards.removed'), () => preview('remove'))]);
@@ -89,7 +93,7 @@ export function recovery(data, m, action, finish) {
   cancel.focus();
   if (action) preview(action);
   function update(fresh) {
-    const group = m.since ? 'missing' : m.marker ? 'off' : 'managed';
+    const group = m.since ? 'missing' : m.marker ? 'off' : action === 'off' ? 'used' : 'managed';
     const current = ours(fresh, group).some((item) => item.path === m.path && item.section === m.section
       && item.since === m.since && item.connected === m.connected);
     if (!saving && (!current || printing(fresh) || running(fresh))) finish(false);

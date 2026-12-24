@@ -8,6 +8,8 @@ import { accelerometers, chipName, probes } from '../hardware.js';
 import { updateOf, versions } from '../updates.js';
 import { livePanel } from './scope.js';
 import { toolRows, drivers } from './motors.js';
+import { review } from './boards.js';
+import { ours, commented } from './missing.js';
 import { markDone, MECHANICAL } from './care.js';
 
 const TOOLS = ['klippain-shaketune', 'live-belt-tension', 'chordata', 'wobblescope', 'reshelper', 'klipper-shaper-snap'];
@@ -52,9 +54,10 @@ export default async function vibration(ctx, wanted) {
     const ready = S.klippy === 'ready' && !isBusy() && !S.measuring;
     if (!hasSection('resonance_tester')) {
       const gone = !accelerometers().length;
+      const plugged = gone && off && S.boards && ours(S.boards, 'off').find((m) => m.connected && (commented(m) ? m.file.endsWith(off.file) : true));
       put(runs, h('h2', {}, t(gone && off ? 'vibration.sensor_off' : 'vibration.no_sensor')),
-        h('p', {}, gone && off ? t('vibration.sensor_off_text', { file: off.file, list: off.sections.map((s) => `[${s}]`).join(', ') }) : t(gone ? 'vibration.no_sensor_text' : 'vibration.no_tester_text')),
-        h('div', {}, h('a', { class: 'btn', href: 'https://www.klipper3d.org/Measuring_Resonances.html', target: '_blank', rel: 'noopener noreferrer' }, icon('link', 16), t('vibration.guide'))));
+        h('p', {}, plugged ? t('vibration.sensor_plugged', { file: off.file }) : gone && off ? t('vibration.sensor_off_text', { file: off.file, list: off.sections.map((s) => `[${s}]`).join(', ') }) : t(gone ? 'vibration.no_sensor_text' : 'vibration.no_tester_text')),
+        h('div', { class: 'row' }, plugged && button(t('boards.on'), () => review(plugged, 'on'), { kind: 'main' }), h('a', { class: 'btn', href: 'https://www.klipper3d.org/Measuring_Resonances.html', target: '_blank', rel: 'noopener noreferrer' }, icon('link', 16), t('vibration.guide'))));
       return;
     }
     const start1 = (kind, ic, kindClass = '') => button(t(`vibration.run_${kind}`), () => start(kind), { icon: ic, kind: kindClass, disabled: !ready });
@@ -132,7 +135,9 @@ export default async function vibration(ctx, wanted) {
 
   ctx.on('measuring', () => { drawRuns(); });
   ctx.on('measured', (d) => { if (d.id && d.kind.startsWith('shaper')) markDone('input-shaper-rerun'); if (d.id && d.kind === 'belts') markDone('belt-check'); load(d.id).catch(showError); });
-  for (const name of ['config', 'klippy']) ctx.on(name, () => { drawRuns(); drawSensors(); drawNext(); });
+  ctx.on('klippy', () => { drawRuns(); drawSensors(); drawNext(); });
+  ctx.on('config', () => { api('measurements').then((data) => { off = data.sensor_off; }, () => {}).then(() => { if (ctx.alive()) { drawRuns(); drawSensors(); drawNext(); } }); });
+  ctx.on('boardState', drawRuns);
   ctx.on('updates', drawSensors); ctx.on('settings', drawNext);
   if (!S.updates) loadUpdates();
   ctx.on('gcode', (line) => { if (S.measuring) { log.hidden = false; log.append(`${line.replace(/^\/\/ /gm, '')}\n`); log.scrollTop = log.scrollHeight; } });
