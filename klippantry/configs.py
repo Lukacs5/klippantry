@@ -99,6 +99,20 @@ class Configs:
                 return {"file": path.name, "sections": list(dict.fromkeys(names))}
         return None
 
+    def shaper_file(self):
+        """The included file that sets the input shaper, or None. Klipper's
+        SAVE_CONFIG refuses to replace values outside printer.cfg."""
+        for file, number in self.active("printer.cfg").get("input_shaper", []):
+            path = Path(file)
+            if path.name == "printer.cfg" and path.parent == self.dir:
+                continue
+            for line in path.read_text(encoding="utf-8", errors="replace").splitlines()[number:]:
+                if line.startswith("["):
+                    break
+                if line.startswith("shaper_"):
+                    return path.name
+        return None
+
     # ---- managed files ----------------------------------------------------
     def _include(self, main, line):
         path = self.dir / main

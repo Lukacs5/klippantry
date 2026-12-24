@@ -77,7 +77,8 @@ Open the address it prints and enter the setup code to choose a password.
 | `--no-terminal` | no shell in the browser |
 | `--yes` / `--no` | answer the installer's questions |
 
-Run it again after adding a printer. `./uninstall.sh` takes Klippantry away and
+Run it again after adding a printer, or when the computer got another IP address: the
+menu link in Mainsail uses it. `./uninstall.sh` takes Klippantry away and
 leaves the add-ons and your configuration alone.
 
 ## What it does to your configuration

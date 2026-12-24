@@ -164,11 +164,13 @@ export function setPrinter(id) {
 }
 export const url = (path) => ROOT + (/^(session|printers)$/.test(path) ? path : `p/${encodeURIComponent(printer)}/${path}`);
 
-export const api = (path, body, method) => request(url(path), body && JSON.stringify(body), method);
+export const api = (path, body, method, limit) => request(url(path), body && JSON.stringify(body), method, limit);
 
-async function request(address, text, method) {
+// Reading never takes long; without a limit a lost packet leaves the page empty for minutes.
+async function request(address, text, method, limit = text || method ? 0 : 30000) {
   const opts = { method: method || (text ? 'POST' : 'GET'), headers: { 'X-Klippantry': '1' } };
   if (text) opts.body = text;
+  if (limit) opts.signal = globalThis.AbortSignal?.timeout?.(limit);
   let res;
   try {
     res = await fetch(address, opts);

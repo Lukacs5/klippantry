@@ -37,10 +37,11 @@ export default async function vibration(ctx, wanted) {
   const next = h('section', { class: 'panel' });
   const sensors = h('section', { class: 'panel' });
   let items = []; let loose = []; let off = null; let open = wanted;
+  let sending = false; let failed = '';
 
   async function load(id) {
     const data = await api('measurements');
-    items = data.items.filter((m) => m.kind !== 'mesh'); loose = data.loose; off = data.sensor_off; S.measuring = data.running;
+    items = data.items.filter((m) => m.kind !== 'mesh'); loose = data.loose; off = data.sensor_off; S.shaperFile = data.shaper_file; S.measuring = data.running;
     open = items.find((m) => m.id === (id || open))?.id || items[0]?.id;
     drawRuns(); drawList(); drawSensors(); drawNext(); await show();
   }
@@ -48,10 +49,13 @@ export default async function vibration(ctx, wanted) {
   // ---- start a run
   async function start(kind) {
     if (!await confirm(t(`vibration.question_${kind === 'noise' ? 'noise' : 'move'}`), { yes: t('vibration.start') })) return;
-    try { log.replaceChildren(); await api('measurements', { action: 'run', kind }); } catch (err) { showError(err); }
+    log.replaceChildren();
+    sending = true; failed = ''; drawRuns();
+    try { await api('measurements', { action: 'run', kind }, 'POST', 20000); } catch (err) { failed = errorText(err); }
+    sending = false; drawRuns();
   }
   function drawRuns() {
-    const ready = S.klippy === 'ready' && !isBusy() && !S.measuring;
+    const ready = S.klippy === 'ready' && !isBusy() && !S.measuring && !sending;
     if (!hasSection('resonance_tester')) {
       const gone = !accelerometers().length;
       const plugged = gone && off && S.boards && ours(S.boards, 'off').find((m) => m.connected && (commented(m) ? m.file.endsWith(off.file) : true));
@@ -61,7 +65,7 @@ export default async function vibration(ctx, wanted) {
       return;
     }
     const start1 = (kind, ic, kindClass = '') => button(t(`vibration.run_${kind}`), () => start(kind), { icon: ic, kind: kindClass, disabled: !ready });
-    put(runs, h('h2', {}, t('vibration.new')),
+    put(runs, h('h2', {}, t('vibration.new')), sending && note('', t('vibration.sending')), failed && note('bad', h('strong', {}, t('vibration.failed')), h('br'), failed),
       S.measuring ? note('', h('strong', {}, t('vibration.running')), h('br'), t('vibration.wait')) : h('p', { class: 'dim' }, t('vibration.before')),
       h('div', { class: 'row' }, start1('shaper', 'play', 'main'), start1('shaper_x', 'play'), start1('shaper_y', 'play'), coreXY() && start1('belts', 'play'), start1('noise', 'info')), log);
   }
@@ -134,7 +138,7 @@ export default async function vibration(ctx, wanted) {
   }
 
   ctx.on('measuring', () => { drawRuns(); });
-  ctx.on('measured', (d) => { if (d.id && d.kind.startsWith('shaper')) markDone('input-shaper-rerun'); if (d.id && d.kind === 'belts') markDone('belt-check'); load(d.id).catch(showError); });
+  ctx.on('measured', (d) => { failed = d.error || ''; if (d.id && d.kind.startsWith('shaper')) markDone('input-shaper-rerun'); if (d.id && d.kind === 'belts') markDone('belt-check'); load(d.id).catch(showError); });
   ctx.on('klippy', () => { drawRuns(); drawSensors(); drawNext(); });
   ctx.on('config', () => { api('measurements').then((data) => { off = data.sensor_off; }, () => {}).then(() => { if (ctx.alive()) { drawRuns(); drawSensors(); drawNext(); } }); });
   ctx.on('boardState', drawRuns);
@@ -176,9 +180,9 @@ async function curves(m, before) {
   const xy = ['x', 'y'].filter((a) => found[a]?.best);
   if (xy.length) {
     const waits = await pending(xy, found);
-    out.push(h('section', { class: 'panel' }, h('h3', {}, t('vibration.use')), h('p', { class: 'dim' }, t('vibration.use_text')),
+    out.push(h('section', { class: 'panel' }, h('h3', {}, t('vibration.use')), S.shaperFile ? note('', t('vibration.save_elsewhere', { file: S.shaperFile })) : h('p', { class: 'dim' }, t('vibration.use_text')),
       h('div', { class: 'row' }, button(t('vibration.copy'), () => copyText(`[input_shaper]\n${xy.map((a) => `shaper_type_${a}: ${found[a].best.name}\nshaper_freq_${a}: ${found[a].best.freq}`).join('\n')}`), { icon: 'copy' }),
-        button(t('vibration.save'), async () => {
+        !S.shaperFile && button(t('vibration.save'), async () => {
           if (await confirm(t('vibration.save_question'), { yes: t('vibration.save') })) gcode('SAVE_CONFIG').catch(showError);
         }, { icon: 'check', disabled: isBusy() || !waits, title: waits ? null : t('vibration.save_not_pending') }))));
   }

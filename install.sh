@@ -185,12 +185,18 @@ if ! sudo systemctl reload-or-restart nginx; then
   stop "nginx could not load the site."
 fi
 
-ADDRESS="$SCHEME://$(hostname).local:$PORT"
+# Finding a .local name can take seconds or fail on a weak wireless network, so the
+# menu link has the numeric address. The self-made certificate only knows the name.
+NAME="$SCHEME://$(hostname).local:$PORT"
+ADDRESS="$NAME"
+IP="$(ip -4 route get 1.1.1.1 2>/dev/null | sed -n 's/.* src \([0-9.]*\).*/\1/p' || true)"
+if [ -n "$IP" ] && [ "$HTTPS" = 0 ]; then ADDRESS="$SCHEME://$IP:$PORT"; fi
 set --
 if yes_no "Add a Klippantry link to Mainsail/Fluidd navi.json?"; then set -- --link "$ADDRESS"; fi
 if yes_no "Show Klippantry in Moonraker's update manager?"; then set -- "$@" --updates; fi
 python3 -m klippantry.setup "$DATA" "$@"
 CODE="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1])).get("setup_code") or "")' "$DATA/auth.json")"
 echo "Open $ADDRESS"
+[ "$ADDRESS" = "$NAME" ] || echo "  or $NAME"
 [ -z "$CODE" ] || echo "Setup code for the first visit: $CODE"
 [ "$HTTPS" = 0 ] || echo "Your browser will warn once, because the certificate is self-made."

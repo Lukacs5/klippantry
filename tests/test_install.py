@@ -32,6 +32,7 @@ class Installer(unittest.TestCase):
         (home / "bin/python3").symlink_to(sys.executable)
         self.fake(".venv/bin/pip", "exit 0")
         self.fake("bin/id", 'echo 1000')
+        self.fake("bin/ip", 'echo "1.1.1.1 via 10.0.0.1 dev wlan0 src 10.0.0.${LAST:-7} uid 1000"')
         self.fake("bin/ss", 'case "$*" in *:7178) exit 0 ;; esac; echo "$LISTENER"')
         self.fake("bin/nginx", 'echo "nginx $*" >> "$HOME/log"; exit "${FAIL:-0}"')
         self.fake("bin/sudo", """
@@ -88,7 +89,7 @@ esac
         self.assertEqual(first["klipper"], str(self.home / "custom"))
         self.add_printer("second", 7126)
         self.script("install.sh", "--yes",
-                    LISTENER='LISTEN nginx ("nginx",pid=123,fd=8)')
+                    LISTENER='LISTEN nginx ("nginx",pid=123,fd=8)', LAST="9")
         self.assertIn("listen 8181;", self.site.read_text())
         self.assertIn("--no-terminal", self.unit.read_text())
         printers = json.loads(path.read_text())
@@ -96,7 +97,8 @@ esac
         self.assertEqual(printers[1]["moonraker"], "http://127.0.0.1:7126")
         self.assertIn("location /printers/second/", self.site.read_text())
         menu = self.home / "voron_data/config/.theme/navi.json"
-        self.assertEqual(len(json.loads(menu.read_text())), 1)
+        entry, = json.loads(menu.read_text())
+        self.assertEqual(entry["href"], "http://10.0.0.9:8181")
         self.script("uninstall.sh")
         self.assertFalse(self.site.exists())
         self.assertFalse(self.unit.exists())

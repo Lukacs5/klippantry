@@ -589,7 +589,8 @@ class MeasureList(Base):
         kp = self.kp.measurements
         self.reply({"items": kp.list(), "loose": kp.loose(),
                     "running": kp.running,
-                    "sensor_off": self.kp.configs.sensor_off()})
+                    "sensor_off": self.kp.configs.sensor_off(),
+                    "shaper_file": self.kp.configs.shaper_file()})
 
     async def post(self):
         kp, body = self.kp, self.body

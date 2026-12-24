@@ -6,6 +6,18 @@ import { use, rest } from './live.js';
 export { listen } from './views/boards.js';
 export { infill, patterns, pattern } from './infill.js';
 
+// After an update an open page asks for files that are gone: load the new page, once.
+globalThis.window?.addEventListener?.('vite:preloadError', (event) => {
+  try {
+    if (Date.now() - (+sessionStorage.getItem('kp-reloaded') || 0) < 60000) return;
+    sessionStorage.setItem('kp-reloaded', Date.now());
+  } catch { return; }
+  event.preventDefault();
+  location.reload();
+});
+// The texts themselves may still be on their way.
+const say = (key, plain) => { const text = t(key); return text === key ? plain : text; };
+
 const VIEWS = {
   store: () => import('./views/store.js'),
   vibration: () => import('./views/vibration.js'), motors: () => import('./views/motors.js'),
@@ -40,6 +52,12 @@ export function mount(el, options) {
 
   async function show() {
     leave();
+    const waits = options.quiet || el.childElementCount ? [] : [
+      setTimeout(() => put(el, h('p', { class: 'dim' }, say('ui.loading', 'Loading…'))), 500),
+      setTimeout(() => put(el, note('warn', h('strong', {}, say('ui.slow', 'Still waiting for the printer.')), h('br'),
+        /\.local$/.test(location.hostname) ? say('ui.slow_name', 'Names ending in .local can fail on a weak wireless network. Open this page by the printer’s IP address.')
+          : say('ui.slow_text', 'Check the network connection.'))), 6000)];
+    onLeave(() => waits.forEach(clearTimeout));
     try {
       await loadLanguage(options.language);
       const session = await api('session');
@@ -56,12 +74,12 @@ export function mount(el, options) {
       if (alive) put(el, content);
     } catch (err) {
       if (!alive) return;
-      if (err.status === 401) { show(); return; }
+      if (err.status === 401) { waits.forEach(clearTimeout); show(); return; }
       const text = err.code === 'offline' || err.status >= 502 ? t('error.service') : errorText(err);
       if (!err.code) console.error(err);
       put(el, options.quiet ? h('span', { class: 'dim' }, text)
         : empty('alert', t('error.page'), text, button(t('ui.retry'), show, { kind: 'main' })));
-    }
+    } finally { waits.forEach(clearTimeout); }
   }
   const relogin = on('login_needed', () => { if (alive) show(); });
   show();

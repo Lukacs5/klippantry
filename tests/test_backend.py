@@ -106,6 +106,19 @@ class SensorOff(unittest.TestCase):
             (root / "shaper.cfg").write_text("#[resonance_tester]\n[adxl345]\n")
             self.assertIsNone(configs.sensor_off())
 
+    def test_shaper_in_an_included_file(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            configs = Configs(root, root / "backup")
+            (root / "printer.cfg").write_text("[include shaper.cfg]\n")
+            for text, file in (("#[input_shaper]\n#shaper_freq_x: 60\n", None),
+                               ("[input_shaper]\n[printer]\nshaper_x: 1\n", None),
+                               ("\n[input_shaper]\n#a\nshaper_freq_x: 68.6 #80\n", "shaper.cfg")):
+                (root / "shaper.cfg").write_text(text)
+                self.assertEqual(configs.shaper_file(), file)
+            (root / "printer.cfg").write_text("[input_shaper]\nshaper_freq_x: 60\n")
+            self.assertIsNone(configs.shaper_file())
+
 
 class BoardFiles(unittest.TestCase):
     def test_defaults(self):
