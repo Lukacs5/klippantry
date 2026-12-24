@@ -53,6 +53,7 @@ assert.deepEqual(ids({ ...done, missing: () => false, maxAccel: 9000 }), []);
 assert.deepEqual(advice({ ...base, ...done, missing: () => false })[0].vars, { now: 10000, to: 9000 });
 assert.deepEqual(ids({ ...done, repaired: 9, missing: () => false }), ['belts_old', 'shaper_old']);
 assert.deepEqual(ids({ ...done, shaper: { ...done.shaper, shaper_freq_y: 55 }, maxAccel: 1, missing: () => false }), ['shaper_unsaved']);
+assert.deepEqual(ids({ ...done, shaper: { ...done.shaper, shaper_freq_y: 55 }, used: { y: { name: 'ei', freq: 40 } }, maxAccel: 1, missing: () => false }), ['shaper_running']);
 assert.ok(!ids({ ...ready, kinematics: 'cartesian' }).includes('belts'));
 
 // ---- what a curve hints at

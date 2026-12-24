@@ -742,6 +742,8 @@
  "advice.shaper_unknown_why": "Configured: {list}. No run is saved here that explains these values.",
  "advice.shaper_old": "Measure the input shaper again",
  "advice.shaper_old_why": "Mechanical maintenance was ticked off after the last run.",
+ "advice.shaper_running": "Measured values are in use, but not saved",
+ "advice.shaper_running_why": "{list}. After a restart Klipper goes back to the saved values.",
  "advice.shaper_unsaved": "Measured values are not in use",
  "advice.shaper_unsaved_why": "{list}",
  "advice.accel_high": "Lower max_accel to {to}",

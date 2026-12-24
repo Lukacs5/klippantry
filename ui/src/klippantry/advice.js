@@ -1,6 +1,6 @@
 // What to do next for a calm printer: decided from the configuration and the
 // saved runs. No page, no server: everything comes in through `f`.
-//   f.kinematics, f.accelerometers, f.probes, f.tester, f.shaper, f.maxAccel, f.center
+//   f.kinematics, f.accelerometers, f.probes, f.tester, f.shaper, f.used {x: {name, freq}, y}, f.maxAccel, f.center
 //   f.noise {worst}, f.belts {time, similarity, shift}, f.found {x: {name, freq, vibrations, maxAccel}, y}, f.foundAt
 //   f.off {file, sections}  accelerometer commented out in the configuration
 //   f.repaired  when work on the mechanics was last ticked off, f.missing(id) add-on not installed, f.drivers
@@ -52,7 +52,9 @@ export function advice(f) {
   else {
     const differ = axes.filter((a) => { const c = configured(f.shaper, a); return c.name !== f.found[a].name || Math.abs(c.freq - f.found[a].freq) > 0.02 * f.found[a].freq; });
     if (differ.length) {
-      say('shaper_unsaved', 'warn', { list: differ.map((a) => { const c = configured(f.shaper, a); const n = f.found[a]; return `${up(a)} ${c.freq ? `${up(c.name)} ${c.freq}` : '–'} → ${up(n.name)} ${n.freq} Hz`; }).join(', ') },
+      const same = (c, n) => c && c.name === n.name && Math.abs(c.freq - n.freq) < 0.06;
+      const running = differ.every((a) => same(f.used?.[a], f.found[a]));
+      say(running ? 'shaper_running' : 'shaper_unsaved', running ? '' : 'warn', { list: differ.map((a) => { const c = configured(f.shaper, a); const n = f.found[a]; return `${up(a)} ${c.freq ? `${up(c.name)} ${c.freq}` : '–'} → ${up(n.name)} ${n.freq} Hz`; }).join(', ') },
         { copy: `[input_shaper]\n${axes.map((a) => `shaper_type_${a}: ${f.found[a].name}\nshaper_freq_${a}: ${f.found[a].freq}`).join('\n')}` });
     }
     const limit = Math.min(...axes.map((a) => f.found[a].maxAccel || Infinity));

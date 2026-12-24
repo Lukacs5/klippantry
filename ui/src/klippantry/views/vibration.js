@@ -30,13 +30,14 @@ const axisOf = (name) => (/axis=[\d.]+,-/.test(name) ? 'b' : /axis=/.test(name) 
 const kindName = (m) => t(`kind.${m.kind}`);
 
 const shaperName = (c) => (c?.freq ? `${c.name.toUpperCase()} ${num(c.freq, 1)} Hz` : null);
+// What Klipper uses right now: as it last said, else its unsaved result, else its configuration.
+const inUse = (a, waiting) => S.shaper?.[a] || (waiting[`shaper_freq_${a}`] ? { name: waiting[`shaper_type_${a}`] || 'mzv', freq: +waiting[`shaper_freq_${a}`] } : configured(S.config?.input_shaper, a));
 // What Klipper has in its configuration beside what was measured.
 function savedTable(axes, measured, title, waiting = {}) {
-  const used = (a) => S.shaper?.[a] || (waiting[`shaper_freq_${a}`] ? { name: waiting[`shaper_type_${a}`] || 'mzv', freq: +waiting[`shaper_freq_${a}`] } : configured(S.config?.input_shaper, a));
   return h('div', { class: 'table-scroll' }, h('table', {},
     h('thead', {}, h('tr', {}, h('th', {}, t('vibration.axis_short')), h('th', {}, t('vibration.in_use')), h('th', {}, t('vibration.in_klipper')), h('th', {}, title))),
     h('tbody', {}, axes.map((a) => {
-      const now = shaperName(configured(S.config?.input_shaper, a)); const next = shaperName(measured[a]); const live = shaperName(used(a));
+      const now = shaperName(configured(S.config?.input_shaper, a)); const next = shaperName(measured[a]); const live = shaperName(inUse(a, waiting));
       return h('tr', {}, h('td', {}, a.toUpperCase()), h('td', {}, h('strong', {}, live || t('vibration.not_set'))), h('td', { class: now === live ? '' : 'warn' }, now || t('vibration.not_set')),
         h('td', {}, next || '–', next && next === now && [' ', h('span', { class: 'tag good' }, icon('check', 12), t('vibration.same'))]));
     }))));
@@ -133,11 +134,12 @@ export default async function vibration(ctx, wanted) {
     const noise1 = last((m) => m.kind === 'noise'); const pair = last((m) => m.kind === 'belts');
     const { found, foundAt } = newest();
     const curves2 = pair && await beltPair(pair).catch(() => null);
+    const waiting = await waitingShaper();
     if (!ctx.alive()) return;
     const c = S.config || {}; const middle = (a) => ((c[`stepper_${a}`]?.position_max ?? 200) + Math.max(0, c[`stepper_${a}`]?.position_min ?? 0)) / 2;
     const care = setting('care'); const levels = noise1 ? noiseRows(noise1).flatMap((r) => r.slice(1)) : [];
     const list = S.klippy === 'disconnected' ? [] : advice({
-      kinematics: c.printer?.kinematics || '', accelerometers: accelerometers(), probes: probes(), tester: c.resonance_tester, off, shaper: c.input_shaper, maxAccel: c.printer?.max_accel,
+      kinematics: c.printer?.kinematics || '', accelerometers: accelerometers(), probes: probes(), tester: c.resonance_tester, off, shaper: c.input_shaper, used: { x: inUse('x', waiting), y: inUse('y', waiting) }, maxAccel: c.printer?.max_accel,
       center: [middle('x'), middle('y')], noise: levels.length ? { worst: Math.max(...levels) } : null, belts: curves2 && { time: pair.time, ...compareBelts(...curves2) },
       found, foundAt, repaired: Math.max(0, ...MECHANICAL.filter((id) => id !== 'belt-check').map((id) => care[id]?.time || 0)),
       missing: (id) => !(id in S.installed), drivers: drivers().length > 0 });
@@ -181,7 +183,7 @@ export default async function vibration(ctx, wanted) {
   }
 
   ctx.on('measuring', (d) => { step = null; axisNow = d?.kind === 'shaper_y' ? 'y' : 'x'; drawRuns(); follow(); });
-  ctx.on('shaper', drawSaved);
+  ctx.on('shaper', drawNext);
   ctx.on('measured', async (d) => { failed = d.error || ''; step = null; follow(); if (d.id && d.kind.startsWith('shaper')) markDone('input-shaper-rerun'); if (d.id && d.kind === 'belts') markDone('belt-check'); await load(d.id).catch(showError); if (d.id && ctx.alive()) view.scrollIntoView({ behavior: 'smooth', block: 'start' }); });
   ctx.on('klippy', () => { drawRuns(); drawSensors(); drawNext(); });
   ctx.on('config', () => { api('measurements').then((data) => { off = data.sensor_off; S.shaperFile = data.shaper_file; }, () => {}).then(() => { if (ctx.alive()) { drawRuns(); drawSensors(); drawNext(); } }); });
