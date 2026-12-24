@@ -30,6 +30,7 @@ from .usage import Usage
 from .util import UserError, expand, read_json, write_json
 
 log = logging.getLogger("klippantry")
+SHAPER_NOW = re.compile(r"shaper_type_([xy]):(\S+) shaper_freq_[xy]:([\d.]+)")
 ROOT = Path(__file__).resolve().parent.parent
 SESSION_DAYS = 30
 # What a page may ask of Moonraker directly, and when.
@@ -114,6 +115,7 @@ class Printer:
         self.pages = set()
         self.live = set()
         self.gcode_log = []
+        self.shaper = {}        # as Klipper last reported it, until it restarts
         self.moonraker.listeners.add(self._on_moonraker)
 
     # ---- events to all open pages ----------------------------------------
@@ -127,6 +129,15 @@ class Printer:
         if kind == "gcode":
             self.gcode_log = (self.gcode_log + [
                 {"t": time.time(), "m": payload}])[-300:]
+            found = SHAPER_NOW.findall(str(payload))
+            if found:
+                self.shaper = {**self.shaper, **{
+                    axis: {"name": name, "freq": float(freq)}
+                    for axis, name, freq in found}}
+                self.broadcast("shaper", self.shaper)
+        elif kind == "klippy":
+            self.shaper = {}
+            self.broadcast("shaper", {})
         self.broadcast(kind, payload)
 
     async def run(self):
@@ -347,6 +358,7 @@ class State(Base):
             "status": kp.moonraker.status, "objects": kp.moonraker.objects,
             "jobs": [j.public() for j in kp.jobs.items],
             "measuring": kp.measurements.running, "gcode": kp.gcode_log,
+            "shaper": kp.shaper,
             "terminal": not kp.server.args.no_terminal})
 
 

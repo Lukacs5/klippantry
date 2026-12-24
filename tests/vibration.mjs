@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { Scope, motorsOf } from '../ui/src/klippantry/scope.js';
 import { advice } from '../ui/src/klippantry/advice.js';
 import { S } from '../ui/src/klippantry/core.js';
+import { hints, letsThrough } from '../ui/src/klippantry/signal.js';
 import { need, accelerometers, chipName, probes } from '../ui/src/klippantry/hardware.js';
 
 // ---- a head at 44 mm/s whose motors shake it by 4 µm at 55 Hz
@@ -53,6 +54,33 @@ assert.deepEqual(advice({ ...base, ...done, missing: () => false })[0].vars, { n
 assert.deepEqual(ids({ ...done, repaired: 9, missing: () => false }), ['belts_old', 'shaper_old']);
 assert.deepEqual(ids({ ...done, shaper: { ...done.shaper, shaper_freq_y: 55 }, maxAccel: 1, missing: () => false }), ['shaper_unsaved']);
 assert.ok(!ids({ ...ready, kinematics: 'cartesian' }).includes('belts'));
+
+// ---- what a curve hints at
+{
+  const bump = (c, h, w) => (f) => h / (1 + ((f - c) / w) ** 2);
+  const make = (x, y, z) => { const at = (list) => Array.from({ length: 100 }, (_, i) => [5 + i * 1.5, list.reduce((a, b) => a + b(5 + i * 1.5), 1)]);
+    const s = { psd_x: at(x), psd_y: at(y), psd_z: at(z) };
+    return { type: 'psd', names: [...Object.keys(s), 'psd_xyz'], shapers: [], series: { ...s, psd_xyz: s.psd_x.map(([f, v], i) => [f, v + s.psd_y[i][1] + s.psd_z[i][1]]) } }; };
+  const of = (...a) => hints(...a).map((x) => x.id);
+  const main = bump(74, 1000, 4);
+  assert.deepEqual(of(make([main], [], []), 'x'), ['clean']);
+  const stray = hints(make([main], [bump(96.5, 150, 3)], [bump(96.5, 260, 3)]), 'x');
+  assert.deepEqual(stray.map((x) => x.id), ['stray']); assert.equal(stray[0].vars.dirs, 'Z + Y');
+  assert.deepEqual(of(make([], [main], [bump(120, 400, 3)]), 'y', { bed: true }), ['stray_bed']);
+  assert.deepEqual(of(make([bump(74, 1000, 16)], [], []), 'x'), ['broad']);
+  assert.deepEqual(of(make([main, bump(56, 600, 3)], [], []), 'x'), ['twin']);
+  assert.deepEqual(of(make([main], [], []), 'x', { before: 85 }), ['lower']);
+  assert.deepEqual(of(make([main], [], []), 'x', { before: 60 }), ['higher']);
+  assert.deepEqual(of(make([main], [], []), 'x', { before: 73 }), ['clean', 'steady']);
+}
+
+// ---- what a shaper lets through; numbers from Klipper itself (ZV 74.2, MZV 70.0, at 26.2 Hz)
+for (const name of ['zv', 'mzv', 'ei', '2hump_ei', '3hump_ei']) {
+  assert.equal(+letsThrough(name, 70, 0).toFixed(3), 1);
+  assert.ok(letsThrough(name, 70, 70) < 0.07, name);
+}
+assert.ok(Math.abs(letsThrough('zv', 74.2, 26.2) - 0.812) < 0.001 && Math.abs(letsThrough('mzv', 70, 26.2) - 0.732) < 0.001);
+assert.equal(letsThrough('smooth_zv', 70, 70), null);
 
 // ---- needed hardware against the configuration
 S.config = { printer: { kinematics: 'corexy' }, 'adxl345 hotend': { cs_pin: 'scanner:PA3' }, scanner: { sensor: 'cartographer' }, 'probe_eddy_current btt_eddy': {}, 'tmc2209 stepper_x': {} };

@@ -167,3 +167,77 @@ export function bow(matrix, along = 'x') {
 }
 
 export const range = (matrix) => { const all = matrix.flat(); return Math.max(...all) - Math.min(...all); };
+
+// What the shape of a resonance curve hints at. Suspicions, never proof.
+//   data  a 'psd' file, axis 'x' | 'y', bed: this axis carries the bed
+//   before  main peak of an earlier run, in Hz
+// → [{ id, vars }], most telling first
+export function hints(data, axis, { bed = false, before = 0 } = {}) {
+  const sum = total(data); const tops = peaks(sum, 0.25).slice(0, 5); const out = [];
+  if (!tops.length || !data.series[`psd_${axis}`]) return out;
+  const near = (points, f) => points.reduce((a, p) => (Math.abs(p[0] - f) < Math.abs(a[0] - f) ? p : a))[1];
+  const share = (f) => {
+    const v = Object.fromEntries(['x', 'y', 'z'].map((k) => [k, data.series[`psd_${k}`] ? near(data.series[`psd_${k}`], f) : 0]));
+    const all = v.x + v.y + v.z || 1;
+    return Object.fromEntries(Object.entries(v).map(([k, n]) => [k, n / all]));
+  };
+  const strays = []; const own = [];
+  for (const [f, v] of tops) (share(f)[axis] < 0.4 ? strays : own).push([f, v]);
+  for (const [f] of strays) {
+    const dirs = Object.entries(share(f)).filter(([k, n]) => k !== axis && n >= 0.25).sort((a, b) => b[1] - a[1]).map(([k]) => k.toUpperCase());
+    out.push({ id: bed ? 'stray_bed' : 'stray', vars: { f, dirs: dirs.join(' + '), axis: axis.toUpperCase() } });
+  }
+  if (own.length) {
+    const [f, v] = own.reduce((a, p) => (p[1] > a[1] ? p : a));
+    const at = sum.findIndex((p) => p[0] === f); let lo = at; let hi = at;
+    while (lo > 0 && sum[lo - 1][1] > v / 2) lo--;
+    while (hi < sum.length - 1 && sum[hi + 1][1] > v / 2) hi++;
+    if ((sum[hi][0] - sum[lo][0]) / f > 0.3) out.push({ id: 'broad', vars: { f } });
+    const twin = own.find((p) => p[0] !== f && p[1] > 0.35 * v && Math.max(p[0], f) / Math.min(p[0], f) < 1.6);
+    if (twin) out.push({ id: 'twin', vars: { a: Math.min(f, twin[0]), b: Math.max(f, twin[0]) } });
+    const low = own.find((p) => p[0] < 25);
+    if (low) out.push({ id: 'low', vars: { f: low[0] } });
+    if (before) {
+      const change = Math.round((f / before - 1) * 100);
+      if (change <= -8) out.unshift({ id: 'lower', vars: { f, before, d: -change } });
+      else if (change >= 8) out.unshift({ id: 'higher', vars: { f, before, d: change } });
+      else out.push({ id: 'steady', vars: { f, before } });
+    }
+  }
+  if (!out.some((x) => x.id !== 'steady')) out.unshift({ id: 'clean', vars: {} });
+  return out;
+}
+
+// How much vibration a shaper lets through, 0 to 1. Calculated here with the
+// formulas of Klipper's shaper_defs.py: Klipper builds of 2026 write these
+// columns of the file on another frequency grid than the rows they stand in.
+const TOLERANCE = 0.05; const TESTED = [0.075, 0.1, 0.15];
+function pulses(name, freq, dr = 0.1) {
+  const df = Math.sqrt(1 - dr * dr); const K = Math.exp(-dr * Math.PI / df); const td = 1 / (freq * df);
+  const series = (rows) => rows.map((c) => c.reduceRight((a, b) => a * dr + b, 0));
+  if (name === 'zv') return [[1, K], [0, 0.5 * td]];
+  if (name === 'zvd') return [[1, 2 * K, K * K], [0, 0.5 * td, td]];
+  if (name === 'mzv') {
+    const k = Math.exp(-0.75 * dr * Math.PI / df); const a = 1 - Math.SQRT1_2;
+    return [[a, (Math.SQRT2 - 1) * k, a * k * k], [0, 0.375 * td, 0.75 * td]];
+  }
+  if (name === 'ei') {
+    const a = 0.25 * (1 + TOLERANCE);
+    return [[a, 0.5 * (1 - TOLERANCE) * K, a * K * K], [0, 0.5 * td, td]];
+  }
+  const t = { '2hump_ei': [[0], [0.49890, 0.16270, -0.54262, 6.16180], [0.99748, 0.18382, -1.58270, 8.17120], [1.49920, -0.09297, -0.28338, 1.85710]],
+    '3hump_ei': [[0], [0.49974, 0.23834, 0.44559, 12.4720], [0.99849, 0.29808, -2.36460, 23.3990], [1.49870, 0.10306, -2.01390, 17.0320], [1.99960, -0.28231, 0.61536, 5.40450]] }[name];
+  const a = { '2hump_ei': [[0.16054, 0.76699, 2.26560, -1.22750], [0.33911, 0.45081, -2.58080, 1.73650], [0.34089, -0.61533, -0.68765, 0.42261], [0.15997, -0.60246, 1.00280, -0.93145]],
+    '3hump_ei': [[0.11275, 0.76632, 3.29160, -1.44380], [0.23698, 0.61164, -2.57850, 4.85220], [0.30008, -0.19062, -2.14560, 0.13744], [0.23775, -0.73297, 0.46885, -2.08650], [0.11244, -0.45439, 0.96382, -1.46000]] }[name];
+  return t && [series(a), series(t).map((x) => x / freq)];
+}
+export function letsThrough(name, freq, at) {
+  const p = freq > 0 && pulses(name, freq);
+  if (!p) return null;
+  const [A, T] = p; const sum = A.reduce((a, b) => a + b, 0); const end = T[T.length - 1];
+  return Math.max(...TESTED.map((dr) => {
+    const w = 2 * Math.PI * at; const wd = w * Math.sqrt(1 - dr * dr); let s = 0; let c = 0;
+    A.forEach((v, i) => { const x = v * Math.exp(-dr * w * (end - T[i])); s += x * Math.sin(wd * T[i]); c += x * Math.cos(wd * T[i]); });
+    return Math.hypot(s, c) / sum;
+  }));
+}

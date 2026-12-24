@@ -24,7 +24,7 @@ const short = (v) => {
   return num(v, a < 1 ? 2 : a < 10 ? 1 : 0);
 };
 
-// series: [{name, color, points: [[x, y]], area, dash, dots}]
+// series: [{name, color, points: [[x, y]], area, dash, dots, share}]; `share` runs from 0 to 1 = full height
 // refs:   [{x, label}] vertical marker lines
 export function lineChart({ series, xLabel, yLabel, xUnit = '', yUnit = '', refs = [], height = 300,
   xFormat = (v) => num(v, v % 1 ? 1 : 0), yFormat = short, title }) {
@@ -39,17 +39,20 @@ export function lineChart({ series, xLabel, yLabel, xUnit = '', yUnit = '', refs
     const legend = h('div', { class: 'legend' }, series.length > 1 && series.map((x) => h('button', {
       type: 'button', class: hidden.has(x.name) ? 'off' : '', 'aria-pressed': String(!hidden.has(x.name)),
       onclick: () => { hidden.has(x.name) ? hidden.delete(x.name) : hidden.add(x.name); draw(); },
-    }, h('i', { style: { background: x.color } }), x.name)),
+    }, h('i', { style: { background: x.dash ? `repeating-linear-gradient(90deg, ${x.color} 0 ${x.thin ? 2 : 5}px, transparent 0 ${x.thin ? 5 : 8}px)` : x.color } }), x.name)),
     button(asTable ? t('chart.graph') : t('chart.table'), () => { asTable = !asTable; draw(); }, { kind: 'quiet small', icon: 'table' }));
     if (!all.length) { put(root, title && h('figcaption', {}, title), legend); return; }
     if (asTable) { put(root, title && h('figcaption', {}, title), legend, table(shown)); return; }
 
-    const m = { l: 58, r: 16, t: refs.length ? 30 : 14, b: 42 };
+    const right = shown.some((x) => x.share);
+    const m = { l: 58, r: right ? 48 : 16, t: refs.length ? 30 : 14, b: 42 };
     const iw = width - m.l - m.r; const ih = height - m.t - m.b;
     let x0 = Infinity; let x1 = -Infinity; let y1 = -Infinity; let y0 = 0;
-    for (const [x, y] of all) { x0 = Math.min(x0, x); x1 = Math.max(x1, x); y1 = Math.max(y1, y); y0 = Math.min(y0, y); }
+    for (const [x] of all) { x0 = Math.min(x0, x); x1 = Math.max(x1, x); }
+    for (const [, y] of shown.flatMap((x) => (x.share ? [] : x.points))) { y1 = Math.max(y1, y); y0 = Math.min(y0, y); }
     if (x0 === x1) { x0 -= 1; x1 += 1; }
-    if (y1 <= y0) y1 = y0 + 1;
+    if (!(y1 > y0)) y1 = y0 + 1;
+    const full = y1;
     y1 += (y1 - y0) * 0.06;
     const px = (x) => m.l + ((x - x0) / (x1 - x0)) * iw;
     const py = (y) => m.t + ih - ((y - y0) / (y1 - y0)) * ih;
@@ -58,6 +61,7 @@ export function lineChart({ series, xLabel, yLabel, xUnit = '', yUnit = '', refs
       svg.append(s('line', { x1: m.l, x2: width - m.r, y1: py(y), y2: py(y), class: 'grid' }),
         s('text', { x: m.l - 8, y: py(y) + 4, 'text-anchor': 'end' }, yFormat(y)));
     }
+    if (right) for (const v of [0, 0.5, 1]) svg.append(s('text', { x: width - m.r + 8, y: py(v * full) + 4 }, `${num(v * 100)}%`));
     for (const x of ticks(x0, x1, width < 500 ? 4 : 8)) {
       svg.append(s('text', { x: px(x), y: m.t + ih + 18, 'text-anchor': 'middle' }, xFormat(x)));
     }
@@ -75,12 +79,12 @@ export function lineChart({ series, xLabel, yLabel, xUnit = '', yUnit = '', refs
       }
     }
     for (const x of shown) {
-      const d = x.points.map(([a, b], i) => `${i ? 'L' : 'M'}${px(a).toFixed(1)} ${py(b).toFixed(1)}`).join('');
+      const d = x.points.map(([a, b], i) => `${i ? 'L' : 'M'}${px(a).toFixed(1)} ${py(x.share ? b * full : b).toFixed(1)}`).join('');
       if (x.area) {
         const p = x.points;
         svg.append(s('path', { d: `${d}L${px(p[p.length - 1][0])} ${py(Math.max(0, y0))}L${px(p[0][0])} ${py(Math.max(0, y0))}Z`, fill: x.color, 'fill-opacity': 0.1 }));
       }
-      svg.append(s('path', { d, class: 'line', stroke: x.color, 'stroke-dasharray': x.dash ? '6 4' : null }));
+      svg.append(s('path', { d, class: 'line', stroke: x.color, 'stroke-dasharray': x.dash ? (x.dash === true ? '6 4' : x.dash) : null, style: x.thin ? 'stroke-width:1.2' : null }));
       if (x.dots) for (const [a, b] of x.points) svg.append(s('circle', { cx: px(a), cy: py(b), r: 4.5, fill: x.color, class: 'dot' }));
     }
     const cross = s('line', { y1: m.t, y2: m.t + ih, class: 'cross', visibility: 'hidden' });
@@ -95,7 +99,7 @@ export function lineChart({ series, xLabel, yLabel, xUnit = '', yUnit = '', refs
       cross.setAttribute('x1', px(snap)); cross.setAttribute('x2', px(snap));
       cross.setAttribute('visibility', 'visible');
       put(tip, h('strong', {}, `${xFormat(snap)}${xUnit && ` ${xUnit}`}`), rows.map(([x, p]) =>
-        h('div', {}, h('i', { style: { background: x.color } }), h('span', {}, x.name), h('b', {}, `${yFormat(p[1])}${yUnit && ` ${yUnit}`}`))));
+        h('div', {}, h('i', { style: { background: x.color } }), h('span', {}, x.name), h('b', {}, x.share ? `${num(p[1] * 100)}%` : `${yFormat(p[1])}${yUnit && ` ${yUnit}`}`))));
       tip.hidden = false;
       const left = px(snap) / width * box.width;
       tip.style.left = `${left}px`;
@@ -112,7 +116,7 @@ export function lineChart({ series, xLabel, yLabel, xUnit = '', yUnit = '', refs
     const step = Math.max(1, Math.ceil(xs.length / 200));
     return h('div', { class: 'table-scroll' }, h('table', {}, h('thead', {}, h('tr', {}, h('th', {}, xLabel), shown.map((x) => h('th', {}, x.name)))),
       h('tbody', {}, xs.filter((_, i) => i % step === 0).map((x) => h('tr', {}, h('td', {}, xFormat(x)),
-        shown.map((q) => h('td', {}, yFormat(nearest(q.points, x)[1]))))))));
+        shown.map((q) => h('td', {}, q.share ? `${num(nearest(q.points, x)[1] * 100)}%` : yFormat(nearest(q.points, x)[1]))))))));
   }
   let known = 0;
   new ResizeObserver(() => {

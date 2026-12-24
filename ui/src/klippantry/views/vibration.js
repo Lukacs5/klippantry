@@ -2,8 +2,8 @@
 import { url, setting, h, put, t, icon, button, api, S, page, note, empty, num, date, prompt, confirm, gcode, copyText, isBusy, hasSection, showError, errorText } from '../core.js';
 import { lineChart, spectrogram, COLORS } from '../charts.js';
 import { loadUpdates } from '../live.js';
-import { parseCsv, total, peaks, readShaperLog, compareBelts, analyseRaw } from '../signal.js';
-import { advice } from '../advice.js';
+import { parseCsv, total, peaks, readShaperLog, compareBelts, analyseRaw, hints, letsThrough } from '../signal.js';
+import { advice, configured } from '../advice.js';
 import { accelerometers, chipName, probes } from '../hardware.js';
 import { updateOf, versions } from '../updates.js';
 import { livePanel } from './scope.js';
@@ -29,6 +29,19 @@ async function read(id, name) {
 const axisOf = (name) => (/axis=[\d.]+,-/.test(name) ? 'b' : /axis=/.test(name) ? 'a' : (name.match(/_([xy])_/) || [])[1] || '');
 const kindName = (m) => t(`kind.${m.kind}`);
 
+const shaperName = (c) => (c?.freq ? `${c.name.toUpperCase()} ${num(c.freq, 1)} Hz` : null);
+// What Klipper has in its configuration beside what was measured.
+function savedTable(axes, measured, title, waiting = {}) {
+  const used = (a) => S.shaper?.[a] || (waiting[`shaper_freq_${a}`] ? { name: waiting[`shaper_type_${a}`] || 'mzv', freq: +waiting[`shaper_freq_${a}`] } : configured(S.config?.input_shaper, a));
+  return h('div', { class: 'table-scroll' }, h('table', {},
+    h('thead', {}, h('tr', {}, h('th', {}, t('vibration.axis_short')), h('th', {}, t('vibration.in_use')), h('th', {}, t('vibration.in_klipper')), h('th', {}, title))),
+    h('tbody', {}, axes.map((a) => {
+      const now = shaperName(configured(S.config?.input_shaper, a)); const next = shaperName(measured[a]); const live = shaperName(used(a));
+      return h('tr', {}, h('td', {}, a.toUpperCase()), h('td', {}, h('strong', {}, live || t('vibration.not_set'))), h('td', { class: now === live ? '' : 'warn' }, now || t('vibration.not_set')),
+        h('td', {}, next || '–', next && next === now && [' ', h('span', { class: 'tag good' }, icon('check', 12), t('vibration.same'))]));
+    }))));
+}
+
 export default async function vibration(ctx, wanted) {
   const picker = h('div', { class: 'list' });
   const view = h('div', { class: 'stack' });
@@ -36,8 +49,10 @@ export default async function vibration(ctx, wanted) {
   const log = h('div', { class: 'console', hidden: true });
   const next = h('section', { class: 'panel' });
   const sensors = h('section', { class: 'panel' });
+  const saved = h('section', { class: 'panel' });
   let items = []; let loose = []; let off = null; let open = wanted;
-  let sending = false; let failed = '';
+  let sending = false; let failed = ''; let step = null; let axisNow = 'x'; let views;
+  const progress = h('div', { class: 'stack' }); const live = livePanel(ctx);
 
   async function load(id) {
     const data = await api('measurements');
@@ -54,7 +69,21 @@ export default async function vibration(ctx, wanted) {
     try { await api('measurements', { action: 'run', kind }, 'POST', 20000); } catch (err) { failed = errorText(err); }
     sending = false; drawRuns();
   }
+  function drawProgress() {
+    const c = S.config?.resonance_tester || {}; const min = +c.min_freq || 5; const max = +c.max_freq || 133;
+    const testing = typeof step === 'number';
+    put(progress, note('', h('strong', {}, testing ? t('vibration.testing', { axis: axisNow.toUpperCase(), f: step, max: num(max) }) : t(step === 'done' ? 'vibration.calculating' : 'vibration.running')), h('br'), t('vibration.wait')),
+      S.measuring?.kind !== 'noise' && h('progress', { max: 100, value: step === 'done' ? 100 : testing ? Math.max(1, (step - min) / (max - min) * 100) : 0 }));
+  }
+  // During a run the live picture stands right below the buttons and starts by itself.
+  function follow() {
+    const on = !!S.measuring && S.measuring.kind !== 'noise';
+    if (views?.parentNode) (on ? runs : views).after(live);
+    const c = S.config?.resonance_tester || {};
+    live.follow(on, c[`accel_chip_${axisNow}`] || c.accel_chip);
+  }
   function drawRuns() {
+    if (S.measuring) drawProgress();
     const ready = S.klippy === 'ready' && !isBusy() && !S.measuring && !sending;
     if (!hasSection('resonance_tester')) {
       const gone = !accelerometers().length;
@@ -66,7 +95,7 @@ export default async function vibration(ctx, wanted) {
     }
     const start1 = (kind, ic, kindClass = '') => button(t(`vibration.run_${kind}`), () => start(kind), { icon: ic, kind: kindClass, disabled: !ready });
     put(runs, h('h2', {}, t('vibration.new')), sending && note('', t('vibration.sending')), failed && note('bad', h('strong', {}, t('vibration.failed')), h('br'), failed),
-      S.measuring ? note('', h('strong', {}, t('vibration.running')), h('br'), t('vibration.wait')) : h('p', { class: 'dim' }, t('vibration.before')),
+      S.measuring ? progress : h('p', { class: 'dim' }, t('vibration.before')),
       h('div', { class: 'row' }, start1('shaper', 'play', 'main'), start1('shaper_x', 'play'), start1('shaper_y', 'play'), coreXY() && start1('belts', 'play'), start1('noise', 'info')), log);
   }
 
@@ -79,9 +108,8 @@ export default async function vibration(ctx, wanted) {
         e && h('a', { href: `#/addon/${e.id}`, class: 'tag' }, u?.waiting ? h('span', { class: 'tag live' }, t('store.update'), ' ', versions(u.info)) : e.name));
     })) : h('p', { class: 'dim' }, t('sensors.none')), !chips.length && all.length > 0 && h('small', {}, t('sensors.no_accel')));
   }
-  async function drawNext() {
-    const last = (test) => items.find(test);
-    const noise1 = last((m) => m.kind === 'noise'); const pair = last((m) => m.kind === 'belts');
+  // The newest result of each axis, from all saved runs.
+  function newest() {
     const found = {}; let foundAt = Infinity;
     for (const m of items.filter((x) => x.kind.startsWith('shaper'))) {
       for (const [axis, r] of Object.entries(readShaperLog(m.log))) {
@@ -89,6 +117,21 @@ export default async function vibration(ctx, wanted) {
         if (best && !found[axis]) { found[axis] = { ...best, freq: r.best.freq }; foundAt = Math.min(foundAt, m.time); }
       }
     }
+    return { found, foundAt };
+  }
+  async function drawSaved() {
+    const { found } = newest(); const known = Object.keys(S.config || {}).length > 0;
+    const waiting = known ? await waitingShaper() : {};
+    if (!ctx.alive()) return;
+    put(saved, h('h2', {}, t('vibration.set_title')), known ? [savedTable(['x', 'y'], found, t('vibration.last_measured'), waiting),
+      hasSection('input_shaper') && h('small', {}, t('vibration.set_in', { file: S.shaperFile || 'printer.cfg' })),
+      (Object.keys(waiting).length > 0 || ['x', 'y'].some((a) => S.shaper?.[a] && shaperName(S.shaper[a]) !== shaperName(configured(S.config?.input_shaper, a)))) && note('', t('vibration.until_restart'))] : h('p', { class: 'dim' }, t('advice.offline')));
+  }
+  async function drawNext() {
+    drawSaved();
+    const last = (test) => items.find(test);
+    const noise1 = last((m) => m.kind === 'noise'); const pair = last((m) => m.kind === 'belts');
+    const { found, foundAt } = newest();
     const curves2 = pair && await beltPair(pair).catch(() => null);
     if (!ctx.alive()) return;
     const c = S.config || {}; const middle = (a) => ((c[`stepper_${a}`]?.position_max ?? 200) + Math.max(0, c[`stepper_${a}`]?.position_min ?? 0)) / 2;
@@ -130,29 +173,37 @@ export default async function vibration(ctx, wanted) {
     put(view, h('section', { class: 'panel' }, head, h('p', { class: 'dim' }, t('ui.loading'))));
     let parts;
     try {
-      parts = m.kind === 'noise' ? noise(m) : m.kind === 'belts' ? await belts(m, before) : await curves(m, before);
+      parts = m.kind === 'noise' ? noise(m) : m.kind === 'belts' ? await belts(m, before) : await curves(m, before, items.filter((x) => x.kind.startsWith('shaper') && x.time < m.time));
     } catch (err) { parts = [note('bad', errorText(err))]; }
     if (!ctx.alive() || open !== m.id) return;
     put(view, h('section', { class: 'panel' }, head, parts[0]), parts.slice(1),
       m.log?.length > 0 && h('details', {}, h('summary', {}, t('vibration.log')), h('pre', { class: 'console' }, m.log.join('\n').replace(/^\/\/ /gm, ''))));
   }
 
-  ctx.on('measuring', () => { drawRuns(); });
-  ctx.on('measured', (d) => { failed = d.error || ''; if (d.id && d.kind.startsWith('shaper')) markDone('input-shaper-rerun'); if (d.id && d.kind === 'belts') markDone('belt-check'); load(d.id).catch(showError); });
+  ctx.on('measuring', (d) => { step = null; axisNow = d?.kind === 'shaper_y' ? 'y' : 'x'; drawRuns(); follow(); });
+  ctx.on('shaper', drawSaved);
+  ctx.on('measured', async (d) => { failed = d.error || ''; step = null; follow(); if (d.id && d.kind.startsWith('shaper')) markDone('input-shaper-rerun'); if (d.id && d.kind === 'belts') markDone('belt-check'); await load(d.id).catch(showError); if (d.id && ctx.alive()) view.scrollIntoView({ behavior: 'smooth', block: 'start' }); });
   ctx.on('klippy', () => { drawRuns(); drawSensors(); drawNext(); });
-  ctx.on('config', () => { api('measurements').then((data) => { off = data.sensor_off; }, () => {}).then(() => { if (ctx.alive()) { drawRuns(); drawSensors(); drawNext(); } }); });
+  ctx.on('config', () => { api('measurements').then((data) => { off = data.sensor_off; S.shaperFile = data.shaper_file; }, () => {}).then(() => { if (ctx.alive()) { drawRuns(); drawSensors(); drawNext(); } }); });
   ctx.on('boardState', drawRuns);
   ctx.on('updates', drawSensors); ctx.on('settings', drawNext);
   if (!S.updates) loadUpdates();
-  ctx.on('gcode', (line) => { if (S.measuring) { log.hidden = false; log.append(`${line.replace(/^\/\/ /gm, '')}\n`); log.scrollTop = log.scrollHeight; } });
+  ctx.on('gcode', (line) => {
+    const f = S.measuring && /Testing frequency (\d+)/.exec(line);
+    if (f) { const again = typeof step === 'number' && +f[1] < step - 5; if (again && S.measuring.kind === 'shaper') axisNow = 'y'; if (again || typeof step !== 'number') live.fresh(); step = +f[1]; drawProgress(); return; }
+    if (S.measuring && /Calculating the best/.test(line)) { step = 'done'; drawProgress(); }
+    if (S.measuring) { log.hidden = false; log.append(`${line.replace(/^\/\/ /gm, '')}\n`); log.scrollTop = log.scrollHeight; } });
   await load(wanted);
-  return page(t('nav.vibration'), t('vibration.lead'), null, h('div', { class: 'split' }, next, sensors), runs, livePanel(ctx), h('div', { class: 'split' }, view,
-    h('div', { class: 'stack' }, h('section', { class: 'panel' }, h('h2', {}, t('vibration.saved')), picker),
-      h('section', { class: 'panel' }, h('h2', {}, t('vibration.tools')), h('div', { class: 'list' }, toolRows(TOOLS))))));
+  views = h('div', { class: 'split' }, view,
+    h('div', { class: 'stack' }, h('section', { class: 'panel' }, h('h2', {}, t('vibration.saved')), picker), sensors,
+      h('section', { class: 'panel' }, h('h2', {}, t('vibration.tools')), h('div', { class: 'list' }, toolRows(TOOLS)))));
+  const all = page(t('nav.vibration'), t('vibration.lead'), null, h('div', { class: 'split' }, next, saved), runs, views, live);
+  follow();
+  return all;
 }
 
 // ---- input shaper and other curves -------------------------------------------------------
-async function curves(m, before) {
+async function curves(m, before, older) {
   const found = readShaperLog(m.log); const out = [];
   for (const name of m.files) {
     const data = await read(m.id, name); const axis = axisOf(name);
@@ -162,25 +213,26 @@ async function curves(m, before) {
     const result = found[axis]; const best = result?.best;
     const names = { psd_x: 'x', psd_y: 'y', psd_z: 'z' };
     const series = data.names.filter((n) => names[n]).map((n) => ({ name: t('vibration.along', { axis: names[n].toUpperCase() }), color: COLORS[names[n]], points: data.series[n] }));
-    const sum = total(data);
+    const sum = total(data); let compared = false;
     if (data.series.psd_xyz) series.unshift({ name: t('vibration.sum'), color: COLORS.sum, points: sum, area: true });
     // What is left behind the chosen shaper, as Klipper's own graph has it.
-    const used = data.shapers.find((x) => x.name === best?.name);
-    if (used) series.push({ name: t('vibration.after', { name: used.name.toUpperCase() }), color: 'var(--m4)', dash: true, points: sum.map(([f, v], i) => [f, v * (used.values[i]?.[1] ?? 1)]) });
+    const used = best && letsThrough(best.name, best.freq, best.freq) != null && best;
+    if (used) series.push({ name: t('vibration.after', { name: used.name.toUpperCase() }), color: 'var(--m4)', dash: true, points: sum.map(([f, v]) => [f, v * letsThrough(used.name, used.freq, f)]) });
     if (before) {
       const twin = before.files.find((f) => axisOf(f) === axis);
       const old = twin && await read(before.id, twin);
-      if (old?.type === 'psd') { series.splice(1); series[0] = { ...series[0], name: t('vibration.this_run'), color: COLORS.a }; series.push({ name: before.label || date(before.time), color: COLORS.b, points: total(old), dash: true }); }
+      if (old?.type === 'psd') { compared = true; series.splice(1); series[0] = { ...series[0], name: t('vibration.this_run'), color: COLORS.a }; series.push({ name: before.label || date(before.time), color: COLORS.b, points: total(old), dash: true }); }
     }
+    if (!compared) series.push(...shaperCurves(data, best));
     const tops = peaks(sum, 0.25).slice(0, 4);
     out.push(h('div', { class: 'stack' }, h('h3', {}, title),
-      lineChart({ series, xLabel: t('vibration.freq'), yLabel: t('vibration.power'), xUnit: 'Hz', refs: best ? [{ x: best.freq, label: `${best.name.toUpperCase()} ${num(best.freq, 1)} Hz` }] : [] }),
-      verdict(tops, result), shaperCurves(data, best), result && shaperTable(axis, result)));
+      lineChart({ series, xLabel: t('vibration.freq'), yLabel: t('vibration.power'), xUnit: 'Hz', height: 400, refs: best ? [{ x: best.freq, label: `${best.name.toUpperCase()} ${num(best.freq, 1)} Hz` }] : [] }),
+      !compared && data.shapers.length > 0 && h('small', {}, t('vibration.dotted')), verdict(tops, result), axis && await suspects(data, axis, older), result && shaperTable(axis, result)));
   }
   const xy = ['x', 'y'].filter((a) => found[a]?.best);
   if (xy.length) {
-    const waits = await pending(xy, found);
-    out.push(h('section', { class: 'panel' }, h('h3', {}, t('vibration.use')), S.shaperFile ? note('', t('vibration.save_elsewhere', { file: S.shaperFile })) : h('p', { class: 'dim' }, t('vibration.use_text')),
+    const waiting = await waitingShaper(); const waits = xy.some((a) => Math.abs(+waiting[`shaper_freq_${a}`] - found[a].best.freq) < 0.06);
+    out.push(h('section', { class: 'panel' }, h('h3', {}, t('vibration.use')), savedTable(xy, Object.fromEntries(xy.map((a) => [a, found[a].best])), t('vibration.this_run'), waiting), S.shaperFile ? note('', t('vibration.save_elsewhere', { file: S.shaperFile })) : h('p', { class: 'dim' }, t('vibration.use_text')),
       h('div', { class: 'row' }, button(t('vibration.copy'), () => copyText(`[input_shaper]\n${xy.map((a) => `shaper_type_${a}: ${found[a].best.name}\nshaper_freq_${a}: ${found[a].best.freq}`).join('\n')}`), { icon: 'copy' }),
         !S.shaperFile && button(t('vibration.save'), async () => {
           if (await confirm(t('vibration.save_question'), { yes: t('vibration.save') })) gcode('SAVE_CONFIG').catch(showError);
@@ -189,11 +241,7 @@ async function curves(m, before) {
   return out.length ? out : [note('warn', t('vibration.no_curves'))];
 }
 // Klipper keeps the newest result as an unsaved change; only then SAVE_CONFIG fits.
-async function pending(axes, found) {
-  const file = await api('query?o=configfile').catch(() => null);
-  const waiting = file?.configfile?.save_config_pending_items?.input_shaper || {};
-  return axes.some((a) => Math.abs(+waiting[`shaper_freq_${a}`] - found[a].best.freq) < 0.06);
-}
+const waitingShaper = async () => (await api('query?o=configfile').catch(() => null))?.configfile?.save_config_pending_items?.input_shaper || {};
 
 function verdict(tops, result) {
   const lines = [];
@@ -205,17 +253,28 @@ function verdict(tops, result) {
     if (best.maxAccel) lines.push(t('verdict.accel', { a: num(best.maxAccel) }));
   }
   const bad = best && best.vibrations > 5;
-  return note(bad || tops.length > 2 ? 'warn' : 'good', lines.map((x) => h('p', {}, x)), tops.length > 2 && h('p', {}, t('verdict.many_hint')));
+  return note(bad || (!best && tops.length > 2) ? 'warn' : 'good', lines.map((x) => h('p', {}, x)), !best && tops.length > 2 && h('p', {}, t('verdict.many_hint')));
 }
+
+// Which part may be loose, from the curve and the run before.
+async function suspects(data, axis, older) {
+  let before = 0;
+  for (const m of older) {
+    const name = m.files.find((f) => axisOf(f) === axis);
+    const old = name && await read(m.id, name).catch(() => null);
+    if (old?.type === 'psd') { before = peaks(total(old), 0.25).reduce((a, p) => (p[1] > a[1] ? p : a), [0, 0])[0]; break; }
+  }
+  const list = hints(data, axis, { before, bed: axis === 'y' && !coreXY() });
+  return list.length > 0 && h('section', { class: 'panel' }, h('h3', {}, t('hint.title')),
+    h('div', { class: 'list' }, list.map((x) => h('div', {}, h('strong', {}, t(`hint.${x.id}`, vars(x))), h('br'), h('small', {}, t(`hint.${x.id}_do`, vars(x)))))),
+    h('small', {}, t('hint.note')));
+}
+const vars = (x) => Object.fromEntries(Object.entries(x.vars).map(([k, v]) => [k, typeof v === 'number' ? num(v, k === 'd' ? 0 : 1) : v]));
 
 // How much of the vibration at each frequency gets through each shaper.
 const SHAPERS = ['zv', 'mzv', 'ei', '2hump_ei', '3hump_ei'];
-function shaperCurves(data, best) {
-  const list = data.shapers.filter((x) => SHAPERS.includes(x.name) && x.values.length);
-  return list.length > 0 && lineChart({ title: t('vibration.through'), height: 220, xLabel: t('vibration.freq'), yLabel: t('vibration.share'), xUnit: 'Hz', yUnit: '%', yFormat: (v) => num(v),
-    refs: best ? [{ x: best.freq, label: `${best.name.toUpperCase()} ${num(best.freq, 1)} Hz` }] : [],
-    series: list.map((x) => ({ name: `${x.name.toUpperCase()}${x.freq ? ` ${num(x.freq, 1)} Hz` : ''}`, color: `var(--m${SHAPERS.indexOf(x.name) + 1})`, dash: x.name !== best?.name, points: x.values.map(([f, v]) => [f, v * 100]) })) });
-}
+const shaperCurves = (data, best) => data.shapers.filter((x) => SHAPERS.includes(x.name) && x.freq)
+  .map((x) => ({ name: `${x.name.toUpperCase()}${x.freq ? ` ${num(x.freq, 1)} Hz` : ''}`, color: `var(--m${SHAPERS.indexOf(x.name) + 1})`, share: true, thin: x.name !== best?.name, dash: x.name === best?.name ? '9 4' : '2 4', points: total(data).map(([f]) => [f, letsThrough(x.name, x.freq, f)]) }));
 
 const shaperTable = (axis, result) => h('div', { class: 'table-scroll' }, h('table', {},
   h('thead', {}, h('tr', {}, ['shaper', 'freq_short', 'remaining', 'smoothing', 'max_accel'].map((k) => h('th', {}, t(`vibration.${k}`))), h('th', {}))),

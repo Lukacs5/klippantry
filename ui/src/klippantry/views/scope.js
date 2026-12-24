@@ -12,30 +12,43 @@ const rgb = (c) => [1, 3, 5].map((i) => parseInt(c.slice(i, i + 2), 16));
 export function livePanel(ctx) {
   const root = h('section', { class: 'panel' });
   let socket = null; let scope = null; let top = 500; let slices = []; let peak = 1; let charted = 0; let chosen = '';
+  let auto = false; let highest = null;       // auto: runs along with a measurement
 
   function stop() {
     if (socket) { socket.onclose = null; socket.close(); }
     socket = null;
     draw();
   }
+  root.follow = (on, chip) => {
+    if (on === auto) return;
+    auto = on;
+    if (!on) { stop(); scope = null; put(result); top = 500; draw(); return; }
+    if (socket) stop();
+    top = 200;
+    const own = accelerometers().find((c) => c.section === chip) || accelerometers()[0];
+    if (own) start(chosen = own.section);
+  };
   ctx.onLeave(() => { if (socket) { socket.onclose = null; socket.close(); } });
   ctx.on('klippy', (state) => { if (state !== 'ready' && socket) stop(); else if (!socket) draw(); });
   ctx.on('config', () => { if (!socket) draw(); });
 
   async function start(section) {
-    if (isBusy() && !await confirm(t('live.question'), { yes: t('live.start') })) return;
+    if (!auto && isBusy() && !await confirm(t('live.question'), { yes: t('live.start') })) return;
     if (!ctx.alive()) return;
     scope = new Scope(motorsOf(S.config), take);
-    slices = []; peak = 1; charted = 0;
+    slices = []; peak = 1; charted = 0; highest = null;
     const mine = socket = new WebSocket(socketUrl(`live?sensor=${encodeURIComponent(section)}`));
     mine.onmessage = (event) => {
       const { q, params, error } = JSON.parse(event.data);
       if (error) { toast(error.message || String(error), 'bad'); stop(); } else if (q === 'accel') scope.addSamples(params.data || []);
       else if (q) scope.addMoves(params.data || []);
     };
-    mine.onclose = (e) => { if (mine === socket) { toast(t(e.code === 4009 ? 'live.too_many' : 'live.ended'), 'bad'); stop(); } };
+    mine.onclose = (e) => { if (mine === socket) { if (!auto) toast(t(e.code === 4009 ? 'live.too_many' : 'live.ended'), 'bad'); stop(); } };
     draw();
   }
+
+  // Homing shakes too; the measurement itself starts with a clean picture.
+  root.fresh = () => { highest = null; peak = 1; slices = []; waterfall.width = 0; };
 
   // ---- drawing
   const canvas = h('canvas', { class: 'scope', role: 'img', 'aria-label': t('live.title') });
@@ -46,10 +59,11 @@ export function livePanel(ctx) {
 
   function take(slice) {
     slices.push(slice);
+    highest = slice.amp.map((v, i) => Math.max(v, highest?.[i] || 0));
     if (slices.length > ROWS) slices.shift();
     paintRow(slice);
     if (!queued) { queued = true; requestAnimationFrame(() => { queued = false; paint(); }); }
-    if (slice.motion.steady && Date.now() - charted > 1500) { charted = Date.now(); drawResult(); }
+    if (!auto && slice.motion.steady && Date.now() - charted > 1500) { charted = Date.now(); drawResult(); }
   }
   const binsOf = (s) => Math.min(s.amp.length, Math.ceil(top / s.binHz));
 
@@ -92,13 +106,18 @@ export function livePanel(ctx) {
     }
     const skip = Math.ceil(5 / s.binHz); const bins = binsOf(s);
     const py = (a) => split * Math.min(1, Math.max(0, -Math.log10(a / peak / 1.3) / 2.6));
+    if (auto && highest) {            // grows into the shape of the final graph
+      c.fillStyle = css.getPropertyValue('--s1'); c.globalAlpha = 0.25; c.beginPath(); c.moveTo(px(skip * s.binHz), split);
+      for (let i = skip; i < bins; i++) c.lineTo(px(i * s.binHz), py(highest[i]));
+      c.lineTo(px((bins - 1) * s.binHz), split); c.fill(); c.globalAlpha = 1;
+    }
     c.strokeStyle = css.getPropertyValue('--s1'); c.lineWidth = 2; c.lineJoin = 'round'; c.beginPath();
     for (let i = skip; i < bins; i++) c[i === skip ? 'moveTo' : 'lineTo'](px(i * s.binHz), py(s.amp[i]));
     c.stroke();
     // where the motors' own waves must show up at this speed, now and in the past
     const colors = [css.getPropertyValue('--s2'), css.getPropertyValue('--s3')];
     const rowH = (hgt - split - 20) / ROWS;
-    scope.motors.forEach((m, k) => HARMONICS.forEach((n) => {
+    if (!auto) scope.motors.forEach((m, k) => HARMONICS.forEach((n) => {
       const f = s.lines[k] * n;
       c.strokeStyle = c.fillStyle = colors[k]; c.lineWidth = 1;
       if (f > 5 && f < top) {
@@ -115,7 +134,7 @@ export function livePanel(ctx) {
     const box = (value, unit, label) => h('div', {}, h('div', { class: 'big' }, value, h('small', {}, ` ${unit}`)), h('small', {}, label));
     const level = Math.sqrt(s.amp.slice(skip).reduce((a, v) => a + v * v, 0) / 3);     // Hann window: 1.5 bins wide, sine → rms
     put(facts, box(num(s.motion.speed), 'mm/s', t('live.speed')), box(num(level / 1000, 2), 'm/s²', t('live.level')),
-      scope.motors.map((m, i) => box(num(s.lines[i], 1), 'Hz', t('live.motor', { name: m.name.split('_')[1].toUpperCase() }))));
+      !auto && scope.motors.map((m, i) => box(num(s.lines[i], 1), 'Hz', t('live.motor', { name: m.name.split('_')[1].toUpperCase() }))));
   }
 
   function drawResult() {
@@ -140,6 +159,7 @@ export function livePanel(ctx) {
     const chips = accelerometers();
     if (!chips.length || S.klippy !== 'ready') { root.hidden = true; return; }
     root.hidden = false;
+    if (auto) { put(root, h('header', {}, h('h2', {}, t('live.title'))), h('p', { class: 'dim' }, t('live.measuring')), socket ? [facts, canvas] : h('p', { class: 'dim' }, t('live.ended'))); return; }
     if (!chips.some((c) => c.section === chosen)) chosen = chips[0].section;
     const pick = chips.length > 1 && h('select', { style: { width: 'auto' }, disabled: !!socket, 'aria-label': t('live.sensor'), onchange: (e) => { chosen = e.target.value; } },
       chips.map((c) => h('option', { value: c.section, selected: c.section === chosen }, chipName(c))));

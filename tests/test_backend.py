@@ -16,7 +16,7 @@ from tornado.testing import AsyncTestCase, gen_test
 from tornado.web import Application
 from tornado.websocket import WebSocketHandler, websocket_connect
 
-from klippantry.app import Klippantry, make_app
+from klippantry.app import Klippantry, Printer, make_app
 from klippantry import boardedit, boardfiles
 from klippantry.boardconfig import CHIPS, choices, settings
 from klippantry.boards import RULES, devices
@@ -90,6 +90,20 @@ F6 = """# This file contains common pin mappings for a Fysetc F6 board.
 
 # See docs/Config_Reference.md for a description of parameters.
 """
+
+class ShaperNow(unittest.TestCase):
+    def test_in_use_until_restart(self):
+        sent = []
+        kp = SimpleNamespace(gcode_log=[], shaper={}, broadcast=lambda *a: sent.append(a))
+        hear = lambda *a: Printer._on_moonraker(kp, *a)
+        hear("gcode", "// shaper_type_x:mzv shaper_freq_x:70.000 damping_ratio_x:0.100000")
+        hear("gcode", "// shaper_type_y:ei shaper_freq_y:35.800 damping_ratio_y:0.1")
+        hear("gcode", "// Recommended shaper_type_x = mzv, shaper_freq_x = 99.0 Hz")
+        self.assertEqual(kp.shaper, {"x": {"name": "mzv", "freq": 70.0}, "y": {"name": "ei", "freq": 35.8}})
+        hear("klippy", "ready")
+        self.assertEqual(kp.shaper, {})
+        self.assertIn(("shaper", {}), sent)
+
 
 class SensorOff(unittest.TestCase):
     def test_commented_out_accelerometer(self):

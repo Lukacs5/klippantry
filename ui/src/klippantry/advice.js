@@ -7,7 +7,7 @@
 // → [{ id, level, vars, run | copy | addons | href }], most important first
 const GUIDE = 'https://www.klipper3d.org/Measuring_Resonances.html';
 const up = (s) => String(s || '').toUpperCase();
-const configured = (shaper, axis) => ({ name: shaper?.[`shaper_type_${axis}`] || shaper?.shaper_type || 'mzv', freq: +shaper?.[`shaper_freq_${axis}`] || 0 });
+export const configured = (shaper, axis) => ({ name: shaper?.[`shaper_type_${axis}`] || shaper?.shaper_type || 'mzv', freq: +shaper?.[`shaper_freq_${axis}`] || 0 });
 
 export const shaperText = (shaper) => ['x', 'y'].filter((a) => configured(shaper, a).freq)
   .map((a) => { const c = configured(shaper, a); return `${up(a)} ${up(c.name)} ${c.freq} Hz`; }).join(', ');

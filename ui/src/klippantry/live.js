@@ -116,7 +116,8 @@ function receive({ type, data }) {
   } else if (type === 'settings') {
     if (JSON.stringify(data) !== JSON.stringify(S.settings)) { S.settings = data; emit('settings', data); }
     return;
-  } else if (type === 'measuring') S.measuring = data;
+  } else if (type === 'shaper') S.shaper = data;
+  else if (type === 'measuring') S.measuring = data;
   else if (type === 'measured') {
     S.measuring = null;
     toast(data.error || t('vibration.done'), data.error ? 'bad' : 'good');
