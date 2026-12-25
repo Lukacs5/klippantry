@@ -35,8 +35,9 @@ server {
         proxy_pass http://127.0.0.1:@BACKEND@;
     }
 @PROXIES@
-    location = /index.html { add_header Cache-Control "no-cache"; }
-    location = /sw.js { add_header Cache-Control "no-cache"; }
     location /assets/ { expires 1y; }
-    location / { try_files $uri $uri/ /index.html; }
+    location / {
+        add_header Cache-Control "no-cache";
+        try_files $uri $uri/ /index.html;
+    }
 }

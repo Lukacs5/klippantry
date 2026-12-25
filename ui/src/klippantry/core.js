@@ -129,7 +129,8 @@ let language = 'en';
 export let languages = { en: 'English' };
 
 export async function loadLanguage(lang) {
-  const get = (name) => fetch(`/klippantry-i18n/${name}.json`).then((r) => (r.ok ? r.json() : {}), () => ({}));
+  // Asked anew each time: an older copy lacks the words of a newer page.
+  const get = (name) => fetch(`/klippantry-i18n/${name}.json`, { cache: 'no-cache' }).then((r) => (r.ok ? r.json() : {}), () => ({}));
   if (!Object.keys(fallback).length) {
     [fallback, languages] = await Promise.all([get('en'), get('languages')]);
   }
