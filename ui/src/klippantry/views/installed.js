@@ -1,6 +1,6 @@
 import { h, go, t, icon, button, api, url, ask, S, page, note, empty, confirm, showError, dialog, date, update } from '../core.js';
 import { hasUpdate, loadUpdates, refresh } from '../live.js';
-import { startUpdate, updateLog, updateOf, updateRow, versions } from '../updates.js';
+import { runbook, startUpdate, updateLog, updateOf, updateRow, versions } from '../updates.js';
 import { categoryIcon, tabs } from './store.js';
 import { panelLink, panelOf } from '../panel.js';
 import { restoreBackup } from './pantry.js';
@@ -113,7 +113,7 @@ export async function job(ctx, id) {
     if (!j) { update(head, note('warn', t('error.no_such_job'))); return; }
     update(head, h('div', { class: 'row' }, jobTag(j), j.step && h('span', {}, j.step), h('small', {}, date(j.started)),
       j.state === 'running' && button(t('job.cancel'), async () => { if (await confirm(t(j.kind === 'firmware' ? 'boards.stop' : j.kind === 'update' ? 'updates.stop' : 'job.cancel_question'), { danger: true, yes: t('job.cancel') })) api('cancel', { id }).catch(showError); }, { icon: 'x', kind: 'small' })),
-    j.state === 'running' && waiting(j, term),
+    j.state === 'running' && !['update', 'track'].includes(j.kind) && waiting(j, term),
     j.state === 'done' && note(j.message ? 'warn' : 'good', t(j.advice?.includes('flash') ? 'updates.flash_now' : j.message ? 'job.done_not_ready' : `job.done_${j.kind}`), j.kind === 'build'
       ? h('a', { class: 'btn', download: j.result, href: url('boards/file?job=' + j.id) }, t('boards.download', { file: j.result }))
       : j.result && h('pre', {}, j.result), j.message && h('pre', {}, j.message),
@@ -122,6 +122,8 @@ export async function job(ctx, id) {
     S.jobBack?.id === j.id && ['rolled_back', 'failed'].includes(j.state) && h('p', {}, h('a', { class: 'btn main', href: S.jobBack.href }, t('probe.back'))),
     j.kind === 'update' && j.state !== 'running' && advice(j),
     j.state === 'failed' && note('bad', h('strong', {}, t('job.failed_long')), h('pre', {}, j.message)),
+    j.state === 'done' && j.after?.length > 0 && note('', h('strong', {}, t('updates.after')), runbook(j.after, true)),
+    ['rolled_back', 'failed'].includes(j.state) && j.help?.length > 0 && note('', h('strong', {}, t('updates.help')), runbook(j.help)),
     j.interrupted && h('p', {}, button(t('settings.restore'), () => restoreBackup(j.backup), { icon: 'undo', kind: 'main' })));
   }
   draw(); ctx.on('job', draw); ctx.on('refreshed', draw);

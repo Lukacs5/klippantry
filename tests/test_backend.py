@@ -1835,7 +1835,11 @@ esac""",
         books, step = self.kp.books, {
             "id": "test-1", "when": {"file": "demo.py", "has": "new_name"}, "what": "It has a new name.",
             "section": "demo", "option": "old_name", "to": ["new_name"]}
-        books.items = [{"part": "test", "repos": [], "migrations": [step], "notes": {"file": "NEWS", "entry": "^\\d+:"}}]
+        books.items = [{"part": "test", "repos": [], "migrations": [step], "notes": {"file": "NEWS", "entry": "^\\d+:"},
+                        "before": [{"text": "Look.", "since": {"file": "demo.py", "has": "new_name"}}],
+                        "after": [{"text": "Always."}, {"text": "Flash.", "changed": ["demo.py"]},
+                                  {"text": "Never.", "changed": ["firmware"]}, {"text": "Link.", "added": ["extra"]}],
+                        "trouble": [{"match": "bad module", "text": "Try this."}]}]
         ours, theirs = (p.configs.dir / "printer.cfg" for p in (self.a, self.b))
         text = "[demo]\nold_name: 5  # mine\n" + ours.read_text()
         ours.write_text(text)
@@ -1844,6 +1848,7 @@ esac""",
         commit("good 2")
         subprocess.run(["git", "-C", str(self.clone), "pull", "-q"], check=True)
         first = head()
+        (self.root / "project/extra").touch()
         (self.root / "project/NEWS").write_text("1: Old.\n\n2: `old_name` is\n[now](x.md) `new_name`.\n\n3: Else.\n")
         commit("good new_name")
         subprocess.run(["git", "-C", str(self.clone), "fetch", "-q"], check=True)
@@ -1857,25 +1862,48 @@ esac""",
         seen = (await updating.preview(self.a, ["test"]))["parts"][0]
         self.assertEqual([(c["printer"], c["file"], c["line"], c["old"], c["new"]) for c in seen["changes"]],
                          [("A", "printer.cfg", 2, "old_name: 5  # mine", "new_name: 5  # mine")])
+        self.assertEqual(seen["before"], [{"text": "Look."}])
         self.assertEqual([(n["ours"], n["text"][:2]) for n in seen["notes"]], [(True, "2:"), (False, "3:")])
         self.assertEqual(seen["notes"][0]["text"], "2: old_name is now new_name.")
         self.assertEqual(ours.read_text(), text)
         other = theirs.read_text()
+        # What the other printer reads as well is left to a person.
+        shared = self.root / "shared.cfg"
+        shared.write_text("[demo two]\nold_name: 1\n")
+        step["section"] = "demo.*"
+        for file in (ours, theirs):
+            file.write_text("[include %s]\n" % shared + file.read_text())
+        seen = (await updating.preview(self.a, ["test"]))["parts"][0]
+        self.assertEqual([[c["section"] for c in seen[k]] for k in ("changes", "by_hand")], [["demo"], ["demo two"] * 2])
+        ours.write_text(text)
+        theirs.write_text(other)
+        # Git that fails does not look like an old version.
+        with patch("klippantry.migrations.git", return_value=None):
+            seen = (await updating.preview(self.a, ["test"]))["parts"][0]
+            self.assertIn("cannot read", seen["unknown"])
+            job = await updating.start(self.a, ["test"])
+            await self.finish(job, "rolled_back")
+        self.assertEqual((head(), ours.read_text()), (first, text))
         job = await updating.start(self.a, ["test"])
         await self.finish(job)
         self.assertEqual((ours.read_text(), theirs.read_text()), (text.replace("old_name", "new_name"), other))
         self.assertIn("+ new_name: 5", job.result)
+        self.assertEqual([s["text"] for s in job.after], ["Always.", "Flash.", "Link."])
+        self.assertEqual((job.after[0]["part"], job.help), ("test", []))
         self.assertEqual((await updating.preview(self.a, ["test"]))["parts"], [])
         # A value set in the meantime stays when the version goes back.
         ours.write_text(ours.read_text().replace("5  #", "6  #"))
-        await self.finish(await updating.start(self.a, ["test"], back=True))
+        job = await updating.start(self.a, ["test"], back=True)
+        await self.finish(job)
         self.assertEqual((head(), ours.read_text()), (first, text.replace("5  #", "6  #")))
+        self.assertEqual([s["text"] for s in job.after], ["Always.", "Flash."])
         self.assertEqual(json.loads((self.a.data / "migrations.json").read_text()), [])
         # What does not work goes back as a whole.
         text = ours.read_text()
         commit("bad new_name")
         job = await updating.start(self.a, ["test"])
         await self.finish(job, "rolled_back")
+        self.assertEqual((job.after, job.help), ([], [{"text": "Try this."}]))
         self.assertEqual((head(), ours.read_text()), (first, text))
         self.assertEqual(json.loads((self.a.data / "migrations.json").read_text()), [])
 

@@ -8,7 +8,7 @@ from pathlib import Path
 
 from . import jobs as work
 from .jobs import Job, JobFailed
-from .migrations import Move, Version, notes
+from .migrations import Move, Version, advise, notes, todo
 from .moonraker import MoonrakerError
 from .newer import git
 from .util import UserError, expand
@@ -240,19 +240,22 @@ class Update:
     async def migrate(self):
         """Bring the configuration to what the new version wants. Returns whose it was."""
         job, moved = self.job, set()
-        book = self.kp.server.books.of(self.name, self.folder) if self.git else {}
-        if not book.get("migrations"):
+        book = await asyncio.to_thread(self.kp.server.books.of, self.name, self.folder) if self.git else {}
+        if not book:
             return moved
-        version = Version(self.folder, await self.version())
+        before, version = Version(self.folder, self.old), Version(self.folder, await self.version())
+        job.after += [dict(s, part=self.name) for s in
+                      await asyncio.to_thread(todo, book, "after", before, version, self.back)]
         for printer, kinds in self.kinds.items():
             if "klipper" not in kinds:
                 continue
-            move = await asyncio.to_thread(Move, printer, book, version)
+            move = await asyncio.to_thread(Move, printer, book, version, before)
             done, by_hand = move.told()
-            if done:
-                self.kp.jobs._step(job, "Adapt the configuration of %s" % printer.name)
+            if done or move.undone:
                 self.moves.append(move)     # first, so that half of it goes back, too
                 await asyncio.to_thread(move.write)
+            if done:
+                self.kp.jobs._step(job, "Adapt the configuration of %s" % printer.name)
                 moved.add(printer)
             for line in done:
                 job.say(line, "0")
@@ -278,8 +281,6 @@ class Update:
         await self.watch()
         if name == "klipper":
             await self.compare_boards()
-        for move in self.moves:
-            move.remember()
 
     async def watch(self):
         """Do the programs that belong to it keep running?"""
@@ -356,7 +357,7 @@ class Update:
         job.touched = [(p, k) for p, kinds in self.kinds.items() for k in ("moonraker", "klipper") if k in kinds
                        and (k == "klipper" or fell or p is not kp or self.moon.session == session)]
         for move in self.moves:
-            move.back()
+            await asyncio.to_thread(move.back)
         if away:
             raise JobFailed("Moonraker is still away. Restart it: sudo systemctl restart moonraker")
         for unit in self.services if fell else ():
@@ -400,16 +401,24 @@ async def preview(kp, names=None):
 
 
 def look_ahead(kp, name, folder, info):
-    result = {"name": name, "changes": [], "by_hand": [], "notes": []}
+    result = {"name": name, "before": [], "changes": [], "by_hand": [], "notes": []}
     book = kp.server.books.of(name, folder) if name != "system" else {}
     now, then = info.get("current_hash"), info.get("remote_hash")
     if not book or not now or not then or not folder:
         return result
     now, then = Version(folder, now), Version(folder, then)
+    try:
+        return read_ahead(kp, book, folder, now, then, result)
+    except JobFailed as exc:
+        return dict(result, unknown=str(exc))
+
+
+def read_ahead(kp, book, folder, now, then, result):
     users = [p for p in kp.server.printers.values() if p is kp or uses(p.host, folder)]
     for printer in users:
-        for kind, rows in Move(printer, book, then, back=False).public().items():
+        for kind, rows in Move(printer, book, then, now, back=False).public().items():
             result[kind] += rows
+    result["before"] = todo(book, "before", now, then)
     result["notes"] = notes(book, now, then, users)
     return result
 
@@ -425,11 +434,15 @@ async def start(kp, names=None, back=False, keep=False):
         done = []
         for name in names:
             job.before, job.touched, job.check, job.undone, job.part = {}, [], None, False, name
+            part, after = Update(kp, job, name, back, keep), list(job.after)
             try:
                 if job.cancelled:
                     raise JobFailed("Cancelled.")
-                await kp.jobs._change(job, {p: set() for p in printers}, Update(kp, job, name, back, keep).run)
+                await kp.jobs._change(job, {p: set() for p in printers}, part.run)
             except JobFailed as exc:
+                job.after = after
+                book = await asyncio.to_thread(kp.server.books.of, name, getattr(part, "folder", None))
+                job.help = advise(book, str(exc))
                 if name == "system":
                     job.outcome = "failed"      # packages do not come back
                 left = names[names.index(name) + 1:]

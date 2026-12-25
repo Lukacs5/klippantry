@@ -89,6 +89,7 @@ class Job:
         self.part = None            # of an update: the one it is at
         self.keep = False           # stay with an update that only needs new firmware
         self.back = False           # an "update" to the version before
+        self.after, self.help = [], []      # from the project's runbook
         self.advice = []            # what the owner should do now; the page has the words
 
     @property
@@ -107,7 +108,7 @@ class Job:
     def public(self):
         return {k: getattr(self, k) for k in
                 ("id", "kind", "title", "state", "started", "ended", "step",
-                 "message", "result", "question", "backup", "interrupted", "part", "advice", "back")}
+                 "message", "result", "question", "backup", "interrupted", "part", "advice", "back", "after", "help")}
 
 
 class Queue:

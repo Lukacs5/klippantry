@@ -76,6 +76,7 @@ class Klippantry:
         self.probes = read_json(ROOT / "catalog" / "data" / "probes.json", {})
         self.flows = read_json(ROOT / "catalog" / "data" / "flows.json", {})
         self.books = Books(ROOT / "catalog" / "updates")
+        self.books.tell(self.catalog)
         self.care = read_json(ROOT / "catalog" / "data" / "care.json", [])
         path = self.data / "printers.json"
         self.single_cli = not path.exists()

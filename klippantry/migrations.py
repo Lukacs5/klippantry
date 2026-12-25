@@ -1,6 +1,7 @@
-"""What a new version asks of the configuration.
+"""What a new version asks of the configuration and of its owner.
 
-catalog/updates/*.json lists numbered steps for each project: an option got a new name, is
+catalog/updates/*.json has a runbook for each project: what to know `before`, what to do
+`after`, what helps in `trouble`; and numbered steps: an option got a new name, is
 gone, or has other values. `when` names a text that a file of the project has from that
 version on, so git tells which steps a version needs. Each step we carry out is written
 down, and going back to the version before turns it round again.
@@ -11,12 +12,15 @@ import time
 from pathlib import Path
 
 from .boardedit import active_files, blocks, options_of
-from .catalog import repo_name
+from .catalog import repo_name, wanted_name
 from .configs import SAVED
+from .health import BY_ID, reason
+from .jobs import JobFailed
 from .newer import git
 from .probesetup import split_saved, text_of
 from .util import read_json, write_json, write_text
 
+GONE = "#old# "         # in front of a line that a version no longer knows
 NAME = re.compile(r"^((?:#\*# )?\s*)(\w+)(\s*[:=]\s*)(.*?)(\s*)$", re.S)
 
 
@@ -45,6 +49,14 @@ class Books:
                 return book
         return {}
 
+    def tell(self, catalog):
+        """For the page of each add-on."""
+        for entry in catalog.items.values():
+            book = next((b for b in self.items if wanted_name(entry["repo"]) in b.get("repos", [])), None)
+            steps = {k: book[k] for k in ("before", "after", "trouble") if book and book.get(k)}
+            if steps and not entry.get("builtin"):
+                entry["runbook"] = steps
+
 
 class Version:
     """The files of one commit."""
@@ -53,12 +65,50 @@ class Version:
         self.folder, self.commit, self.known = folder, commit, {}
 
     def text(self, file):
+        """Empty if the version does not have the file. That git fails must not look like that."""
         if file not in self.known:
-            self.known[file] = self.commit and git(self.folder, "show", "%s:%s" % (self.commit, file), timeout=20) or ""
+            there = git(self.folder, "ls-tree", self.commit or "?", "--", file, timeout=20)
+            text = there and git(self.folder, "show", "%s:%s" % (self.commit, file), timeout=20)
+            if text is None:
+                raise JobFailed("Git cannot read %s of %s." % (file, self.folder))
+            self.known[file] = text
         return self.known[file]
 
     def wants(self, step):
         return flat(step["when"]["has"]) in flat(self.text(step["when"]["file"]))
+
+
+    def differs(self, other, paths, *how):
+        """Files under `paths` that are not the same in the other version."""
+        return bool(self.commit and other.commit and git(
+            self.folder, "diff", "--name-only", *how, other.commit, self.commit, "--", *paths, timeout=20))
+
+
+def todo(book, when, now, then, back=False):
+    """The steps of a runbook that this very update needs."""
+    result = []
+    for step in book.get(when, []):
+        since = {"when": step.get("since")}
+        if (step.get("since") and (back or now.wants(since) or not then.wants(since))
+                or "changed" in step and not then.differs(now, step["changed"])
+                or "added" in step and (back or not then.differs(now, step["added"], "--diff-filter=A"))):
+            continue
+        result.append({k: step[k] for k in ("text", "command", "link") if k in step})
+    return result
+
+
+def advise(book, message):
+    """What helps against this error."""
+    found = [{k: s[k] for k in ("text", "command", "link") if k in s} for s in book.get("trouble", [])
+             if re.search(s["match"], message)]
+    for line in message.splitlines():
+        # "part: printer: what Klipper says"
+        for text in (line, *(line.split(": ", n)[-1] for n in (1, 2))):
+            why = reason(text)
+            if why and why not in ("config", "shutdown", "internal"):
+                about = BY_ID[why]
+                return found + [{"text": " ".join([about["title"] + ":", about["meaning"], *about["checks"]])}]
+    return found
 
 
 def every_option(lines):
@@ -86,7 +136,9 @@ def carry_out(texts, steps, writable=lambda path: True):
                     found.setdefault(name.lower(), []).append((path, option, saved))
         edits = {}
         for name, options in found.items():
-            values = {o["name"]: o["value"] for _, o, _ in options}
+            values = {}
+            for _, o, _ in options:
+                values.setdefault(o["name"], set()).add(o["value"])
             for path, option, saved in options:
                 if step.get("text"):
                     hit = re.search(step["text"], option["value"])
@@ -106,7 +158,7 @@ def carry_out(texts, steps, writable=lambda path: True):
                     place.update(line=row + 1, old=[lines[row]])
                 after = None
                 if not step.get("by_hand") and writable(path):
-                    after = turned(step, old, [r - row for r in option["rows"]], values, saved)
+                    after = turned(step, old, [r - row for r in option["rows"]], option["value"], values, saved)
                 if after is None:
                     by_hand.append(place)
                 else:
@@ -121,39 +173,48 @@ def carry_out(texts, steps, writable=lambda path: True):
     return new, changes, by_hand
 
 
-def turned(step, old, rows, values, saved):
-    """The new lines, or None if that needs a person."""
+def switched_off(old, rows, saved):
+    # In Klipper's own block nothing can be switched off.
+    return None if saved else [(GONE + line if i in rows else line) for i, line in enumerate(old)]
+
+
+def turned(step, old, rows, value, values, saved):
+    """The new lines, or None if that needs a person. `values`: all the section has for each option."""
     match = NAME.match(old[0])
     if not match:
         return None
     if "values" in step:
         # Whatever follows the value on its line stays.
-        value = values[step["option"]]
+        if step["values"][value] is None:
+            return switched_off(old, rows, saved)
         return [old[0].replace(value, step["values"][value], 1)] + old[1:] if value in match[4] else None
     names = [n for n in step.get("to", []) if n not in values]
     if not names:
-        # Gone, or the new name is there already. In Klipper's own block nothing can be switched off.
-        return None if saved else [("# " + line if i in rows else line) for i, line in enumerate(old)]
+        return switched_off(old, rows, saved)       # gone, or the new name is there already
     if "compute" in step:
+        # Which of several lines counts depends on the order of the files: not for us to say.
+        if any(len(v) > 1 for v in values.values()) or not value or value not in match[4]:
+            return None
         try:
-            value = COMPUTE[step["compute"]](values)
+            result = COMPUTE[step["compute"]]({k: next(iter(v)) for k, v in values.items()})
         except (KeyError, ValueError, ZeroDivisionError):
             return None
-        value = match[4].replace(values[step["option"]], value, 1)
-        return ["%s%s%s%s%s" % (match[1], names[0], match[3], value, match[5])]
+        return ["%s%s%s%s%s" % (match[1], names[0], match[3], match[4].replace(value, result, 1), match[5])]
     if len(names) > 1 and len(old) > 1:
         return None
-    return ["%s%s%s%s%s" % (match[1], n, match[3], match[4], match[5]) for n in names] + old[1:]
+    # The last line of a file may have no end.
+    ends = [match[5] if n == names[-1] or match[5].endswith("\n") else match[5] + "\n" for n in names]
+    return ["%s%s%s%s%s" % (match[1], n, match[3], match[4], e) for n, e in zip(names, ends)] + old[1:]
 
 
-def turn_back(texts, records, steps):
+def turn_back(texts, records, steps, writable=lambda path: True):
     """Undo our own changes: by name where only that changed, else by the very same lines."""
     known = {s["id"]: s for s in steps}
     back, exact, seen = [], [], set()
     for r in records:
         step = known.get(r["id"], {})
         if len(step.get("to", [])) == 1 and "compute" not in step and len(r["new"]) == len(r["old"]) \
-                and not r["new"][0].startswith("# "):
+                and not r["new"][0].startswith(GONE):
             key = (r["id"], r["section"])
             if key not in seen:
                 seen.add(key)
@@ -161,9 +222,12 @@ def turn_back(texts, records, steps):
                              "option": step["to"][0], "to": [step["option"]]})
         else:
             exact.append(r)
-    new, changes, _ = carry_out(texts, back)
+    new, changes, _ = carry_out(texts, back, writable)
+    lost = []
     for r in reversed(exact):
         for path, text in new.items():
+            if not writable(path):
+                continue
             lines, size = text.splitlines(True), len(r["new"])
             at = next((i for start, end in ranges(lines, r["section"], r["saved"])
                        for i in range(start, end - size + 1) if lines[i:i + size] == r["new"]), None)
@@ -172,7 +236,10 @@ def turn_back(texts, records, steps):
                 new[path] = "".join(lines)
                 changes.append(dict(r, path=path, line=at + 1, old=r["new"], new=r["old"], what=""))
                 break
-    return new, changes
+        else:
+            lost.append(dict(r, line=0, what="Klippantry changed this line, and it is no longer as it left it. "
+                                             "Before, it was: " + "".join(r["old"]).strip()))
+    return new, changes, lost
 
 
 def ranges(lines, section, saved):
@@ -186,32 +253,43 @@ def ranges(lines, section, saved):
 class Move:
     """What one printer's configuration needs for a version; `write` does it."""
 
-    def __init__(self, printer, book, version, back=True):
+    def __init__(self, printer, book, version, before, back=True):
         self.printer = printer
         self.path = printer.data / "migrations.json"
         steps = book.get("migrations", [])
         self.records = read_json(self.path, [])
         self.texts = {p: text_of(p) for p in active_files(printer).values()} if steps else {}
+        # A file that another printer reads, too, may mean something else there.
+        self.others = {real for p in printer.server.printers.values() if steps and p is not printer
+                       for real in active_files(p)}
         mine = {s["id"] for s in steps}
         self.undone = [r for r in self.records if back and r["id"] in mine
                        and not version.wants(next(s for s in steps if s["id"] == r["id"]))]
-        texts, self.changes = turn_back(self.texts, self.undone, steps)
-        texts, changes, self.by_hand = carry_out(texts, [s for s in steps if version.wants(s)], self.writable)
+        ours = {printer.configs.dir / f for r in self.undone for f in (r["file"], "printer.cfg")}
+        texts, self.changes, lost = turn_back(self.texts, self.undone, steps,
+                                              lambda path: path in ours and self.writable(path))
+        # What only a person can decide is worth a word at the step across, in both directions.
+        texts, changes, self.by_hand = carry_out(texts, [
+            s for s in steps if (version.wants(s) != before.wants(s) if s.get("once") else version.wants(s))], self.writable)
+        self.by_hand = [dict(r, path=printer.configs.dir / r["file"]) for r in lost] + self.by_hand
         self.done, self.changes = changes, self.changes + changes
         self.new = {p: t for p, t in texts.items() if t != self.texts[p]}
 
     def writable(self, path):
         """Not what belongs to another project and is only linked here."""
         real, folder = path.resolve(), self.printer.configs.dir
-        return folder.resolve() in real.parents or path == folder / "printer.cfg"
+        return real not in self.others and (folder.resolve() in real.parents or path == folder / "printer.cfg")
 
     def write(self):
+        # What we have done is written down first: a power cut then leaves too much there, never too little.
+        self.remember()
         for path, text in self.new.items():
             write_text(path, text, errors="surrogateescape")
 
     def back(self):
         for path in self.new:
             write_text(path, self.texts[path], errors="surrogateescape")
+        write_json(self.path, self.records)
 
     def remember(self):
         gone = [id(r) for r in self.undone]

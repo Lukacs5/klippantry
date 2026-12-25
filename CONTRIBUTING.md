@@ -21,6 +21,31 @@ Klippantry runs on people's printers and executes installers; that is the reason
 - **Code:** change the files in `ui/`, not in `web/`. The maintainer rebuilds `web/`, because
   a built bundle cannot be reviewed.
 
+## What an update needs
+
+One file per project in `catalog/updates/`. All parts are optional:
+
+```json
+{
+  "repos": ["owner/project"],
+  "before": [{"text": "Know this first.", "link": "https://..."}],
+  "after": [{"text": "Flash the sensor.", "changed": ["firmware"], "command": "~/project/flash.sh"}],
+  "trouble": [{"match": "text in the error", "text": "What helps."}],
+  "migrations": [
+    {"id": "project-20260101-name", "when": {"file": "CHANGES.md", "has": "`old` is now `new`"},
+     "what": "Shown to the user.", "section": "probe .+", "option": "old", "to": ["new"]}
+  ]
+}
+```
+
+- `when` and `since` name a file of the project and a text in it. A version that has the text has
+  the change. Quote the project's own changelog, and never change an `id` later.
+- `before` and `after` can be limited with `since`, `changed` (files that differ) and `added`
+  (new files in a folder).
+- A migration without `to` switches the option off. `values` replaces values, `by_hand` only tells
+  the user. If you are not sure the result is the same, use `by_hand`.
+- Commands are shown, never run.
+
 ## Tests
 
 ```bash

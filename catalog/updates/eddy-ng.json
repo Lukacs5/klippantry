@@ -1,0 +1,41 @@
+{
+ "repos": [
+  "vvuk/eddy-ng"
+ ],
+ "after": [
+  {
+   "text": "Run its installer again. It puts the new files into Klipper.",
+   "command": "cd ~/eddy-ng && ./install.sh"
+  },
+  {
+   "text": "The sensor firmware has changed. Build it and flash the sensor.",
+   "changed": [
+    "eddy-ng"
+   ],
+   "link": "https://github.com/vvuk/eddy-ng/blob/main/docs/installation.md"
+  },
+  {
+   "text": "Calibrations of older versions are not loaded. Run PROBE_EDDY_NG_SETUP again for every plate, and check Z=0 before you print: it can be a little higher than before.",
+   "since": {
+    "file": "docs/changes.md",
+    "has": "Calibrations from older versions aren't loaded"
+   },
+   "link": "https://github.com/vvuk/eddy-ng/blob/main/docs/changes.md"
+  }
+ ],
+ "migrations": [
+  {
+   "id": "eddy-ng-20261111-wma",
+   "when": {
+    "file": "docs/changes.md",
+    "has": "The `wma` tap mode has been removed"
+   },
+   "what": "The tap mode wma no longer exists; the default is used. Remove a tap_threshold you tuned for it.",
+   "section": "probe_eddy_ng .+",
+   "option": "tap_mode",
+   "values": {
+    "wma": null
+   }
+  }
+ ]
+}
