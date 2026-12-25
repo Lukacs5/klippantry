@@ -1,0 +1,48 @@
+{
+ "title": "Bed screws",
+ "places": [
+  "calibrate"
+ ],
+ "needs": [
+  "screws_tilt_adjust"
+ ],
+ "view": "bed-screws",
+ "source": "https://www.klipper3d.org/Manual_Level.html",
+ "blocks": [
+  {
+   "type": "settings",
+   "title": "Set-up",
+   "section": "screws_tilt_adjust",
+   "options": [
+    {
+     "name": "screw_thread",
+     "label": "Thread of the screws",
+     "choices": [
+      "CW-M3",
+      "CCW-M3",
+      "CW-M4",
+      "CCW-M4",
+      "CW-M5",
+      "CCW-M5",
+      "CW-M6",
+      "CCW-M6"
+     ]
+    },
+    {
+     "name": "horizontal_move_z",
+     "label": "Height between the points",
+     "min": 0.5,
+     "max": 50,
+     "unit": "mm"
+    },
+    {
+     "name": "speed",
+     "label": "Speed",
+     "min": 5,
+     "max": 500,
+     "unit": "mm/s"
+    }
+   ]
+  }
+ ]
+}

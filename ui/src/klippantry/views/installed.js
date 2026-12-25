@@ -1,7 +1,8 @@
-import { h, go, put, t, icon, button, api, url, ask, S, page, note, empty, confirm, showError, dialog, date } from '../core.js';
+import { h, go, t, icon, button, api, url, ask, S, page, note, empty, confirm, showError, dialog, date, update } from '../core.js';
 import { hasUpdate, loadUpdates, refresh } from '../live.js';
 import { updateLog, updateOf, updateRow, runUpdate, versions } from '../updates.js';
 import { categoryIcon, tabs } from './store.js';
+import { panelLink, panelOf } from '../panel.js';
 import { restoreBackup } from './pantry.js';
 import { terminal, waiting } from '../term.js';
 
@@ -9,34 +10,58 @@ const name = (id) => S.catalog[id]?.name || id;
 
 export function installed(ctx) {
   const updates = h('section', { class: 'panel' });
-  const mine = h('section', { class: 'panel' });
+  const mine = h('section', { class: 'panel installed-addons' });
   const log = updateLog(ctx);
-  let details = {};
+  let details = {}; let newer = null; // null: still asking
 
   function drawUpdates() {
     const list = Object.entries(S.updates?.version_info || {}).sort(([a, x], [b, y]) => hasUpdate(y) - hasUpdate(x) || a.localeCompare(b));
     const waiting = list.filter(([, u]) => hasUpdate(u)).length;
-    put(updates, h('header', {}, h('h2', {}, t('updates.title')), h('div', { class: 'row' },
-      button(t('updates.check'), async () => { try { await ask('machine.update.refresh', {}); await loadUpdates(); } catch (err) { showError(err); } }, { icon: 'refresh', kind: 'small' }),
-      waiting > 1 && button(t('updates.all'), () => runUpdate('machine.update.full', undefined, t('updates.all_question', { n: waiting })), { kind: 'main small', icon: 'download' }))),
+    update(updates, h('header', {}, h('h2', {}, t('updates.title')), h('div', { class: 'row' },
+      button(t('updates.check'), async () => { try { await Promise.all([ask('machine.update.refresh', {}).then(loadUpdates), look(true)]); } catch (err) { showError(err); } }, { icon: 'refresh', kind: 'small' }),
+      waiting > 1 && button(t('updates.all'), () => runUpdate('machine.update.full', undefined, t('updates.all_question', { n: waiting })), { kind: 'main small', icon: 'download', v: waiting }))),
     S.updatesError ? note('warn', t('updates.unavailable'), h('br'), h('small', {}, S.updatesError)) : list.length ? h('div', { class: 'list' }, list.map(([id, u]) => updateRow(id, u))) : h('p', { class: 'dim' }, t('updates.none')), log);
   }
 
   // ---- add-ons and who needs whom
+  async function look(again) {
+    try { const r = await api(`newer${again ? '?again=1' : ''}`); if (ctx.alive()) { newer = r; drawMine(); } } catch (err) { if (!newer && ctx.alive()) { newer = {}; drawMine(); } if (again) throw err; }
+  }
+  const behind = (e) => !!(updateOf(e)?.waiting || !updateOf(e) && newer?.[e.id]?.newer);
+  // Every add-on says one of: newer there is, up to date, or not known and why.
+  function freshness(e) {
+    const known = updateOf(e); const own = newer?.[e.id];
+    if (known) {
+      if (known.waiting) return h('small', {}, h('span', { class: 'tag live' }, t('store.update')), ' ', versions(known.info));
+      const odd = known.info.corrupt || !known.info.remote_version || known.info.remote_version === '?';
+      return h('small', {}, odd ? h('span', { class: 'tag' }, t('newer.unknown')) : h('span', { class: 'tag good' }, icon('check', 13), t('updates.current')));
+    }
+    if (e.builtin) return h('small', {}, t('newer.builtin'));
+    if (!newer || !S.updates && !S.updatesError) return h('small', {}, t('newer.asking'));
+    if (!own) return h('small', {}, h('span', { class: 'tag' }, t('newer.unknown')), ' ', t('newer.no_folder'));
+    if (own.newer === null) return h('small', {}, h('span', { class: 'tag' }, t('newer.unknown')), ' ', t('newer.no_answer'));
+    return h('small', { class: 'freshness', title: t('newer.checked', { when: date(own.checked) }) }, own.newer
+      ? [h('span', { class: 'tag live' }, t('newer.yes')), own.changes && h('a', { href: own.changes, target: '_blank', rel: 'noreferrer' }, t('newer.changes'))]
+      : h('span', { class: 'tag good' }, icon('check', 13), t('updates.current')), own.can_track && h('span', {}, t('newer.not_listed')));
+  }
+  async function track(e) {
+    if (!await confirm(t('newer.track_question', { name: e.name }), { yes: t('newer.track') })) return;
+    try { go(`#/job/${(await api('newer', { id: e.id })).id}`); } catch (err) { showError(err); }
+  }
   function drawMine() {
     const list = Object.keys(S.installed).map((id) => S.catalog[id]).filter(Boolean)
-      .sort((a, b) => !!updateOf(b)?.waiting - !!updateOf(a)?.waiting || a.name.localeCompare(b.name));
-    put(mine, h('header', {}, h('h2', {}, t('installed.addons', { n: list.length }))),
+      .sort((a, b) => behind(b) - behind(a) || a.name.localeCompare(b.name));
+    update(mine, h('header', {}, h('h2', {}, t('installed.addons', { n: list.length }))),
       list.length ? h('div', { class: 'list' }, list.map((e) => {
         const needs = e.requires.flatMap((d) => d.id.split('|')).filter((x) => x in S.installed);
         const users = (S.usedBy[e.id] || []).filter((x) => x in S.installed);
         return h('div', { class: 'row between top' }, h('div', { class: 'grow stack tight' },
           h('a', { href: `#/addon/${e.id}`, class: 'row' }, icon(categoryIcon(e.category), 16), h('strong', {}, e.name)),
-          updateOf(e)?.waiting && h('small', {}, h('span', { class: 'tag live' }, t('store.update')), ' ', versions(updateOf(e).info)),
+          freshness(e),
           h('small', {}, t(`installed.by_${S.installed[e.id]}`), details[e.id]?.version && ` · ${details[e.id].version}`),
           needs.length > 0 && h('small', {}, icon('down', 13), ' ', t('installed.needs', { names: needs.map(name).join(', ') })),
           users.length > 0 && h('small', {}, icon('up', 13), ' ', t('installed.needed_by', { names: users.map(name).join(', ') }))),
-        (!e.builtin || S.installed[e.id] === 'klippantry') && button(t('installed.remove'), () => remove(e.id), { icon: 'trash', kind: 'small' }));
+        h('div', { class: 'row end' }, !updateOf(e) && newer?.[e.id]?.can_track && button(t('newer.track'), () => track(e), { kind: newer[e.id].newer ? 'main small' : 'small' }), panelOf(e.id) && h('a', { class: 'btn small', href: panelLink(e.id) }, t('panel.open')), (!e.builtin || S.installed[e.id] === 'klippantry') && button(t('installed.remove'), () => remove(e.id), { icon: 'trash', kind: 'small' })));
       })) : empty('installed', t('installed.none'), t('installed.none_hint'), h('a', { class: 'btn main', href: '#/store' }, t('nav.store'))));
   }
   async function remove(id) {
@@ -51,8 +76,8 @@ export function installed(ctx) {
     } catch (err) { showError(err); }
   }
   ctx.on('updates', () => { drawUpdates(); drawMine(); }); ctx.on('installed', drawMine);
-  drawUpdates(); drawMine(); loadUpdates();
-  api('installed').then((r) => { S.installed = r.installed; details = r.details; if (ctx.alive()) drawMine(); }, showError);
+  drawUpdates(); drawMine(); loadUpdates(); look();
+  api('installed').then((r) => { if (ctx.alive()) { S.installed = r.installed; details = r.details; drawMine(); } }, showError);
 
   const jobs = S.jobs.length > 0 && h('section', { class: 'panel' }, h('h2', {}, t('job.recent')), h('div', { class: 'list' }, [...S.jobs].reverse().map((j) =>
     h('a', { class: 'row between', href: `#/job/${j.id}` }, h('span', {}, t(`job.kind_${j.kind}`), ' ', j.title), jobTag(j)))));
@@ -69,8 +94,8 @@ export async function job(ctx, id) {
   const term = await terminal(ctx, `pty/job/${id}`);
   function draw() {
     const j = get();
-    if (!j) { put(head, note('warn', t('error.no_such_job'))); return; }
-    put(head, h('div', { class: 'row' }, jobTag(j), j.step && h('span', {}, j.step), h('small', {}, date(j.started)),
+    if (!j) { update(head, note('warn', t('error.no_such_job'))); return; }
+    update(head, h('div', { class: 'row' }, jobTag(j), j.step && h('span', {}, j.step), h('small', {}, date(j.started)),
       j.state === 'running' && button(t('job.cancel'), async () => { if (await confirm(t(j.kind === 'firmware' ? 'boards.stop' : 'job.cancel_question'), { danger: true, yes: t('job.cancel') })) api('cancel', { id }).catch(showError); }, { icon: 'x', kind: 'small' })),
     j.state === 'running' && waiting(j, term),
     j.state === 'done' && note(j.message ? 'warn' : 'good', t(j.message ? 'job.done_not_ready' : `job.done_${j.kind}`), j.kind === 'build'

@@ -1,0 +1,102 @@
+{
+ "title": "Soak My Bed",
+ "places": [
+  "thermal"
+ ],
+ "needs": [
+  "soak_my_bed",
+  "bed_mesh"
+ ],
+ "source": "https://github.com/marcofailli/soak-my-bed#readme",
+ "blocks": [
+  {
+   "type": "files",
+   "title": "How the bed moved",
+   "folder": "soak_data",
+   "match": "**/*.jpg"
+  },
+  {
+   "type": "steps",
+   "title": "Measure",
+   "steps": [
+    {
+     "title": "Start with a cold printer",
+     "text": "The first mesh is the one all others are compared with.",
+     "blocks": [
+      {
+       "type": "values",
+       "items": [
+        {
+         "object": "heater_bed",
+         "field": "temperature",
+         "label": "Bed now",
+         "unit": "°C",
+         "digits": 1
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "title": "Heat and measure",
+     "text": "Meshes follow one another until the time is over; then the bed is switched off.",
+     "blocks": [
+      {
+       "type": "run",
+       "label": "Start",
+       "gcode": "SOAK_MY_BED TEMPERATURE={TEMPERATURE} DURATION={DURATION}",
+       "heats": true,
+       "moves": true,
+       "params": [
+        {
+         "name": "TEMPERATURE",
+         "label": "Bed temperature",
+         "default": 60,
+         "min": 30,
+         "max": 120,
+         "unit": "C"
+        },
+        {
+         "name": "DURATION",
+         "label": "Time at that temperature",
+         "default": 30,
+         "min": 5,
+         "max": 240,
+         "unit": "min"
+        }
+       ]
+      },
+      {
+       "type": "run",
+       "label": "Stop early and draw what there is",
+       "gcode": "ABORT_SOAK",
+       "always": true
+      }
+     ]
+    },
+    {
+     "title": "Read the picture",
+     "text": "Where the curve goes flat, the printer has soaked long enough."
+    }
+   ]
+  },
+  {
+   "type": "chart",
+   "title": "Bed",
+   "unit": "°C",
+   "minutes": 60,
+   "items": [
+    {
+     "object": "heater_bed",
+     "field": "temperature",
+     "label": "Temperature"
+    },
+    {
+     "object": "heater_bed",
+     "field": "target",
+     "label": "Target"
+    }
+   ]
+  }
+ ]
+}

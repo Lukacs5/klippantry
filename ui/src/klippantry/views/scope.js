@@ -1,6 +1,6 @@
 // The accelerometer while the printer moves: spectrum, its history, and what
 // the motors' own waves do to the head at each speed.
-import { h, put, t, button, S, setting, set, num, date, confirm, isBusy, toast, socketUrl, note } from '../core.js';
+import { h, put, t, button, S, setting, set, num, date, confirm, isBusy, toast, socketUrl, note, update } from '../core.js';
 import { lineChart, ticks, COLORS } from '../charts.js';
 import { accelerometers, chipName } from '../hardware.js';
 import { Scope, motorsOf, HARMONICS } from '../scope.js';
@@ -159,13 +159,13 @@ export function livePanel(ctx) {
     const chips = accelerometers();
     if (!chips.length || S.klippy !== 'ready') { root.hidden = true; return; }
     root.hidden = false;
-    if (auto) { put(root, h('header', {}, h('h2', {}, t('live.title'))), h('p', { class: 'dim' }, t('live.measuring')), socket ? [facts, canvas] : h('p', { class: 'dim' }, t('live.ended'))); return; }
+    if (auto) { update(root, h('header', {}, h('h2', {}, t('live.title'))), h('p', { class: 'dim' }, t('live.measuring')), socket ? [facts, canvas] : h('p', { class: 'dim' }, t('live.ended'))); return; }
     if (!chips.some((c) => c.section === chosen)) chosen = chips[0].section;
     const pick = chips.length > 1 && h('select', { style: { width: 'auto' }, disabled: !!socket, 'aria-label': t('live.sensor'), onchange: (e) => { chosen = e.target.value; } },
       chips.map((c) => h('option', { value: c.section, selected: c.section === chosen }, chipName(c))));
     const range = h('select', { style: { width: 'auto' }, 'aria-label': t('vibration.freq'), onchange: (e) => { top = +e.target.value; slices = []; waterfall.width = 0; } },
       [200, 500, 1000, 1500].map((f) => h('option', { value: f, selected: f === top }, `0–${num(f)} Hz`)));
-    put(root, h('header', {}, h('h2', {}, t('live.title')), h('div', { class: 'row' }, pick, range,
+    update(root, h('header', {}, h('h2', {}, t('live.title')), h('div', { class: 'row' }, pick, range,
       socket ? button(t('live.stop'), stop, { icon: 'stop' }) : button(t('live.start'), () => start(chosen), { icon: 'play', kind: 'main' }))),
     socket ? [facts, scope.motors.length > 0 && legend(), canvas] : h('p', { class: 'dim' }, t('live.about')),
     isBusy() && socket && note('warn', t('live.printing')), result);

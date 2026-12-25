@@ -1,0 +1,93 @@
+{
+ "title": "Frame expansion",
+ "places": [
+  "thermal"
+ ],
+ "needs": [
+  "z_thermal_adjust"
+ ],
+ "source": "https://www.klipper3d.org/Config_Reference.html#z_thermal_adjust",
+ "blocks": [
+  {
+   "type": "values",
+   "title": "Now",
+   "items": [
+    {
+     "object": "z_thermal_adjust",
+     "field": "temperature",
+     "label": "Frame",
+     "unit": "°C",
+     "digits": 1
+    },
+    {
+     "object": "z_thermal_adjust",
+     "field": "z_adjust_ref_temperature",
+     "label": "When Z was homed",
+     "unit": "°C",
+     "digits": 1
+    },
+    {
+     "object": "z_thermal_adjust",
+     "field": "current_z_adjust",
+     "label": "Z moved by",
+     "unit": "mm",
+     "digits": 3
+    },
+    {
+     "object": "z_thermal_adjust",
+     "field": "enabled",
+     "label": "Correction"
+    }
+   ]
+  },
+  {
+   "type": "chart",
+   "title": "Frame",
+   "unit": "°C",
+   "minutes": 60,
+   "items": [
+    {
+     "object": "z_thermal_adjust",
+     "field": "temperature",
+     "label": "Frame"
+    }
+   ]
+  },
+  {
+   "type": "settings",
+   "title": "Set-up",
+   "section": "z_thermal_adjust",
+   "options": [
+    {
+     "name": "temp_coeff",
+     "label": "Expansion",
+     "min": -1,
+     "max": 1,
+     "unit": "mm/°C"
+    },
+    {
+     "name": "z_adjust_off_above",
+     "label": "Off above",
+     "min": 0,
+     "max": 1000,
+     "unit": "mm"
+    }
+   ]
+  },
+  {
+   "type": "run",
+   "title": "Set-up",
+   "label": "Correction until the next restart",
+   "gcode": "SET_Z_THERMAL_ADJUST ENABLE={ENABLE}",
+   "always": true,
+   "params": [
+    {
+     "name": "ENABLE",
+     "label": "Correction",
+     "default": "1",
+     "switch": true
+    }
+   ]
+  }
+ ]
+}

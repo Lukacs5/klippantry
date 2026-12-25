@@ -1,0 +1,61 @@
+{
+ "title": "TMC Autotune",
+ "places": [
+  "motors"
+ ],
+ "source": "https://github.com/andrewmcgr/klipper_tmc_autotune#readme",
+ "blocks": [
+  {
+   "type": "settings",
+   "title": "Motors",
+   "each": "autotune_tmc ",
+   "section": "autotune_tmc {name}",
+   "options": [
+    {
+     "name": "tuning_goal",
+     "label": "Goal",
+     "choices": [
+      "auto",
+      "silent",
+      "performance",
+      "autoswitch"
+     ]
+    },
+    {
+     "name": "voltage",
+     "label": "Supply voltage",
+     "min": 5,
+     "max": 60,
+     "unit": "V"
+    },
+    {
+     "name": "extra_hysteresis",
+     "label": "Extra hysteresis",
+     "min": 0,
+     "max": 8,
+     "whole": true
+    }
+   ]
+  },
+  {
+   "type": "run",
+   "title": "Motors",
+   "each": "autotune_tmc ",
+   "label": "Try until the next restart",
+   "gcode": "AUTOTUNE_TMC STEPPER={name} TUNING_GOAL={goal}",
+   "params": [
+    {
+     "name": "goal",
+     "label": "Goal",
+     "default": "auto",
+     "choices": [
+      "auto",
+      "silent",
+      "performance",
+      "autoswitch"
+     ]
+    }
+   ]
+  }
+ ]
+}

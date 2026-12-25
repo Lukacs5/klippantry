@@ -22,7 +22,7 @@ export function h(tag, props, ...children) {
 }
 
 // The views name each other as '#/addon/kamp'; Mainsail's router has real paths.
-const UNDER = ['addon', 'plan', 'job', 'installed', 'flows', 'flow'];
+const UNDER = ['addon', 'panel', 'plan', 'job', 'installed', 'flows', 'flow'];
 export const pathOf = (target) => (target.startsWith('#/')
   ? `/${UNDER.includes(target.slice(2).split('/')[0]) ? 'store/' : ''}${target.slice(2)}` : target);
 let router = () => {};
@@ -42,6 +42,62 @@ export function put(el, ...children) {
   return add(el, children);
 }
 
+// Like `put`, but touches only what differs from what is there, so opened details, the
+// focus, the scroll position and drawings stay. An element is kept or replaced whole,
+// except the plain boxes in HOLDS and what has the class `live`. Two rules for what is drawn this way:
+// - what a button needs and its element does not show goes into `data-v`;
+// - elements that know each other by name share an element that is not a plain box, or has `data-v`.
+const HOLDS = /(^| )(list|tiles|goods|shelf|panel|stack)( |$)/;
+const holds = (n) => n.nodeType === 1 && !n.dataset.v && (/(^| )live( |$)/.test(n.className) || (HOLDS.test(n.className) && !/(^| )tight( |$)/.test(n.className)));
+// A drawing adapts to its width, so it is compared by its numbers in `data-same`.
+const looks = (n) => (n.dataset?.same ? `=${n.dataset.same}` : n.outerHTML ?? `#${n.data}`);
+const shell = (n) => n.cloneNode(false).outerHTML;
+const FIELDS = 'input,select,textarea';
+function fieldsMatch(a, b) {
+  if (a.nodeType !== 1) return true;
+  const of = (n) => [...(n.matches(FIELDS) ? [n] : []), ...n.querySelectorAll(FIELDS)];
+  const others = of(b);
+  return of(a).every((x, i) => x.value === others[i].value && x.checked === others[i].checked);
+}
+function merge(box, fresh) {
+  const left = new Set(box.childNodes); const known = new Map();
+  for (const n of left) { const k = looks(n); if (known.has(k)) known.get(k).push(n); else known.set(k, [n]); }
+  const wanted = [...fresh.childNodes];
+  const result = wanted.map((n) => {
+    const twin = known.get(looks(n))?.[0];
+    if (!twin || !fieldsMatch(twin, n)) return null;
+    known.get(looks(n)).shift(); left.delete(twin);
+    return twin;
+  });
+  wanted.forEach((n, i) => {
+    if (result[i]) return;
+    result[i] = n;
+    if (!holds(n)) return;
+    // Only if there is no doubt which box became which.
+    const like = shell(n); const mine = (o) => holds(o) && shell(o) === like;
+    const old = [...left].filter(mine);
+    if (old.length !== 1 || wanted.some((o, k) => o !== n && (!result[k] || result[k] === o) && mine(o))) return;
+    left.delete(old[0]); merge(old[0], n); result[i] = old[0];
+  });
+  for (const n of left) n.remove();
+  let at = box.firstChild;
+  for (const n of result) { if (n === at) at = at.nextSibling; else box.insertBefore(n, at); }
+}
+function detailsOf(el) {
+  const seen = {};
+  return [...el.querySelectorAll('details')].map((d) => {
+    const id = d.dataset.id || d.querySelector('summary')?.textContent || '';
+    return [`${id} ${seen[id] = (seen[id] || 0) + 1}`, d];
+  });
+}
+export function update(el, ...children) {
+  const fresh = add(document.createElement('div'), children);
+  const open = new Set(detailsOf(el).filter(([, d]) => d.open).map(([id]) => id));
+  if (open.size) for (const [id, d] of detailsOf(fresh)) if (open.has(id)) d.open = true;
+  merge(el, fresh);
+  return el;
+}
+
 export function icon(name, size = 18) {
   const el = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
   for (const [k, v] of Object.entries({
@@ -56,7 +112,7 @@ export function icon(name, size = 18) {
 export const button = (label, onclick, opts = {}) => h('button', {
   type: 'button', class: `btn ${opts.kind || ''}`, onclick,
   disabled: !!opts.disabled, title: opts.title,
-  'aria-label': label ? null : opts.title,
+  'aria-label': label ? null : opts.title, 'data-v': opts.v,
 }, opts.icon && icon(opts.icon, 16), label);
 
 // Asks before a click does something that moves, heats or deletes.
@@ -78,6 +134,7 @@ export async function loadLanguage(lang) {
     [fallback, languages] = await Promise.all([get('en'), get('languages')]);
   }
   if (!languages[lang]) lang = 'en';
+  if (lang === language && Object.keys(words).length) return;
   words = lang === 'en' ? fallback : await get(lang);
   catalogWords = lang === 'en' ? {} : await get(`catalog.${lang}`);
   language = lang;
@@ -91,6 +148,8 @@ export function t(key, vars) {
 
 // Catalog texts can be translated in i18n/catalog.<lang>.json: {id: {summary}}
 export const ct = (item, field) => catalogWords[item.id]?.[field] ?? item[field];
+// Texts of a panel, by the English text itself: {"panel.<add-on>": {"Measure": "..."}}
+export const pt = (id, text) => catalogWords[`panel.${id}`]?.[text] ?? text;
 export const locale = () => language;
 export const num = (value, digits = 0) => Number(value).toLocaleString(locale(), {
   minimumFractionDigits: digits, maximumFractionDigits: digits });
@@ -117,14 +176,15 @@ export function emit(name, data) {
 }
 
 export const S = {        // everything the server told us
-  catalog: {}, installed: {}, usedBy: {}, status: {}, objects: [], jobs: [],
+  catalog: {}, installed: {}, usedBy: {}, status: {}, objects: [], sections: [], panels: {}, jobs: [],
   guides: [], care: [], gcode: [], settings: {}, klippy: 'disconnected',
   online: false, measuring: null, updates: null,
 };
 
 export const DEFAULTS = {
   care: {}, careCustom: [], careSince: null, careIntervals: {}, careHidden: [], calibrated: {}, favorites: [],
-  liveReference: null, travel: true, flows: [],
+  liveReference: null, travel: true, autoBackup: true, flows: [],
+  heaterChecks: {}, tower: null, fed: 0,
 };
 export const setting = (name) => S.settings[name] ?? DEFAULTS[name];
 
@@ -162,6 +222,8 @@ export function setPrinter(id) {
   S.devicePlan = S.jobBack = null;
   printer = id;
 }
+// Asked again after a wait: is it still the printer from before?
+export const sameprinter = () => { const at = printer; return () => at === printer; };
 export const url = (path) => ROOT + (/^(session|printers)$/.test(path) ? path : `p/${encodeURIComponent(printer)}/${path}`);
 
 export const api = (path, body, method, limit) => request(url(path), body && JSON.stringify(body), method, limit);
@@ -209,12 +271,34 @@ export function socketUrl(path) {
 // ---- printer helpers ------------------------------------------------------------
 export const printState = () => S.status.print_stats?.state || '';
 export const isBusy = () => ['printing', 'paused'].includes(printState());
+// Mainsail's editor, at a line of a file in the configuration folder.
+export const openFile = (file, line = 1) => dispatchEvent(new CustomEvent('klippantry-edit', { detail: { file, line } }));
+// Something else is under way: a macro, a heater being waited for, a homing move.
+export const isWorking = () => !!S.run?.current || (S.klippy === 'ready' && (S.status.idle_timeout?.state === 'Printing' || !!S.status.manual_probe?.is_active));
 // How much of the file is done, 0 to 1; the slicer's own M73 value comes first.
 export const printShare = () => S.status.display_status?.progress || S.status.virtual_sdcard?.progress || 0;
 export const hasSection = (name) => {
   const settings = S.config || {};
   return name in settings || Object.keys(settings).some((k) => k.startsWith(`${name} `));
 };
+
+// What SAVE_CONFIG would write now: {section: {option: text}}
+export const pending = async () => (await api('query?o=configfile')).configfile?.save_config_pending_items || {};
+// SAVE_CONFIG writes everything that waits, so it is compared with what the page shows, and the rest is named.
+export async function saveConfig(expected, question) {
+  const still = sameprinter(); const waiting = await pending();
+  const kept = Object.entries(expected).every(([section, values]) => Object.entries(values).every(([k, v]) => {
+    const now = Object.entries(waiting[section] || {}).find(([name]) => name.toLowerCase() === k)?.[1];
+    return typeof v === 'number' ? Math.abs(now - v) < 2e-3 : now === v;
+  }));
+  if (!kept) { toast(t('save.gone'), 'bad'); return false; }
+  const others = Object.keys(waiting).filter((s) => !(s in expected));
+  const seen = JSON.stringify(waiting);
+  if (!await confirm(others.length ? `${question} ${t('save.others', { list: others.map((s) => `[${s}]`).join(', ') })}` : question, { yes: t('ui.save') }) || !still()) return false;
+  if (JSON.stringify(await pending()) !== seen || !still()) { toast(t('save.gone'), 'bad'); return false; }
+  await gcode('SAVE_CONFIG');
+  return true;
+}
 
 export async function gcode(script) {
   await api('gcode', { script });
@@ -242,7 +326,8 @@ export function dialog(title, content, actions) {
       h('div', { class: 'row end' }, actions.map((a) =>
         button(a.label, () => close(typeof a.value === 'function' ? a.value() : a.value),
           { kind: a.kind })))]);
-    box.addEventListener('cancel', (e) => { e.preventDefault(); close(null); });
+    // Something inside the dialog may have chosen: it leaves that in `chosen`.
+    box.addEventListener('cancel', (e) => { e.preventDefault(); close(box.chosen ?? null); });
     document.body.append(box);
     box.showModal();
   });

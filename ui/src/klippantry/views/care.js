@@ -1,5 +1,5 @@
 // Maintenance: what is due, by printing hours, days or metres of filament.
-import { h, go, put, t, icon, button, ask, S, setting, set, page, note, num, ago, prompt, confirm, hasSection, toast } from '../core.js';
+import { h, go, sameprinter, t, icon, button, ask, S, setting, set, page, note, num, ago, prompt, confirm, hasSection, toast, update } from '../core.js';
 
 const DAY = 86400;
 // After work on the mechanics the old resonance measurement no longer fits.
@@ -7,16 +7,21 @@ export const MECHANICAL = ['belt-check', 'linear-rail-care', 'idlers-bearings', 
 const SHAPER = 'input-shaper-rerun';
 const PARTS = [['print_hours', 'hours'], ['days', 'days'], ['filament_km', 'km']];
 
-let totals = null;
+let totals = null; let mine = () => false;         // whose totals these are
 export async function loadTotals() {
+  const still = sameprinter();
   try {
     const { job_totals: j } = await ask('server.history.totals');
-    totals = { hours: j.total_print_time / 3600, km: j.total_filament_used / 1e6 };
-  } catch { totals = null; }      // no printer or history switched off
+    if (!still()) return null;
+    mine = still; totals = { hours: j.total_print_time / 3600, km: j.total_filament_used / 1e6 };
+  } catch { if (!still()) return null; totals = null; }      // no printer or history switched off
   if (totals && !setting('careSince')) set({ careSince: now() });
+  // Marked while the history did not answer: counted from here on.
+  const blank = totals && Object.entries(setting('care')).filter(([, d]) => d.hours == null);
+  if (blank?.length) set({ care: { ...setting('care'), ...Object.fromEntries(blank.map(([id, d]) => [id, { ...now(), time: d.time }])) } });
   return totals;
 }
-const now = () => ({ time: Date.now() / 1000, hours: totals?.hours ?? null, km: totals?.km ?? null });
+const now = () => { const all = mine() ? totals : null; return { time: Date.now() / 1000, hours: all?.hours ?? null, km: all?.km ?? null }; };
 
 const fits = (task) => !(task.applies_to === 'probe' && !['probe', 'bltouch', 'smart_effector', 'beacon', 'cartographer', 'scanner'].some(hasSection));
 export const tasks = () => [...S.care.filter(fits), ...setting('careCustom')];
@@ -74,14 +79,14 @@ export default async function care(ctx) {
     const s = stateOf(task);
     const lines = s.rows.map((r) => t(`care.used_${r.unit}`, { used: num(r.used, r.unit === 'km' ? 2 : 0), every: num(r.every, r.every % 1 ? 1 : 0) }));
     return h('div', { class: 'stack tight' },
-      h('div', { class: 'row between top' },
+      h('div', { class: 'row between top care-task' },
         h('div', { class: 'grow stack tight' }, h('h3', {}, task.title),
           h('small', {}, s.done ? t('care.last', { when: ago(s.done.time) }) : t('care.never'), lines.length > 0 && ` · ${lines.join(' · ')}`),
           s.after && h('small', {}, icon('alert', 13), ' ', t('care.after', { name: titleOf(s.after) }))),
         h('div', { class: 'row' }, s.due && h('span', { class: 'tag warn' }, icon('clock', 13), t('care.due')),
           button(t('care.done'), () => { markDone(task.id); toast(t('care.noted'), 'good'); }, { kind: s.due ? 'main small' : 'small', icon: 'check' }))),
       s.rows.length > 0 && h('div', { class: `meter ${s.share >= 1 ? 'bad' : s.share > 0.8 ? 'warn' : ''}` }, h('i', { style: { width: `${Math.min(1, s.share) * 100}%` } })),
-      h('details', {}, h('summary', {}, t('care.details')), h('div', { class: 'stack' },
+      h('details', { 'data-id': task.id }, h('summary', {}, t('care.details')), h('div', { class: 'stack' },
         task.why && h('p', {}, task.why), task.how.length > 0 && h('ol', { class: 'plain' }, task.how.map((x) => h('li', {}, x))),
         task.when && h('p', {}, h('strong', {}, t('care.signs')), ' ', task.when),
         task.interval_basis && h('small', {}, t('care.basis'), ' ', task.interval_basis, ' ',
@@ -94,16 +99,14 @@ export default async function care(ctx) {
   }
 
   function draw() {
-    const open = new Set([...body.querySelectorAll('details[open]')].map((d) => d.dataset.id));
     const list = visible().sort((a, b) => stateOf(b).share - stateOf(a).share);
     const due = list.filter((x) => stateOf(x).due); const later = list.filter((x) => !stateOf(x).due);
     const gone = tasks().filter((x) => setting('careHidden').includes(x.id));
-    const keep = (task) => { const el = row(task); const d = el.querySelector('details'); d.dataset.id = task.id; d.open = open.has(task.id); return el; };
-    put(body, !totals && note('', t('care.no_history')),
-      h('section', { class: 'panel' }, h('h2', {}, t('care.now')), due.length ? h('div', { class: 'list' }, due.map(keep)) : h('p', { class: 'dim' }, t('care.nothing_due'))),
-      h('section', { class: 'panel' }, h('h2', {}, t('care.later')), h('div', { class: 'list wide' }, later.map(keep))),
+    update(body, !totals && note('', t('care.no_history')),
+      h('section', { class: 'panel' }, h('h2', {}, t('care.now')), due.length ? h('div', { class: 'list' }, due.map(row)) : h('p', { class: 'dim' }, t('care.nothing_due'))),
+      h('section', { class: 'panel' }, h('h2', {}, t('care.later')), h('div', { class: 'list wide' }, later.map(row))),
       gone.length > 0 && h('section', { class: 'panel' }, h('h2', {}, t('care.hidden')), h('div', { class: 'row' }, gone.map((x) =>
-        button(x.title, () => set({ careHidden: setting('careHidden').filter((id) => id !== x.id) }), { kind: 'small', icon: 'eye', title: t('care.show_again') })))));
+        button(x.title, () => set({ careHidden: setting('careHidden').filter((id) => id !== x.id) }), { v: x.id, kind: 'small', icon: 'eye', title: t('care.show_again') })))));
   }
   draw();
   ctx.on('settings', draw);

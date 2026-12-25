@@ -180,6 +180,8 @@ export function heightColor(value, limit) {
   return f < 0 ? mix(middle, isDark() ? '#338ced' : '#257de0', -f) : mix(middle, isDark() ? '#eb6263' : '#ec4647', f);
 }
 
+// Light enough for dark text?
+const bright = (rgb) => rgb.match(/\d+/g).reduce((sum, v, i) => sum + [0.2126, 0.7152, 0.0722][i] * (v / 255) ** 2.2, 0) > 0.18;
 const mean = (rows) => rows.flat().reduce((a, b) => a + b, 0) / rows.flat().length;
 const span = (rows) => rows.flat().reduce(([lo, hi], v) => [Math.min(lo, v), Math.max(hi, v)], [Infinity, -Infinity]);
 
@@ -194,9 +196,9 @@ export function heatmap({ matrix, min, max, limit }) {
   matrix.forEach((row, y) => row.forEach((v, x) => {
     const at = [min[0] + (max[0] - min[0]) * (nx > 1 ? x / (nx - 1) : 0), min[1] + (max[1] - min[1]) * (ny > 1 ? y / (ny - 1) : 0)];
     const say = () => put(info, `X ${num(at[0])}  Y ${num(at[1])}: `, h('b', {}, `${num(v, 3)} mm`));
-    const strong = Math.abs(v - mid) / top > 0.6;
-    svg.append(s('g', {}, s('rect', { x: x * cell + 1, y: (ny - 1 - y) * cell + 1, width: cell - 2, height: cell - 2, rx: 3, fill: heightColor(v - mid, top) }),
-      nx <= 9 && s('text', { x: (x + 0.5) * cell, y: (ny - 0.5 - y) * cell + 4, 'text-anchor': 'middle', class: strong ? 'on-color' : 'on-gray' }, num(v, 3))));
+    const fill = heightColor(v - mid, top);
+    svg.append(s('g', {}, s('rect', { x: x * cell + 1, y: (ny - 1 - y) * cell + 1, width: cell - 2, height: cell - 2, rx: 3, fill }),
+      nx <= 9 && s('text', { x: (x + 0.5) * cell, y: (ny - 0.5 - y) * cell + 4, 'text-anchor': 'middle', class: bright(fill) ? 'on-color' : 'on-gray' }, num(v, 3))));
     svg.lastChild.addEventListener('pointerenter', say);
   }));
   return add(root, [svg, info, scale(top)]);

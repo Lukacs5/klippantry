@@ -6,28 +6,32 @@ import os
 import re
 import shutil
 import time
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from urllib.parse import urlsplit
 
 import tornado.web
 import tornado.websocket
 
-from . import __version__, boardedit, probesetup
+from . import __version__, boardedit, health, probesetup, tuned
 from .auth import Auth
 from .boardconfig import SPEEDS, choices
 from .boards import BASE, CAN_BASE, HINT, Boards
 from .catalog import Catalog, Host, git_info, make_plan
-from .configs import HEADER, Configs
+from .configs import HEADER, Configs, sections
 from .contents import contents
-from .jobs import Job, JobFailed, Jobs, Queue
+from .jobs import Job, JobFailed, Jobs, Queue, unfinished
+from .newer import Newer
 from .pages import PageFile
+from .panels import Panels
 from .printers import definitions, migrate, origin, state
 from .measure import RUNS, Measurements
 from .moonraker import Moonraker, MoonrakerError
 from .motion import SENSORS, Travel, moves_request, open_bridge, sensor_request
 from .ptys import Pty, Stream
+from .runs import Runs
 from .usage import Usage
-from .util import UserError, expand, read_json, write_json
+from .util import UserError, expand, read_json, write_json, write_text
 
 log = logging.getLogger("klippantry")
 SHAPER_NOW = re.compile(r"shaper_type_([xy]):(\S+) shaper_freq_[xy]:([\d.]+)")
@@ -68,6 +72,8 @@ class Klippantry:
         self.shared_path = self.data / "shared.json"
         self.shared = state(self.shared_path)
         self.catalog = Catalog(ROOT / "catalog")
+        self.newer, self.lookers = Newer(), ThreadPoolExecutor(3)
+        self.panels = Panels(ROOT / "catalog/panels", self.catalog)
         self.guides = read_json(ROOT / "catalog" / "data" / "guides.json", [])
         self.probes = read_json(ROOT / "catalog" / "data" / "probes.json", {})
         self.flows = read_json(ROOT / "catalog" / "data" / "flows.json", {})
@@ -104,14 +110,17 @@ class Printer:
             self.url = origin(address)
             ws = self.url.replace("http", "ws", 1) + "/websocket"
         self.moonraker = Moonraker(
-            ws, entry.get("api_key", server.args.api_key), self.klipper_service)
+            ws, entry.get("api_key", server.args.api_key), self.klipper_service,
+            server.panels.shows)
         config = expand(entry.get("config") or expand(entry["printer_data"]) / "config")
+        self.printer_data = expand(entry.get("printer_data") or config.parent)
         self.host = Host(expand(entry["klipper"]), config, self.installed_state,
                          entry["moonraker_dir"], server.shared)
-        self.configs = Configs(config, self.data / "backups")
+        self.configs = Configs(config, self.data / "backups", self.needed_backups)
         self.measurements = Measurements(self.data / "measurements",
                                          self.moonraker, self.broadcast)
         self.jobs = Jobs(self)
+        self.runs = Runs(self, self.data / "run.json")
         self.usage = Usage(self.moonraker)
         self.travel = Travel(self.data / "travel.json", self.moonraker,
                              lambda: self.settings().get("travel") is not False)
@@ -144,7 +153,8 @@ class Printer:
         self.broadcast(kind, payload)
 
     async def run(self):
-        await asyncio.gather(self.moonraker.run(), self.pump(), self.travel.run())
+        await asyncio.gather(self.moonraker.run(), self.pump(), self.travel.run(), self.snapshots(),
+                             self.runs.tidy())
 
     async def pump(self):
         """Status goes out at most twice a second, however busy Klipper is."""
@@ -153,6 +163,15 @@ class Printer:
             dirty = self.moonraker.take_dirty()
             if dirty:
                 self.broadcast("status", dirty)
+
+    async def snapshots(self):
+        while True:
+            await asyncio.sleep(3600)
+            try:
+                if self.settings().get("autoBackup") is not False and not self.jobs.running:
+                    await asyncio.to_thread(self.configs.backup_changed)
+            except OSError as exc:      # a full or failing card; the next hour may be better
+                logging.warning("No automatic backup: %s", exc)
 
     # ---- small helpers ----------------------------------------------------
     def settings(self):
@@ -169,6 +188,25 @@ class Printer:
         shutil.move(str(folder), str(target))
         return target
 
+    def needed_backups(self):
+        """Those of changes that did not reach their end."""
+        needed = set()
+        for record in unfinished(self.server):
+            needed.update([record["backup"]], (name for _, name in record["others"]))
+        return needed
+
+    def untracked(self):
+        """{add-on: folder} of those Moonraker's update list does not have."""
+        listed = self.configs.active("moonraker.conf")
+        result = {}
+        for addon in self.host.installed(self.catalog, self.configs):
+            entry = self.catalog[addon]
+            folder = (entry.get("install") or {}).get("clone_dir")
+            if (folder and self.host._is_repo_of(expand(folder), entry["repo"])
+                    and not any(s in listed for s in sections(entry.get("update_manager")))):
+                result[addon] = expand(folder)
+        return result
+
     async def need_idle(self):
         """Nothing may disturb a print; if we cannot tell, we do nothing."""
         try:
@@ -177,7 +215,7 @@ class Printer:
             raise UserError("printer_unknown", 503) from None
         if not idle:
             raise UserError("printer_busy", 409, name=self.name)
-        if self.jobs.running or self.measurements.running:
+        if self.jobs.running or self.measurements.running or self.runs.current:
             raise UserError("job_running", 409)
 
     async def locate(self):
@@ -356,12 +394,13 @@ class State(Base):
             "catalog": list(kp.catalog.items.values()),
             "used_by": kp.catalog.used_by, "installed": installed,
             "guides": kp.server.guides, "flows": kp.server.flows, "care": kp.server.care,
+            "panels": kp.server.panels.items,
             "kalico": kp.host.is_kalico, "klippy": kp.moonraker.klippy_state,
             "moonraker": kp.moonraker.connected,
             "status": kp.moonraker.status, "objects": kp.moonraker.objects,
             "jobs": [j.public() for j in kp.jobs.items],
             "measuring": kp.measurements.running, "gcode": kp.gcode_log,
-            "shaper": kp.shaper,
+            "shaper": kp.shaper, "run": kp.runs.public(),
             "terminal": not kp.server.args.no_terminal})
 
 
@@ -390,12 +429,51 @@ class Installed(Base):
         self.reply({"installed": found, "details": details})
 
 
+class NewerOf(Base):
+    """For add-ons with a folder of their own: is there anything newer, and may Moonraker watch it."""
+    async def get(self):
+        kp = self.kp
+        again = bool(self.get_argument("again", ""))
+        folders = await asyncio.to_thread(kp.untracked)
+
+        def look(addon, folder):
+            answer = kp.server.newer.look(folder, again)
+            return answer and {**answer, "can_track": bool(kp.jobs.can_track(addon))}
+        loop = asyncio.get_running_loop()
+        answers = {addon: loop.run_in_executor(kp.server.lookers, look, addon, folder)
+                   for addon, folder in folders.items()}
+        # The page waits for 30 seconds. What is not back by then is there the next time.
+        if answers:
+            await asyncio.wait(answers.values(), timeout=20)
+        late = {"newer": None, "checked": time.time(), "changes": None, "can_track": False}
+        self.reply({addon: answer.result() if answer.done() else late for addon, answer in answers.items()
+                    if not answer.done() or answer.result()})
+
+    async def post(self):
+        await self.kp.locate()
+        job = await self.kp.jobs.track(str(self.body.get("id")))
+        self.reply(job.public())
+
+
 class Contents(Base):
     async def get(self):
         addon = self.get_argument("id")
         if addon not in self.kp.catalog.items:
             raise UserError("no_such_addon", 404)
         self.reply(await contents(self.kp, addon))
+
+
+class Health(Base):
+    async def get(self):
+        self.reply(await health.check(self.kp))
+
+
+class HealthReport(Base):
+    async def get(self):
+        content = await health.check(self.kp, download=True)
+        self.set_header("Content-Type", "application/zip")
+        self.set_header("Content-Disposition", 'attachment; filename="health.zip"')
+        self.finish(content)
 
 
 class UsageOf(Base):
@@ -600,6 +678,9 @@ class Query(Base):
         self.reply(await self.kp.moonraker.query(*names, timeout=5))
 
 
+ANSWERS = re.compile(r"(TESTZ|ACCEPT|ABORT|GET_POSITION)\b", re.I)
+
+
 class Gcode(Base):
     """Calibrations and saving; none of it may run into a print."""
 
@@ -613,6 +694,10 @@ class Gcode(Base):
         # Reading registers is all that is left to do during a print.
         if not re.fullmatch(r"DUMP_TMC( \w+=[\w.]+)*", script):
             await self.kp.need_idle()
+            # Between the nozzle and the bed is a sheet of paper: only answers to that question.
+            if not ANSWERS.match(script) and (await self.kp.moonraker.query("manual_probe")).get(
+                    "manual_probe", {}).get("is_active"):
+                raise UserError("manual_probe", 409)
         asyncio.ensure_future(self._run(script))
         self.reply({"ok": True})
 
@@ -702,6 +787,91 @@ class MeasureFile(Base):
         self.finish(path.read_bytes())
 
 
+class Tune(Base):
+    """A measured number goes into the configuration."""
+
+    async def get(self):
+        names = self.get_argument("options", "").split(",")
+        self.reply(await asyncio.to_thread(tuned.where, self.kp, self.get_argument("section", ""), names))
+
+    async def post(self):
+        kp, body = self.kp, self.body
+        plan = lambda: asyncio.to_thread(tuned.plan, kp, body.get("section"), body.get("values"),
+                                         kp.server.panels.options)
+        edits, lines, mark = await plan()
+        lost = await self._lost(body.get("section"), body.get("values") or {}) if body.get("restart") else []
+        if body.get("action") != "apply" or not edits:
+            return self.reply({"lines": lines, "mark": mark, "lost": lost})
+        if body.get("restart"):
+            return self.reply({"lines": lines, "job": (await self._job(plan, edits, mark, lost)).public()})
+        for printer in boardedit.targets(kp, edits):
+            await printer.need_idle()
+        # What was shown is what is written.
+        edits, lines, mark = await plan()
+        if mark != body.get("mark"):
+            raise UserError("board_changed", 409)
+        safety = kp.configs.backup("before-tune", title=str(body["section"]))
+        kp.configs.keep_includes(safety, edits)
+        for path, (old, new) in edits.items():
+            if probesetup.text_of(path) != old:
+                raise UserError("board_changed", 409)
+        for path, (_, new) in edits.items():
+            write_text(path, new, errors="surrogateescape")
+        self.reply({"lines": lines, "backup": safety})
+
+    async def _lost(self, section, values):
+        """Sections with results that wait for SAVE_CONFIG: a restart forgets them."""
+        try:
+            waiting = (await self.kp.moonraker.query("configfile"))["configfile"]["save_config_pending_items"]
+        except (MoonrakerError, KeyError):
+            return []
+        return sorted(name for name, items in waiting.items()
+                      if name != str(section).lower() or not {k.lower() for k in items} <= set(values))
+
+    async def _job(self, plan, edits, mark, lost):
+        """Write, restart, and take it back if Klipper does not start with it."""
+        kp, body = self.kp, self.body
+        if mark != body.get("mark") or lost != body.get("lost"):
+            raise UserError("board_changed", 409)
+        job, affected = Job("settings", "[%s]" % body["section"]), boardedit.targets(kp, edits)
+
+        async def apply(backup, local, shared, undo, targets):
+            now = await plan()
+            if now[2] != mark or await self._lost(body["section"], body["values"]) != lost:
+                raise UserError("board_changed", 409)
+            boardedit.apply(kp, job, backup, now[0])
+        return await kp.jobs.start(job, affected, lambda: kp.jobs._change(job, affected, apply))
+
+
+class PanelFiles(Base):
+    """Pictures an add-on has made: the list, or one of them with `name`."""
+
+    async def get(self, addon, index):
+        panels, folder = self.kp.server.panels, self.kp.configs.dir
+        name = self.get_argument("name", None)
+        if name is None:
+            return self.reply({"items": await asyncio.to_thread(panels.files, folder, addon, int(index))})
+        data, kind = await asyncio.to_thread(panels.file, folder, addon, int(index), name)
+        self.set_header("Content-Type", kind)
+        self.finish(data)
+
+
+class Run(Base):
+    """Heating, tuning and feeding that the service watches."""
+
+    async def post(self):
+        if self.body.get("action") == "stop":
+            self.kp.runs.stop()
+        else:
+            await self.kp.runs.start(self.body)
+        self.reply({"ok": True})
+
+
+class Sections(Base):
+    async def get(self):
+        self.reply({"items": await asyncio.to_thread(self.kp.configs.places)})
+
+
 class Backups(Base):
     def get(self):
         self.reply({"items": self.kp.configs.list_backups()})
@@ -710,20 +880,35 @@ class Backups(Base):
         kp, body = self.kp, self.body
         if body.get("action") == "create":
             return self.reply({"name": kp.configs.backup("manual")})
+        if body.get("action") == "delete":
+            names = body.get("names")
+            if not isinstance(names, list) or not all(isinstance(n, str) for n in names):
+                raise UserError("bad_request")
+            return self.reply({"deleted": kp.configs.delete_backups(set(names))})
+        if body.get("action") == "compare":
+            return self.reply({"files": await asyncio.to_thread(kp.configs.differences, str(body.get("name")))})
         if body.get("action") != "restore":
             raise UserError("bad_request")
-        name = str(body.get("name"))
-        extra = kp.configs.extra_includes(name)
-        paths = {kp.configs.dir / rel for rel in kp.configs._files()}
-        for printer in boardedit.targets(kp, paths.union(extra)):
-            await printer.need_idle()
+        name, only = str(body.get("name")), body.get("file")
+        if only is not None and (not isinstance(only, str) or not only):
+            raise UserError("bad_request")
+        asked = set()
+        while True:                 # while one was asked, a file of another may have changed
+            plan = kp.configs.restore_plan(name, only)
+            more = set(boardedit.targets(kp, {i["path"]: (i["old"], i["new"]) for i in plan})) - asked
+            if not more:
+                break
+            for printer in more:
+                await printer.need_idle()
+            asked |= more
         safety = kp.configs.backup("before-restore", keep=name)
-        kp.configs.keep_includes(safety, extra)
-        changed = kp.configs.restore(name)
+        kp.configs.keep_includes(safety, [i["path"] for i in plan if i["old"] is not None])
+        changed = kp.configs.carry_out(plan)
+        left = kp.configs.unrestored(name) if only is None else []
         for job in kp.jobs.items:
-            if job.interrupted and job.backup == name:
+            if job.interrupted and job.backup == name and only is None and not left:
                 Jobs.forget(kp.server, job.id)
-        self.reply({"changed": changed, "safety": safety})
+        self.reply({"changed": changed, "safety": safety, "left": left})
 
 
 # ---- websockets -----------------------------------------------------------
@@ -907,12 +1092,14 @@ def make_app(kp):
     for path, handler in [
         ("boards", BoardList), ("boards/files", BoardFiles), ("boards/file", BoardDownload),
         ("boards/(firmware|config|remove|preview|switch|ignore|identify|search)", BoardAction),
-        ("probe", ProbeSetup), ("state", State), ("settings", Settings), ("installed", Installed),
+        ("probe", ProbeSetup), ("state", State), ("settings", Settings), ("installed", Installed), ("newer", NewerOf),
         ("plan", Plan), ("install", Install), ("remove", Remove),
         ("cancel", Cancel), ("seen", Seen), ("ask", Ask), ("query", Query), ("gcode", Gcode),
         ("stop", Stop), ("restart", RestartKlipper), ("spools", Spools),
         ("measurements", MeasureList), ("measurements/([^/]+)/([^/]+)", MeasureFile),
-        ("mesh", SaveMesh), ("backups", Backups), ("ws", Events),
+        ("mesh", SaveMesh), ("backups", Backups), ("sections", Sections), ("tune", Tune), ("run", Run),
+        (r"panels/([\w-]+)/(\d+)", PanelFiles),
+        ("health", Health), ("health/report", HealthReport), ("ws", Events),
         ("live", Live), ("usage", UsageOf), ("contents", Contents),
     ]:
         routes.append((r"/klippantry/api/p/([^/]+)/" + path, handler,

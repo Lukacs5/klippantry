@@ -14,6 +14,7 @@ Klippantry runs on people's printers and executes installers; that is the reason
 ## What helps
 
 - **An add-on or a translation:** the README explains both ("Add an add-on", "Translate").
+  A page for an add-on you use is one JSON file ("Give an add-on its own page").
   Set `tested` only for what you installed yourself.
 - **Results from real hardware:** boards over USB and CAN, and the scanner probes, have
   mostly been tried in a simulator. Say which board or sensor, what worked and what did not.
@@ -27,7 +28,7 @@ python3 -m venv .venv && .venv/bin/pip install -r requirements.txt
 ```
 
 ```bash
-.venv/bin/python -m unittest discover tests && node tests/i18n.mjs && node tests/live.mjs && node tests/vibration.mjs
+.venv/bin/python -m unittest discover tests && node tests/i18n.mjs && node tests/live.mjs && node tests/tuning.mjs && node tests/panels.mjs && node tests/vibration.mjs
 ```
 
 ## Bug reports

@@ -1,0 +1,55 @@
+{
+ "title": "Klipper Maintenance",
+ "places": [
+  "care"
+ ],
+ "needs": [
+  "maintain"
+ ],
+ "source": "https://3dcoded.github.io/KlipperMaintenance",
+ "blocks": [
+  {
+   "type": "readout",
+   "title": "What is due",
+   "label": "Read again",
+   "gcode": "MAINTAIN_STATUS",
+   "match": "^(.+?)( \\(disabled\\))?: (-?[\\d.]+)(h|m) remaining$",
+   "columns": {
+    "1": "Task",
+    "3": "Left",
+    "4": "Unit"
+   }
+  },
+  {
+   "type": "run",
+   "title": "Tasks",
+   "each": "maintain ",
+   "label": "Done, count from now",
+   "gcode": "UPDATE_MAINTENANCE NAME={name}"
+  },
+  {
+   "type": "settings",
+   "title": "Tasks",
+   "each": "maintain ",
+   "section": "maintain {name}",
+   "options": [
+    {
+     "name": "threshold",
+     "label": "Interval",
+     "min": 0.1,
+     "max": 100000,
+     "hint": "Hours, or metres of filament"
+    },
+    {
+     "name": "trigger",
+     "label": "Counted by",
+     "choices": [
+      "print_time",
+      "filament",
+      "time"
+     ]
+    }
+   ]
+  }
+ ]
+}

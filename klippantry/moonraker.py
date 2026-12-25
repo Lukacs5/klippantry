@@ -38,10 +38,11 @@ class MoonrakerError(Exception):
 
 
 class Moonraker:
-    def __init__(self, url, api_key=None, service="klipper"):
+    def __init__(self, url, api_key=None, service="klipper", also=lambda name: False):
         self.url = url
         self.service = service      # of the Klipper behind this Moonraker
         self.api_key = api_key
+        self.also = also            # which further Klipper objects pages show
         self.conn = None
         self.session = 0            # counts connections, to notice a new one
         self.ids = itertools.count(1)
@@ -167,7 +168,7 @@ class Moonraker:
             return
         self.objects = (await self.call("printer.objects.list"))["objects"]
         wanted = {name: None for name in self.objects
-                  if name in LIVE or name.startswith(LIVE_PREFIX)}
+                  if name in LIVE or name.startswith(LIVE_PREFIX) or self.also(name)}
         # Is there something SAVE_CONFIG would keep? The rest of it is large.
         wanted["configfile"] = ["save_config_pending"]
         result = await self.call("printer.objects.subscribe",

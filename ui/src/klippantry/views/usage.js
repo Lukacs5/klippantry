@@ -1,5 +1,5 @@
 // On the History page: which material went through, and how far the axes ran.
-import { h, put, t, locale, api, S, num, date, setting, set, showError } from '../core.js';
+import { h, t, locale, api, S, num, date, setting, set, showError, update } from '../core.js';
 import { stackedBars } from '../charts.js';
 
 // A color belongs to a material for good, however much of it was used.
@@ -12,7 +12,8 @@ const weight = (g) => (!g ? '0' : g >= 1000 ? `${num(g / 1000, 2)} kg` : `${num(
 const length = (mm) => (!mm ? '0' : mm >= 1e6 ? `${num(mm / 1e6, 2)} km` : `${num(mm / 1000, mm < 1e4 ? 1 : 0)} m`);
 
 export default async function usage(ctx) {
-  const root = h('div', { class: 'usage' });
+  const [left, middle, right] = [0, 1, 2].map(() => h('div', { class: 'stack' }));
+  const root = h('div', { class: 'usage' }, left, middle, right);
   let data = null; let period = 'all';
   const today = new Date(); const pad = (n) => String(n).padStart(2, '0');
   const start = { all: '', year: `${today.getFullYear()}`, month: `${today.getFullYear()}-${pad(today.getMonth() + 1)}` };
@@ -48,8 +49,11 @@ export default async function usage(ctx) {
       return { label: new Date(`${m}-15`).toLocaleString(locale(), { month: 'short' }), title: m, parts };
     });
     const used = [...BASES, ''].filter((b) => bars.some((x) => x.parts[b]));
-    return used.length > 0 && stackedBars({ title: t('usage.by_month'), bars, format: weight,
+    if (!used.length) return null;
+    const chart = stackedBars({ title: t('usage.by_month'), bars, format: weight,
       series: used.map((b) => ({ key: b, name: b || t('usage.other'), color: colorOf(b) })) });
+    chart.dataset.same = JSON.stringify(bars);
+    return chart;
   }
 
   function travel() {
@@ -68,11 +72,10 @@ export default async function usage(ctx) {
 
   function draw() {
     if (!data) return;
-    put(root,
-      h('div', { class: 'stack' }, h('div', { class: 'chips' }, PERIODS.map((p) => h('button', { class: 'chip', type: 'button', 'aria-pressed': String(p === period), onclick: () => { period = p; draw(); } }, t(`usage.${p}`)))),
-        data.months ? materialTable() : h('p', { class: 'dim' }, t('usage.no_history'))),
-      h('div', { class: 'stack' }, data.months && monthly()),
-      h('div', { class: 'stack' }, travel()));
+    update(left, h('div', { class: 'chips' }, PERIODS.map((p) => h('button', { class: 'chip', type: 'button', 'aria-pressed': String(p === period), onclick: () => { period = p; draw(); } }, t(`usage.${p}`)))),
+      data.months ? materialTable() : h('p', { class: 'dim' }, t('usage.no_history')));
+    update(middle, data.months && monthly());
+    update(right, travel());
   }
   async function load() {
     try { data = await api('usage'); draw(); } catch (err) { if (!data) throw err; showError(err); }

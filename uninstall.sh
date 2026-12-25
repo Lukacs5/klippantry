@@ -5,6 +5,9 @@ DATA="$HOME/.local/share/klippantry"
 SITE=/etc/nginx/sites-enabled/klippantry
 UNIT=/etc/systemd/system/klippantry.service
 COPY=/var/lib/klippantry
+if [ -d "$(dirname "$SITE")" ]; then
+  python3 -m klippantry.weblink "$(dirname "$SITE")" --remove || true
+fi
 if [ -f "$SITE" ] && [ ! -L "$SITE" ] && grep -qx '# Managed by Klippantry' "$SITE"; then
   sudo rm -f "$SITE"
   if systemctl is-active --quiet nginx; then

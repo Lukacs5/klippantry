@@ -1,5 +1,6 @@
 """USB devices on this computer, shared by all its printers."""
 import asyncio
+import glob
 import logging
 import os
 import re
@@ -326,7 +327,7 @@ class Boards:
         self.network()
         changed = force or tree != self.tree
         if (not changed and all(mtime(p) == t for p, t in self.stamps.items())
-                and all(sorted(base.glob(pattern)) == files
+                and all([Path(p) for p in sorted(glob.glob(os.path.join(str(base), pattern)))] == files
                         for (base, pattern), files in self.includes.items())):
             return self.cached
 

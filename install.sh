@@ -37,7 +37,7 @@ while [ $# -gt 0 ]; do
     --no) ANSWER=n ;;
     -h|--help)
       echo "Usage: ./install.sh [--port 7177] [--https] [--no-terminal] [--yes|--no]"
-      echo "Discover ~/*_data printers. --yes accepts nginx installation and optional menu and update entries."
+      echo "Discover ~/*_data printers. --yes accepts nginx installation, the /klippantry address and the menu and update entries."
       exit 0 ;;
     *) stop "Unknown option: $1" ;;
   esac
@@ -191,6 +191,13 @@ NAME="$SCHEME://$(hostname).local:$PORT"
 ADDRESS="$NAME"
 IP="$(ip -4 route get 1.1.1.1 2>/dev/null | sed -n 's/.* src \([0-9.]*\).*/\1/p' || true)"
 if [ -n "$IP" ] && [ "$HTTPS" = 0 ]; then ADDRESS="$SCHEME://$IP:$PORT"; fi
+SHORT=""
+if yes_no "Open Klippantry at http://$(hostname).local/klippantry too? Adds one line to the Mainsail/Fluidd site."; then
+  if python3 -m klippantry.weblink "$(dirname "$SITE")" --scheme "$SCHEME" --port "$PORT"; then
+    SHORT="http://$(hostname).local/klippantry"
+    if [ -n "$IP" ]; then SHORT="http://$IP/klippantry"; fi
+  fi
+fi
 set --
 if yes_no "Add a Klippantry link to Mainsail/Fluidd navi.json?"; then set -- --link "$ADDRESS"; fi
 if yes_no "Show Klippantry in Moonraker's update manager?"; then set -- "$@" --updates; fi
@@ -198,5 +205,6 @@ python3 -m klippantry.setup "$DATA" "$@"
 CODE="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1])).get("setup_code") or "")' "$DATA/auth.json")"
 echo "Open $ADDRESS"
 [ "$ADDRESS" = "$NAME" ] || echo "  or $NAME"
+[ -z "$SHORT" ] || echo "  or $SHORT"
 [ -z "$CODE" ] || echo "Setup code for the first visit: $CODE"
 [ "$HTTPS" = 0 ] || echo "Your browser will warn once, because the certificate is self-made."

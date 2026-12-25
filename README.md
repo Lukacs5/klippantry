@@ -29,11 +29,23 @@ Everything Mainsail does, plus these pages:
 | Vibration | what to measure next, input shaper runs, belt comparison, axis noise; kept across reboots and comparable. Live spectrum of the accelerometer while the printer moves, with the motors' own waves marked |
 | Motors | driver settings, currents, chopper values and the tuning add-ons that fit |
 | Heat and Warp | bed meshes cold and hot, their difference, frame bow estimate |
-| Calibration | procedures that fit this printer's configuration; USB devices |
+| Calibration | procedures that fit this printer's configuration; USB devices. Heaters (PID), extruder and pressure advance are guided from the first step to the saved number: live temperature curve, overshoot and swing before and after |
+| Health | why Klipper stopped recently, in plain words with what to check; link quality of every board, power, heat, disk and memory of the computer; overwritten options in the configuration; a report to share, with passwords, keys and addresses masked as far as they can be recognised (look through it first) |
 | History | Mainsail's, plus filament by material and the distance each axis has travelled |
 | Maintenance | intervals by days, hours or kilometres; reminders on the dashboard |
-| Spools | Spoolman and the ways to recognise spools by NFC |
+| Spools | Spoolman and the ways to recognise spools by NFC; only there when Spoolman is connected |
 | Terminal | a shell in the browser (can be left out: `--no-terminal`) |
+
+Ctrl+K (⌘K) finds pages, add-ons, macros and sections of the configuration, and opens the
+editor at the right line. Configuration backups are made before every change and once a day
+when the files changed; compare one with today's files and bring back a single file or all.
+
+Some add-ons have a page of their own here, as a tab beside the pages above: Shake&Tune,
+Klipper Maintenance, bed screws, TMC Autotune, Soak My Bed, LED effects and frame expansion.
+[One file](#give-an-add-on-its-own-page) is enough to add another.
+
+Installed add-ons say whether there is something newer, also those Moonraker does not watch;
+one click adds them to its update list.
 
 About half of the catalog installs with a button. The others need decisions or
 hardware work, and link to the project's own guide. Add-ons that went through an
@@ -93,7 +105,10 @@ git clone https://github.com/Lukacs5/klippantry.git ~/klippantry
 cd ~/klippantry && ./install.sh
 ```
 
-Open the address it prints and enter the setup code to choose a password.
+Open the address it prints and enter the setup code to choose a password. If you agree,
+`http://<printer>/klippantry` leads there too, so there is no port to remember; that is one
+line in the nginx site of Mainsail or Fluidd, and uninstalling removes it. Run the installer
+again if something rewrites that site.
 
 | Option | |
 |---|---|
@@ -166,10 +181,55 @@ port it is served from. Workflows are in `catalog/data/flows.json`, toolhead boa
 `catalog/data/boards.json`, scanner probes in `catalog/data/probes.json`; board drawings are drawn by hand in
 `ui/src/klippantry/boardpic.js` after the makers' documentation.
 
+### Give an add-on its own page
+
+One file, `catalog/panels/<add-on>.json`, puts buttons, live values, settings, curves and
+result pictures of an add-on into Klippantry. No code is needed and nothing is built into the
+add-on. The page appears as a tab beside Klippantry's own (Vibration, Motors, Heat and Warp,
+Calibration, Maintenance, Spools), in the store and in the search, once the add-on is installed.
+Klippantry's own tools stay where they are.
+
+```json
+{
+ "title": "LED effects",
+ "places": ["care"],
+ "source": "https://github.com/julianschill/klipper-led_effect",
+ "blocks": [
+  { "type": "values", "title": "Effects", "each": "led_effect ",
+    "items": [{ "object": "led_effect {name}", "field": "enabled", "label": "State" }] },
+  { "type": "run", "title": "Effects", "each": "led_effect ", "label": "Show only this",
+    "gcode": "SET_LED_EFFECT EFFECT={name} REPLACE=1 FADETIME={FADETIME}",
+    "params": [{ "name": "FADETIME", "label": "Fade", "unit": "s", "default": 1, "min": 0, "max": 30 }] }
+ ]
+}
+```
+
+`places` can be `vibration`, `motors`, `thermal`, `calibrate`, `care` and `spools`; without one the
+page is reached from the store. `each` repeats the block for every section that starts like that.
+Blocks with the same `title` share one panel.
+
+| `type` | Shows |
+|---|---|
+| `values` | live values: `object` and `field` as in Klipper's status reference |
+| `chart` | the same as curves over the last `minutes` |
+| `run` | a button with the command it sends and `params` to fill in; `moves` or `heats` make it ask first, `always` allows it during a print |
+| `readout` | a table from the printer's answer: `match` is a regular expression, `columns` names its groups |
+| `settings` | options of a `section`, shown as a change to the file, saved with a backup and undone if Klipper refuses them |
+| `files` | the newest pictures (`match`) from a `folder` below the configuration, two side by side to compare |
+| `steps` | a wizard: numbered steps, each with a `text` and its own `blocks` |
+
+A `param` or `option` has `min` and `max` (and `whole` for whole numbers), `choices`, or
+`switch`. The service refuses everything outside them, and every option no panel names.
+
+For a drawing of your own add `"view": "<name>"` and write `ui/src/klippantry/panels/<name>.js`;
+`bed-screws.js`, the bed with the turn of each screw, is an example. It gets the live values and a
+`send` that checks the printer first. `python -m unittest tests.test_panels` names the first mistake in a file.
+
 ### Translate
 
 Copy `ui/public/klippantry-i18n/en.json` to your language's code, translate the
-values and add the language to `languages.json`. Mainsail's own texts come from
+values and add the language to `languages.json`. Texts of add-on pages can be translated in
+`catalog.<lang>.json` under `panel.<add-on>`. Mainsail's own texts come from
 Mainsail; Klippantry follows the language chosen there.
 
 ## Contributing

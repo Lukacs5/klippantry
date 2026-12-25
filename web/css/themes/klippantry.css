@@ -21,7 +21,12 @@ html.theme--light body .v-application { background: #f2f2ef; }
 .v-application .v-navigation-drawer .v-list-item .v-icon { color: inherit; }
 .v-application .v-navigation-drawer .v-list-item__icon { align-self: center; margin-top: 0 !important; margin-bottom: 0 !important; }
 .v-application .v-navigation-drawer .v-list-item__title { font-weight: 600; font-size: .98rem; text-transform: none; letter-spacing: 0; opacity: 1; }
-.v-application .v-navigation-drawer .v-list-item--active { background: var(--kp-on); color: var(--kp-on-on) !important; border-right: 0; }
+.v-application .v-navigation-drawer .v-list-item { transition: color .2s ease; }
+/* All entries in sight on a laptop too. */
+@media (max-height: 1060px) and (min-width: 960px) { .v-application .v-navigation-drawer .nav-points .v-list-item { height: 40px; min-height: 40px; } .v-application .v-navigation-drawer .nav-points .v-list-item__icon { margin-top: 8px !important; margin-bottom: 8px !important; } }
+.v-application .v-navigation-drawer .v-list-item--active { color: var(--kp-on-on) !important; border-right: 0; }
+.v-application .v-navigation-drawer .nav-mark { display: block; background: var(--kp-on); transition: transform .28s cubic-bezier(.3, .8, .3, 1), height .2s ease, opacity .2s ease; }
+@media (prefers-reduced-motion: reduce) { .v-application .v-navigation-drawer :is(.nav-mark, .v-list-item) { transition: none; } }
 .v-application .v-navigation-drawer .v-list-item--active::before { opacity: 0; }
 
 /* panels: a thick rule on top, the name in heavy letters */

@@ -128,6 +128,21 @@ index c7fa2e3..958e655 100644
      reconnect() {
          this.counter++
          this.$store.dispatch('socket/resetInitialization')
+diff --git a/src/components/TheEditor.vue b/src/components/TheEditor.vue
+index a7b6951..eb4898a 100644
+--- a/src/components/TheEditor.vue
++++ b/src/components/TheEditor.vue
+@@ -394,6 +394,10 @@ export default class TheEditor extends Mixins(BaseMixin) {
+ 
+         const key = JSON.stringify([this.$store.getters['socket/getUrl'], this.fileroot, this.filepath, this.filename])
+         editorPositions.restore(view, key)
++
++        // opened from the search for one place in the file
++        const line = this.$store.state.editor.line
++        if (line) this.$nextTick(() => this.editor?.gotoLine(Math.min(line, view.state.doc.lines)))
+     }
+ 
+     escClose() {
 diff --git a/src/components/TheSelectPrinterDialog.vue b/src/components/TheSelectPrinterDialog.vue
 index 2ef8252..d947122 100644
 --- a/src/components/TheSelectPrinterDialog.vue
@@ -151,10 +166,84 @@ index 2ef8252..d947122 100644
          const name = this.$route.query.printer.toString().toLowerCase()
          const matching = this.printers.filter(
 diff --git a/src/components/TheSidebar.vue b/src/components/TheSidebar.vue
-index 89c76cb..1ea78ee 100644
+index 89c76cb..4a915c6 100644
 --- a/src/components/TheSidebar.vue
 +++ b/src/components/TheSidebar.vue
-@@ -102,9 +102,7 @@ export default class TheSidebar extends Mixins(NavigationMixin, BaseMixin, Theme
+@@ -27,7 +27,15 @@
+                         {{ printerName }}
+                     </span>
+                 </v-list-item>
+-                <sidebar-item v-for="(category, index) in visibleNaviPoints" :key="index" :item="category" />
++                <div ref="points" class="nav-points">
++                    <div class="nav-mark" :style="markStyle" />
++                    <transition-group name="nav-point" tag="div" @after-leave="moveMark" @after-enter="moveMark">
++                        <sidebar-item
++                            v-for="point in visibleNaviPoints"
++                            :key="`${point.type}-${point.orgTitle ?? point.title}-${point.to}-${point.href}`"
++                            :item="point" />
++                    </transition-group>
++                </div>
+             </v-list>
+         </overlay-scrollbars>
+         <template #append>
+@@ -42,7 +50,7 @@
+ 
+ <script lang="ts">
+ import Component from 'vue-class-component'
+-import { Mixins } from 'vue-property-decorator'
++import { Mixins, Ref, Watch } from 'vue-property-decorator'
+ import BaseMixin from '@/components/mixins/base'
+ import TheSelectPrinterDialog from '@/components/TheSelectPrinterDialog.vue'
+ import AboutDialog from '@/components/dialogs/AboutDialog.vue'
+@@ -61,8 +69,47 @@ import ThemeMixin from '@/components/mixins/theme'
+     },
+ })
+ export default class TheSidebar extends Mixins(NavigationMixin, BaseMixin, ThemeMixin) {
++    @Ref('points') readonly points?: HTMLDivElement
++
+     navigationWidth = navigationWidth
+     topbarHeight = topbarHeight
++    // The highlight is one element that slides to the page shown; themes decide if they use it.
++    markStyle: Record<string, string> = { opacity: '0' }
++    markWatch: ResizeObserver | null = null
++
++    mounted() {
++        this.markWatch = new ResizeObserver(() => this.moveMark())
++        if (this.points) this.markWatch.observe(this.points)
++        this.moveMark()
++    }
++
++    beforeDestroy() {
++        this.markWatch?.disconnect()
++    }
++
++    /** The drawer is a new one then. */
++    @Watch('navigationStyle')
++    async watchAgain() {
++        await this.$nextTick()
++        this.markWatch?.disconnect()
++        if (this.points) this.markWatch?.observe(this.points)
++        this.moveMark()
++    }
++
++    @Watch('$route')
++    @Watch('visibleNaviPoints')
++    async moveMark() {
++        await this.$nextTick()
++        // Vuetify sets the class one step after the route.
++        await this.$nextTick()
++        const item = this.points?.querySelector<HTMLElement>('.v-list-item--active')
++        if (!item || !this.points) {
++            this.markStyle = { ...this.markStyle, opacity: '0' }
++            return
++        }
++        const top = item.getBoundingClientRect().top - this.points.getBoundingClientRect().top
++        this.markStyle = { transform: `translateY(${top}px)`, height: `${item.offsetHeight}px`, opacity: '1' }
++    }
+ 
+     get naviDrawer(): boolean | null {
+         return this.$store.state.naviDrawer
+@@ -102,9 +149,7 @@ export default class TheSidebar extends Mixins(NavigationMixin, BaseMixin, Theme
      }
  
      get printerName(): string {
@@ -165,11 +254,73 @@ index 89c76cb..1ea78ee 100644
      }
  
      get logoCssVars() {
+@@ -151,4 +196,37 @@ export default class TheSidebar extends Mixins(NavigationMixin, BaseMixin, Theme
+ .nav-scrollbar {
+     height: 100%;
+ }
++
++.nav-points {
++    position: relative;
++}
++
++.nav-mark {
++    display: none;
++    position: absolute;
++    inset: 0 0 auto 0;
++    pointer-events: none;
++}
++
++.nav-point-enter-active,
++.nav-point-leave-active {
++    overflow: hidden;
++    max-height: 60px;
++    transition:
++        max-height 0.25s ease,
++        opacity 0.25s ease;
++}
++
++.nav-point-enter,
++.nav-point-leave-to {
++    max-height: 0;
++    opacity: 0;
++}
++
++@media (prefers-reduced-motion: reduce) {
++    .nav-point-enter-active,
++    .nav-point-leave-active {
++        transition: none;
++    }
++}
+ </style>
 diff --git a/src/components/TheTopbar.vue b/src/components/TheTopbar.vue
-index 61c1e2b..33f6219 100644
+index 61c1e2b..cf4d01d 100644
 --- a/src/components/TheTopbar.vue
 +++ b/src/components/TheTopbar.vue
-@@ -174,9 +174,7 @@ export default class TheTopbar extends Mixins(BaseMixin, ThemeMixin) {
+@@ -53,6 +53,7 @@
+                 <v-icon class="mr-md-2">{{ mdiAlertOctagonOutline }}</v-icon>
+                 <span class="d-none d-md-inline">{{ $t('App.TopBar.EmergencyStop') }}</span>
+             </v-btn>
++            <klippantry-search />
+             <the-notification-menu />
+             <the-settings-menu />
+             <the-top-corner-menu />
+@@ -90,6 +91,7 @@ import { topbarHeight } from '@/store/variables'
+ import { mdiAlertOctagonOutline, mdiContentSave, mdiFileUpload, mdiClose, mdiCloseThick } from '@mdi/js'
+ import EmergencyStopDialog from '@/components/dialogs/EmergencyStopDialog.vue'
+ import InlineSvg from 'vue-inline-svg'
++import KlippantrySearch from '@/components/KlippantrySearch.vue'
+ import ThemeMixin from '@/components/mixins/theme'
+ 
+ type uploadSnackbar = {
+@@ -105,6 +107,7 @@ type uploadSnackbar = {
+     components: {
+         EmergencyStopDialog,
+         InlineSvg,
++        KlippantrySearch,
+         Panel,
+         TheSettingsMenu,
+         TheTopCornerMenu,
+@@ -174,9 +177,7 @@ export default class TheTopbar extends Mixins(BaseMixin, ThemeMixin) {
      }
  
      get printerName(): string {
@@ -180,6 +331,20 @@ index 61c1e2b..33f6219 100644
      }
  
      get countPrinters() {
+diff --git a/src/components/dialogs/TheScrewsTiltAdjustDialog.vue b/src/components/dialogs/TheScrewsTiltAdjustDialog.vue
+index 038ca11..be334bb 100644
+--- a/src/components/dialogs/TheScrewsTiltAdjustDialog.vue
++++ b/src/components/dialogs/TheScrewsTiltAdjustDialog.vue
+@@ -75,6 +75,9 @@ export default class TheScrewsTiltAdjustDialog extends Mixins(BaseMixin, Control
+     }
+ 
+     get showDialog() {
++        // That page draws the same results.
++        if (this.$route.params.id === 'with-klipper-screws-tilt-adjust') return false
++
+         // don't display the dialog, if the user disabled it in the UI settings
+         if (!this.boolScrewsTiltAdjustDialog) return false
+ 
 diff --git a/src/components/mixins/dashboard.ts b/src/components/mixins/dashboard.ts
 index 7da3685..634dd0e 100644
 --- a/src/components/mixins/dashboard.ts
@@ -202,10 +367,102 @@ index 7da3685..634dd0e 100644
                  return mdiWebcam
              case 'zoffset':
 diff --git a/src/components/mixins/navigation.ts b/src/components/mixins/navigation.ts
-index 9d69d03..5b6fb8a 100644
+index 9d69d03..0f2f032 100644
 --- a/src/components/mixins/navigation.ts
 +++ b/src/components/mixins/navigation.ts
-@@ -82,7 +82,7 @@ export default class NavigationMixin extends Mixins(BaseMixin) {
+@@ -5,6 +5,7 @@ import { mdiLinkVariant, mdiViewDashboardOutline } from '@mdi/js'
+ import BaseMixin from '@/components/mixins/base'
+ import type { KlipperConfigSettings } from '@/types/klipper/settings'
+ import { GuiNavigationStateEntry } from '@/store/gui/navigation/types'
++import { themeDir } from '@/store/variables'
+ 
+ export const NAVI_TARGET_EMBED = 'embed'
+ 
+@@ -43,10 +44,83 @@ export interface NaviPoint {
+ 
+ export type CustomNaviLinksStatus = 'loading' | 'loaded' | 'error'
+ 
++// What the menu showed last, for each printer. While Klipper restarts or the page still loads,
++// entries that depend on its answers keep their place instead of pushing the others about.
++interface MenuMemory {
++    routes: Record<string, boolean>
++    links: NaviPoint[]
++}
++const menuKey = (printer: string) => `klippantry-menu:${printer}`
++function readMenu(printer: string): MenuMemory {
++    try {
++        const known = JSON.parse(localStorage.getItem(menuKey(printer)) ?? '{}')
++        return { routes: known.routes ?? {}, links: Array.isArray(known.links) ? known.links : [] }
++    } catch {
++        return { routes: {}, links: [] }
++    }
++}
++function writeMenu(printer: string, changes: Partial<MenuMemory>) {
++    try {
++        localStorage.setItem(menuKey(printer), JSON.stringify({ ...readMenu(printer), ...changes }))
++    } catch {
++        // private windows may refuse; the menu then only moves as it did before
++    }
++}
++
+ @Component
+ export default class NavigationMixin extends Mixins(BaseMixin) {
+     customNaviLinks: NaviPoint[] = []
+     customNaviLinksStatus: CustomNaviLinksStatus = 'loading'
++    knownRoutes: Record<string, boolean> = {}
++
++    get menuPrinter(): string {
++        const { hostname, port, path } = this.$store.state.socket
++        return `${hostname}:${port}/${(path ?? '').replace(/^\/+|\/+$/g, '')}`
++    }
++
++    @Watch('menuPrinter', { immediate: true })
++    recallMenu() {
++        const known = readMenu(this.menuPrinter)
++        this.knownRoutes = known.routes
++        this.customNaviLinks = known.links
++        this.customNaviLinksStatus = 'loading'
++    }
++
++    /** Moonraker has listed the files, so a missing navi.json is really missing. */
++    get naviListed(): boolean {
++        const { directories } = this.$store.state.files
++        return !!directories.config && (!(themeDir in directories.config.dirs) || !!directories[`config/${themeDir}`])
++    }
++
++    /** Klipper and Moonraker have answered everything the menu depends on. */
++    get menuSettled(): boolean {
++        return (
++            this.klippy_state === 'ready' &&
++            this.klippyIsConnected &&
++            this.moonrakerComponents.length > 0 &&
++            Object.keys(this.klipperConfigfileSettings).length > 0
++        )
++    }
++
++    get shownRoutes(): Record<string, boolean> {
++        return Object.fromEntries(
++            routes.filter((route) => route.showInNavi).map((route) => [route.title ?? '', this.showNow(route)])
++        )
++    }
++
++    @Watch('menuSettled', { immediate: true })
++    @Watch('shownRoutes')
++    rememberMenu() {
++        if (!this.menuSettled) {
++            // Not known yet, but on the screen: it stays there until Klipper has answered.
++            const seen = Object.entries(this.shownRoutes).filter(([title, shown]) => shown && !(title in this.knownRoutes))
++            if (seen.length) this.knownRoutes = { ...this.knownRoutes, ...Object.fromEntries(seen) }
++            return
++        }
++        if (JSON.stringify(this.knownRoutes) === JSON.stringify(this.shownRoutes)) return
++        this.knownRoutes = { ...this.shownRoutes }
++        writeMenu(this.menuPrinter, { routes: this.knownRoutes })
++    }
+ 
+     get countPrinters() {
+         return this.$store.getters['farm/printerCount']
+@@ -82,7 +156,7 @@ export default class NavigationMixin extends Mixins(BaseMixin) {
                      title: this.$t(`Router.${element.title}`),
                      orgTitle: element.title,
                      icon: element.icon,
@@ -214,7 +471,7 @@ index 9d69d03..5b6fb8a 100644
                      position,
                      visible,
                  } as NaviPoint)
-@@ -90,6 +90,9 @@ export default class NavigationMixin extends Mixins(BaseMixin) {
+@@ -90,6 +164,9 @@ export default class NavigationMixin extends Mixins(BaseMixin) {
  
          if (this.customNaviLinks.length) {
              this.customNaviLinks.forEach((element) => {
@@ -224,19 +481,53 @@ index 9d69d03..5b6fb8a 100644
                  const [position, visible] = this.getUiSettings({
                      type: 'link',
                      title: element.title ?? 'unknown',
-@@ -183,12 +186,19 @@ export default class NavigationMixin extends Mixins(BaseMixin) {
+@@ -161,12 +238,19 @@ export default class NavigationMixin extends Mixins(BaseMixin) {
+     }
+ 
+     @Watch('sidebarNaviFile', { immediate: true })
+-    async sidebarNaviFileChanged(newVal: string | null) {
+-        this.customNaviLinks = []
+-        this.customNaviLinksStatus = 'loading'
++    @Watch('naviListed')
++    async sidebarNaviFileChanged() {
++        const newVal = this.sidebarNaviFile
++        const printer = this.menuPrinter
++        // The links shown stay until the new ones are here, so the menu does not jump.
++        if (!this.customNaviLinks.length) this.customNaviLinksStatus = 'loading'
+ 
+         // stop if no file is set
+         if (!newVal) {
++            // At first the list of files is only on its way.
++            if (!this.naviListed) return
++            this.customNaviLinks = []
++            writeMenu(printer, { links: [] })
+             this.customNaviLinksStatus = 'loaded'
+             return
+         }
+@@ -178,24 +262,44 @@ export default class NavigationMixin extends Mixins(BaseMixin) {
+                 return null
+             })
+ 
++        // another file was asked for in the meantime
++        if (newVal !== this.sidebarNaviFile || printer !== this.menuPrinter) return
++
+         if (!Array.isArray(content)) {
++            this.customNaviLinks = []
+             this.customNaviLinksStatus = 'error'
              return
          }
  
 +        const otherPrinter = !!this.$store.state.socket.path
++        const links: NaviPoint[] = []
          content.forEach((item: NaviPoint) => {
+-            this.customNaviLinks.push({
 +            // An add-on's own page on this site: shown inside, so the menu stays. Those pages
 +            // talk to the first printer, so another printer's menu must not offer them.
 +            const local = /^\/(?!\/)/.test(item.href ?? '')
 +            if (local && otherPrinter) return
 +            const href = item.href === '/printer-klipperfleet.html' ? '/printer-klipperfleet/' : item.href
 +            const target = local && item.target === '_self' ? NAVI_TARGET_EMBED : item.target
-             this.customNaviLinks.push({
++            links.push({
                  title: item.title ?? 'Unknown',
                  icon: item.icon ?? mdiLinkVariant,
 -                href: item.href ?? '#',
@@ -246,6 +537,21 @@ index 9d69d03..5b6fb8a 100644
                  position: item.position ?? 999,
              } as NaviPoint)
          })
++        this.customNaviLinks = links
+         this.customNaviLinksStatus = 'loaded'
++        writeMenu(printer, { links })
+     }
+ 
+     showInNavi(route: AppRoute): boolean {
++        const title = route.title ?? ''
++        const now = this.shownRoutes[title] ?? this.showNow(route)
++        return this.menuSettled ? now : (this.knownRoutes[title] ?? now)
++    }
++
++    showNow(route: AppRoute): boolean {
+         if (['shutdown', 'error', 'disconnected'].includes(this.klippy_state) && !route.alwaysShow) return false
+         else if (route.title === 'Webcam' && this.webcamCount === 0) return false
+         else if (route.moonrakerComponent && !this.moonrakerComponents.includes(route.moonrakerComponent)) return false
 diff --git a/src/components/settings/SettingsUiSettingsTab.vue b/src/components/settings/SettingsUiSettingsTab.vue
 index 2962f25..9d94249 100644
 --- a/src/components/settings/SettingsUiSettingsTab.vue
@@ -359,10 +665,18 @@ index 2962f25..9d94249 100644
          return [
              {
 diff --git a/src/locales/en.json b/src/locales/en.json
-index 0a6b3da..8f43293 100644
+index 0a6b3da..a76556f 100644
 --- a/src/locales/en.json
 +++ b/src/locales/en.json
-@@ -725,6 +725,10 @@
+@@ -85,6 +85,7 @@
+             "CannotUploadTheFile": "Cannot upload the file!",
+             "EmergencyStop": "Emergency Stop",
+             "SAVE_CONFIG": "SAVE CONFIG",
++            "Search": "Search",
+             "Uploading": "Uploading",
+             "UploadOfFileSuccessful": "Upload of {file} successful!",
+             "UploadPrint": "Upload & Print"
+@@ -725,6 +726,10 @@
              "SwitchToPrinter": "Switch to Printer",
              "WebcamOff": "Off"
          },
@@ -373,7 +687,7 @@ index 0a6b3da..8f43293 100644
          "KlippyStatePanel": {
              "CheckKlippyAndUdsAddress": "Please check if the Klipper service is running and klippy_uds_address is correctly configured in the moonraker.conf.",
              "FirmwareRestart": "Firmware Restart",
-@@ -1108,15 +1112,24 @@
+@@ -1108,15 +1113,25 @@
          "TurnDeviceOn": "Turn {device} on"
      },
      "Router": {
@@ -383,6 +697,7 @@ index 0a6b3da..8f43293 100644
          "Dashboard": "Dashboard",
          "G-Code Files": "G-Code Files",
          "G-Code Viewer": "G-Code Viewer",
++        "Health": "Health",
 +        "Heat and Warp": "Heat and Warp",
          "Heightmap": "Heightmap",
          "History": "History",
@@ -398,7 +713,7 @@ index 0a6b3da..8f43293 100644
          "Webcam": "Webcam"
      },
      "ScrewsTiltAdjust": {
-@@ -1490,6 +1503,8 @@
+@@ -1490,6 +1505,8 @@
              "ConfirmOnEmergencyStopDescription": "Show a confirmation dialog on Emergency Stop",
              "ConfirmOnPowerDeviceChange": "Require confirm on Device Power changes",
              "ConfirmOnPowerDeviceChangeDescription": "Show a confirmation dialog on Device Power changes",
@@ -407,7 +722,7 @@ index 0a6b3da..8f43293 100644
              "DashboardFilesFilter": "Dashboard Files Filter",
              "DashboardFilesFilterCompleted": "Completed",
              "DashboardFilesFilterDescription": "Filter the files in the Dashbord Status Panel by their last status.",
-@@ -1532,6 +1547,21 @@
+@@ -1532,6 +1549,21 @@
              "NavigationStyleDescription": "Change navigation appearance",
              "NavigationStyleIconsAndText": "Icons + Text",
              "NavigationStyleIconsOnly": "Icons only",
@@ -484,10 +799,10 @@ index 4a304f4..8134bdc 100644
 +}
  </script>
 diff --git a/src/routes/index.ts b/src/routes/index.ts
-index 211e6fa..9e1282d 100644
+index 211e6fa..61b4ba1 100644
 --- a/src/routes/index.ts
 +++ b/src/routes/index.ts
-@@ -19,8 +19,19 @@ import {
+@@ -19,8 +19,20 @@ import {
      mdiHistory,
      mdiTimelapse,
      mdiWrench,
@@ -497,6 +812,7 @@ index 211e6fa..9e1282d 100644
 +    mdiClipboardCheckOutline,
 +    mdiConsole,
 +    mdiEngine,
++    mdiHeartPulse,
 +    mdiSineWave,
 +    mdiStorefrontOutline,
 +    mdiThermometerLines,
@@ -507,7 +823,7 @@ index 211e6fa..9e1282d 100644
  const routes: AppRoute[] = [
      {
          name: 'dashboard',
-@@ -138,6 +149,96 @@ const routes: AppRoute[] = [
+@@ -138,6 +150,107 @@ const routes: AppRoute[] = [
          fullscreen: true,
          noPadding: true,
      },
@@ -562,6 +878,16 @@ index 211e6fa..9e1282d 100644
 +        position: 85,
 +    },
 +    {
++        name: 'health',
++        title: 'Health',
++        path: ROUTE_PATHS.health,
++        icon: mdiHeartPulse,
++        component: Klippantry,
++        alwaysShow: true,
++        showInNavi: true,
++        position: 85,
++    },
++    {
 +        name: 'spools',
 +        title: 'Spools',
 +        path: ROUTE_PATHS.spools,
@@ -569,6 +895,7 @@ index 211e6fa..9e1282d 100644
 +        component: Klippantry,
 +        alwaysShow: true,
 +        showInNavi: true,
++        moonrakerComponent: 'spoolman',
 +        position: 86,
 +    },
 +    {
@@ -605,23 +932,94 @@ index 211e6fa..9e1282d 100644
  
  export default routes
 diff --git a/src/routes/paths.ts b/src/routes/paths.ts
-index ea07aa2..c5db47b 100644
+index ea07aa2..28ead46 100644
 --- a/src/routes/paths.ts
 +++ b/src/routes/paths.ts
-@@ -15,4 +15,13 @@ export const ROUTE_PATHS = {
+@@ -15,4 +15,14 @@ export const ROUTE_PATHS = {
      timelapse: '/timelapse',
      machine: '/config',
      embed: '/embed/:slug',
-+    vibration: '/vibration',
-+    motors: '/motors',
-+    thermal: '/thermal',
++    vibration: '/vibration/:id?',
++    motors: '/motors/:id?',
++    thermal: '/thermal/:id?',
 +    calibrate: '/calibrate/:id?',
-+    care: '/care',
-+    spools: '/spools',
++    care: '/care/:id?',
++    health: '/health',
++    spools: '/spools/:id?',
 +    store: '/store/:kind?/:id?',
 +    terminal: '/terminal',
 +    pantry: '/klippantry-settings',
  } as const
+diff --git a/src/store/editor/actions.ts b/src/store/editor/actions.ts
+index e74eb0f..1e949b7 100644
+--- a/src/store/editor/actions.ts
++++ b/src/store/editor/actions.ts
+@@ -50,6 +50,7 @@ export const actions: ActionTree<EditorState, RootState> = {
+                 permissions: payload.permissions,
+                 filepath: path,
+                 file: content,
++                line: payload.line ?? null,
+             })
+         } catch (error) {
+             if (axios.isCancel(error)) return
+diff --git a/src/store/editor/index.ts b/src/store/editor/index.ts
+index 9d74396..7139f43 100644
+--- a/src/store/editor/index.ts
++++ b/src/store/editor/index.ts
+@@ -20,6 +20,7 @@ export const getDefaultState = (): EditorState => {
+         permissions: '',
+         fileroot: '',
+         filepath: '',
++        line: null,
+         sourcecode: '',
+         loaders: {
+             download: getDefaultLoader(),
+diff --git a/src/store/editor/mutations.ts b/src/store/editor/mutations.ts
+index 70f921a..ed31485 100644
+--- a/src/store/editor/mutations.ts
++++ b/src/store/editor/mutations.ts
+@@ -29,12 +29,20 @@ export const mutations: MutationTree<EditorState> = {
+ 
+     openFile(
+         state,
+-        payload: { filename: string; fileroot: string; filepath: string; permissions: string; file: string }
++        payload: {
++            filename: string
++            fileroot: string
++            filepath: string
++            permissions: string
++            file: string
++            line?: number | null
++        }
+     ): void {
+         Vue.set(state, 'filename', payload.filename)
+         Vue.set(state, 'fileroot', payload.fileroot)
+         Vue.set(state, 'filepath', payload.filepath)
+         Vue.set(state, 'permissions', payload.permissions)
++        Vue.set(state, 'line', payload.line ?? null)
+         Vue.set(state, 'sourcecode', payload.file)
+         Vue.set(state, 'loadedHash', hashEditorContent(payload.file))
+         Vue.set(state, 'changed', false)
+diff --git a/src/store/editor/types.ts b/src/store/editor/types.ts
+index 8723a32..ecbd173 100644
+--- a/src/store/editor/types.ts
++++ b/src/store/editor/types.ts
+@@ -4,6 +4,7 @@ export interface EditorState {
+     fileroot: string
+     permissions: string
+     filepath: string
++    line: number | null
+     sourcecode: string
+     loaders: Record<EditorRequestType, EditorLoader>
+     loadedHash: string
+@@ -16,6 +17,7 @@ export interface EditorOpenFilePayload {
+     filename: string
+     size: number
+     permissions: string
++    line?: number
+ }
+ 
+ export type EditorRequestType = 'download' | 'upload'
 diff --git a/src/store/farm/printer/getters.ts b/src/store/farm/printer/getters.ts
 index c92b3a5..8cf0409 100644
 --- a/src/store/farm/printer/getters.ts

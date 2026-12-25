@@ -1,0 +1,124 @@
+{
+ "title": "Shake&Tune",
+ "places": [
+  "vibration"
+ ],
+ "needs": [
+  "shaketune",
+  "resonance_tester"
+ ],
+ "source": "https://github.com/Frix-x/klippain-shaketune/blob/main/docs/README.md",
+ "blocks": [
+  {
+   "type": "files",
+   "title": "Graphs",
+   "folder": "ShakeTune_results",
+   "match": "*/*.png"
+  },
+  {
+   "type": "run",
+   "title": "Measure",
+   "label": "Input shaper",
+   "gcode": "AXES_SHAPER_CALIBRATION AXIS={AXIS}",
+   "moves": true,
+   "params": [
+    {
+     "name": "AXIS",
+     "label": "Axis",
+     "default": "all",
+     "choices": [
+      "all",
+      "x",
+      "y"
+     ]
+    }
+   ]
+  },
+  {
+   "type": "run",
+   "title": "Measure",
+   "label": "Compare belts (CoreXY, CoreXZ)",
+   "gcode": "COMPARE_BELTS_RESPONSES",
+   "moves": true
+  },
+  {
+   "type": "run",
+   "title": "Measure",
+   "label": "Vibrations by speed and angle",
+   "text": "Finds speeds to avoid. Needs a configured input shaper.",
+   "gcode": "CREATE_VIBRATIONS_PROFILE SIZE={SIZE} MAX_SPEED={MAX_SPEED} ACCEL={ACCEL}",
+   "moves": true,
+   "params": [
+    {
+     "name": "SIZE",
+     "label": "Size of the pattern",
+     "default": 100,
+     "min": 50,
+     "max": 300,
+     "unit": "mm"
+    },
+    {
+     "name": "MAX_SPEED",
+     "label": "Highest speed",
+     "default": 200,
+     "min": 20,
+     "max": 500,
+     "unit": "mm/s"
+    },
+    {
+     "name": "ACCEL",
+     "label": "Acceleration",
+     "default": 3000,
+     "min": 100,
+     "max": 20000,
+     "unit": "mm/s²"
+    }
+   ]
+  },
+  {
+   "type": "run",
+   "title": "Find a rattling part",
+   "label": "Shake at one frequency",
+   "text": "Touch parts one after the other: what goes quiet was the source.",
+   "gcode": "EXCITATE_AXIS_AT_FREQ AXIS={AXIS} FREQUENCY={FREQUENCY} DURATION={DURATION}",
+   "moves": true,
+   "params": [
+    {
+     "name": "AXIS",
+     "label": "Axis",
+     "default": "x",
+     "choices": [
+      "x",
+      "y",
+      "a",
+      "b"
+     ]
+    },
+    {
+     "name": "FREQUENCY",
+     "label": "Frequency",
+     "default": 25,
+     "min": 5,
+     "max": 150,
+     "unit": "Hz"
+    },
+    {
+     "name": "DURATION",
+     "label": "Duration",
+     "default": 30,
+     "min": 1,
+     "max": 120,
+     "unit": "s"
+    }
+   ]
+  },
+  {
+   "type": "run",
+   "title": "Set up the sensor",
+   "label": "How the accelerometer is mounted",
+   "text": "Reports the axes_map for the configuration.",
+   "gcode": "AXES_MAP_CALIBRATION",
+   "moves": true
+  }
+ ]
+}

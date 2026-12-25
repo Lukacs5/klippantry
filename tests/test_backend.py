@@ -3,7 +3,9 @@ import json
 import os
 import re
 import socket
+import subprocess
 import tempfile
+import time
 import unittest
 from pathlib import Path
 from types import SimpleNamespace
@@ -21,7 +23,7 @@ from klippantry import boardedit, boardfiles, canbus
 from klippantry.boardconfig import CHIPS, choices, settings
 from klippantry.boards import RULES, devices
 from klippantry.catalog import Catalog
-from klippantry.configs import Configs
+from klippantry.configs import Configs, difference
 from klippantry.contents import contents
 from klippantry.jobs import Job, JobFailed, Jobs
 from klippantry.pages import menu
@@ -256,10 +258,13 @@ class FakeMoon(WebSocketHandler):
         request = json.loads(message)
         method = request["method"]
         m = self.machine
-        status = {"print_stats": {"state": m.printing}, "configfile": {"settings": {"adxl345": {}}},
+        status = {"print_stats": {"state": m.printing}, "configfile": {
+                      "settings": {"adxl345": {}}, "save_config_pending_items": getattr(m, "pending", {})},
+                  "manual_probe": {"is_active": getattr(m, "probing", False)},
                   "motion_report": {"trapq": ["toolhead", "extruder", "manual_stepper x"]}}
         answers = {
-            "server.info": dict(klippy_connected=True, klippy_state=m.state),
+            "server.info": dict(klippy_connected=True, klippy_state=m.state, warnings=getattr(m, "warnings", [])),
+            "machine.update.status": {"version_info": dict.fromkeys(getattr(m, "watched", []), {})},
             "printer.info": dict(state=m.state, state_message=m.message),
             "machine.system_info": {"system_info": {"service_state": {
                 n: {"active_state": m.service} for n in ("klipper-a", "klipper-b")}}},
@@ -1626,6 +1631,71 @@ esac""",
         self.assertEqual(self.machines[0].restarts, ["klipper-a"] * 3)
 
     @gen_test
+    async def test_track_updates(self):
+        await self.connect()
+        a, entry, m = self.a, self.kp.catalog.items["test"], self.machines[0]
+        path, main = a.configs.folder / "test.conf", a.configs.dir / "moonraker.conf"
+        main.write_text("[server]\n" + "# long\n" * 400000)              # too large for a backup
+        long = main.read_text()
+        with self.assertRaisesRegex(UserError, "cannot_track"):
+            await a.jobs.track("test")
+        entry["update_manager"] = "[update_manager Test]\ntype: git_repo\norigin: https://github.com/example/test.git"
+        subprocess.run(["git", "init", "-q", "-b", "dev", str(self.clone)], check=True)
+        git = ["git", "-C", str(self.clone), "-c", "user.name=t", "-c", "user.email=t@t"]
+        subprocess.run([*git, "commit", "-q", "--allow-empty", "-m", "x"], check=True)
+        subprocess.run([*git, "remote", "add", "origin", "https://github.com/me/test"], check=True)
+        self.assertEqual(a.untracked(), {"test": self.clone})
+        m.warnings = ["[update_manager]: Failed to load extension Test: <b>no such path</b>"]
+        job = await a.jobs.track("test")
+        await self.finish(job, "rolled_back")
+        self.assertIn("no such path", job.message)
+        self.assertFalse(path.exists())
+        self.assertEqual(main.read_text(), long)
+        self.assertEqual(m.restarts, ["moonraker", "moonraker"])
+        m.warnings, m.watched = [], ["Test"]
+        a.configs.put_moonraker("test", "[demo]\nkept: yes")
+        await self.finish(await a.jobs.track("test"))
+        self.assertIn("[demo]\nkept: yes\n\n[update_manager Test]", path.read_text())
+        self.assertIn("origin: https://github.com/me/test\nprimary_branch: dev", path.read_text())
+        self.assertEqual(a.untracked(), {})
+        with self.assertRaisesRegex(UserError, "cannot_track"):
+            await a.jobs.track("test")
+
+    @gen_test
+    async def test_settings_job(self):
+        """A setting that Klipper refuses comes back; waiting results are named; the paper test locks the rest."""
+        await self.connect()
+        a, m = self.a, self.machines[0]
+        main = a.configs.dir / "printer.cfg"
+        main.write_text("[extruder]\npressure_advance: 0.04\n")
+        api = self.get_url("/klippantry/api/")
+        reply = await self.http_client.fetch(api + "session", method="POST", headers={"X-Klippantry": "1"}, body=json.dumps(
+            dict(action="setup", code=self.kp.auth.data["setup_code"], password="test-1234")))
+        headers = {"Cookie": reply.headers["Set-Cookie"].split(";")[0], "X-Klippantry": "1"}
+
+        async def post(path, **body):
+            reply = await self.http_client.fetch(api + "p/a/" + path, method="POST", headers=headers,
+                                                 body=json.dumps(body), raise_error=False)
+            return reply.code, json.loads(reply.body)
+        change = dict(section="extruder", values={"pressure_advance": 0.05}, restart=True)
+        m.pending = {"probe": {"z_offset": "1.2"}, "extruder": {"pressure_advance": "0.05"}}
+        seen = (await post("tune", **change))[1]
+        self.assertEqual(seen["lost"], ["probe"])
+        self.assertEqual((await post("tune", **change, action="apply", mark=seen["mark"], lost=[]))[0], 409)
+        self.assertIn("0.04", main.read_text())
+        for fail, state, value in (("Option 'x' is not valid", "rolled_back", "0.04"), (False, "done", "0.05")):
+            m.fail, m.restarts = fail, []
+            job = (await post("tune", **change, action="apply", mark=seen["mark"], lost=["probe"]))[1]["job"]
+            await self.finish(a.jobs.get(job["id"]), state)
+            self.assertEqual(main.read_text(), "[extruder]\npressure_advance: %s\n" % value)
+            self.assertEqual(m.restarts, ["klipper-a"] * (2 if fail else 1))
+        m.probing = True
+        self.assertEqual((await post("gcode", script="G28"))[1]["error"], "manual_probe")
+        self.assertEqual((await post("gcode", script="testz Z=-0.1"))[0], 200)
+        m.probing = False
+        self.assertEqual((await post("gcode", script="G28"))[0], 200)
+
+    @gen_test
     async def test_busy_and_rollback(self):
         await self.connect()
         self.machines[1].printing = "printing"
@@ -1721,6 +1791,193 @@ esac""",
         self.assertEqual(configs.restore(name), ["addons/timelapse.cfg"])
         self.assertEqual(link.resolve(), target.resolve())
         self.assertFalse(dead.is_symlink())
+
+    @gen_test
+    async def test_delete_backups(self):
+        await self.connect()
+        api = self.get_url("/klippantry/api/")
+        reply = await self.http_client.fetch(api + "session", method="POST",
+            headers={"X-Klippantry": "1"}, body=json.dumps(dict(
+                action="setup", code=self.kp.auth.data["setup_code"], password="test-1234")))
+        headers = {"X-Klippantry": "1", "Cookie": reply.headers["Set-Cookie"].split(";")[0]}
+
+        async def delete(names):
+            reply = await self.http_client.fetch(
+                api + "p/a/backups", method="POST", headers=headers, raise_error=False,
+                body=json.dumps(dict(action="delete", names=names)))
+            return reply.code, json.loads(reply.body)
+        configs = self.a.configs
+        kept, gone, needed = (configs.backup("before-install", title=t) for t in ("Demo", "", "Other"))
+        self.assertEqual({b["name"]: b["title"] for b in configs.list_backups()},
+                         {kept: "Demo", gone: "", needed: "Other"})
+        self.assertNotIn(".klippantry-about.json", configs.restore(kept))
+        self.kp.unfinished.write_text(json.dumps([dict(
+            id="1", printer="a", kind="install", title="x", date=1, backup=needed, others=[])]))
+        status, reply = await delete([gone, needed, "../a"])
+        self.assertEqual((status, reply["deleted"]), (200, [gone]))
+        self.assertEqual({b["name"] for b in configs.list_backups()}, {kept, needed})
+        for names, wanted in (([needed], 409), ([gone], 404), (["..", ""], 404), ("x", 400), ([[]], 400)):
+            self.assertEqual((await delete(names))[0], wanted)
+        self.assertTrue((configs.dir / "printer.cfg").exists())
+
+    def test_automatic_backup(self):
+        configs = self.a.configs
+        cfg = configs.dir / "printer.cfg"
+        first = configs.backup_changed()
+        self.assertRegex(first, "-auto$")
+        cfg.write_text(cfg.read_text() + "# x\n")
+        self.assertIsNone(configs.backup_changed(), "not twice a day")
+        day = patch("klippantry.configs.time.time", return_value=time.time() + 90000)
+        with day:
+            second = configs.backup_changed()
+        self.assertRegex(second, "-auto(-2)?$")
+        (configs.dir / "printer-20261224_174215.cfg").write_text("[x]\n")
+        with day:
+            self.assertIsNone(configs.backup_changed(), "nothing new")
+        # Automatic ones never push out those before a change.
+        kept = configs.backup("before-install")
+        with patch("klippantry.configs.KEEP_BACKUPS", 2):
+            for _ in range(3):
+                configs.backup("auto")
+        names = [b["name"] for b in configs.list_backups()]
+        self.assertIn(kept, names)
+        self.assertEqual(len(names), 3)
+
+    def test_restore_stays_inside(self):
+        configs = self.a.configs
+        outside = configs.dir.parent / "outside"
+        (configs.dir / "parts").mkdir()
+        outside.mkdir()
+        (configs.dir / "parts/hot.cfg").write_text("[a]\n")
+        name = configs.backup("manual")
+        (configs.dir / "parts/hot.cfg").unlink()
+        (configs.dir / "parts").rmdir()
+        (configs.dir / "parts").symlink_to(outside)
+        (outside / "hot.cfg").write_text("[other]\n")
+        self.assertEqual(configs.differences(name), [])
+        self.assertEqual(configs.restore(name, "parts/hot.cfg"), [])
+        self.assertEqual((outside / "hot.cfg").read_text(), "[other]\n")
+
+    def test_restore_shows_outside_files(self):
+        """An include that comes back brings its old contents, and the page says so before."""
+        configs = self.a.configs
+        heat, main = configs.dir.parent / "heat.cfg", configs.dir / "printer.cfg"
+        plain = main.read_text()
+        heat.write_text("[h]\nx: 1\n")
+        main.write_text("[include %s]\n" % heat + plain)
+        name = configs.backup("manual")
+        configs.keep_includes(name, [heat])
+        main.write_text(plain)
+        heat.write_text("[h]\nx: 2\n")
+        self.assertEqual([d["file"] for d in configs.differences(name)], sorted(["printer.cfg", str(heat)]))
+        plan = configs.restore_plan(name)
+        heat.write_text("[h]\nx: 3\n")
+        with self.assertRaises(UserError):
+            configs.carry_out(plan)
+        self.assertEqual(main.read_text(), plain, "all or nothing")
+        configs.restore(name)
+        self.assertEqual(heat.read_text(), "[h]\nx: 1\n")
+
+    def test_restore_main_link(self):
+        """The link comes back, and what it shows counts as changed, not as new."""
+        configs = self.a.configs
+        main, real = configs.dir / "printer.cfg", configs.dir.parent / "real.cfg"
+        main.replace(real)
+        main.symlink_to(real)
+        name, text = configs.backup("manual"), real.read_text()
+        main.unlink()
+        real.write_text("[other]\n")
+        plan = configs.restore_plan(name)
+        self.assertEqual([(i["path"].resolve(), i["old"]) for i in plan if i["new"] is not None], [(real.resolve(), b"[other]\n")])
+        configs.carry_out(plan)
+        self.assertTrue(main.is_symlink())
+        self.assertEqual(real.read_text(), text)
+        # The link leads to another one, and that to somebody else's file.
+        other = configs.dir.parent / "other.cfg"
+        other.write_text("[other]\n")
+        real.unlink()
+        real.symlink_to(other)
+        self.assertEqual(configs.restore(name), [])
+        self.assertEqual(configs.unrestored(name), ["printer.cfg"])
+        self.assertEqual(other.read_text(), "[other]\n")
+
+    def test_restore_missing_parts(self):
+        configs = self.a.configs
+        heat, tool, main = configs.dir.parent / "heat.cfg", configs.dir / "parts/tool.cfg", configs.dir / "printer.cfg"
+        tool.parent.mkdir()
+        heat.write_text("[h]\nx: 1\n")
+        tool.write_text("[include %s]\n" % heat)
+        tool.chmod(0o600)
+        main.write_text("[include parts/*.cfg]\n" + main.read_text())
+        name = configs.backup("manual")
+        configs.keep_includes(name, [heat])
+        tool.unlink()
+        heat.write_text("[h]\nx: 2\n")
+        self.assertEqual(sorted(configs.restore(name)), sorted([str(heat), "parts/tool.cfg"]))
+        self.assertEqual(heat.read_text(), "[h]\nx: 1\n")
+        self.assertEqual(tool.stat().st_mode & 0o777, 0o600)
+        self.assertEqual(configs.unrestored(name), [])
+
+    def test_compare_is_quick(self):
+        old = ["# same"] * 30000
+        start = time.time()
+        self.assertEqual([x[0] + x[3] for x in difference(old, old[:9] + ["y"] + old[10:]) if x and x[0] != " "],
+                         ["+y", "-# same"])
+        self.assertLess(time.time() - start, 2)
+
+    @gen_test
+    async def test_restore_with_two_printers(self):
+        await self.connect()
+        api = self.get_url("/klippantry/api/")
+        reply = await self.http_client.fetch(api + "session", method="POST",
+            headers={"X-Klippantry": "1"}, body=json.dumps(dict(
+                action="setup", code=self.kp.auth.data["setup_code"], password="test-1234")))
+        headers = {"X-Klippantry": "1", "Cookie": reply.headers["Set-Cookie"].split(";")[0]}
+        configs = self.a.configs
+        (configs.dir / "extra.cfg").write_text("[x]\n")
+        name = configs.backup("manual")
+        (configs.dir / "extra.cfg").write_text("[y]\n")
+        for body, status in (({"file": ""}, 400), ({"file": "nothing.cfg"}, 400), ({"file": "extra.cfg"}, 200)):
+            reply = await self.http_client.fetch(
+                api + "p/a/backups", method="POST", headers=headers, raise_error=False,
+                body=json.dumps({"action": "restore", "name": name, **body}))
+            self.assertEqual(reply.code, status, reply.body)
+            answer = json.loads(reply.body)
+        self.assertEqual(answer["changed"], ["extra.cfg"])
+        self.assertEqual((configs.backup_dir / answer["safety"] / "extra.cfg").read_text(), "[y]\n")
+
+    def test_compare_backup(self):
+        configs = self.a.configs
+        cfg, other = configs.dir / "printer.cfg", configs.dir / "macros.cfg"
+        cfg.write_text("[printer]\n" + "".join("a%d: 1\n" % i for i in range(20)))
+        other.write_text("[gcode_macro A]\n")
+        name = configs.backup("manual")
+        self.assertEqual(configs.differences(name), [])
+        before = cfg.read_text()
+        cfg.write_text(before.replace("a3: 1", "a3: 2").replace("a17: 1\n", ""))
+        other.unlink()
+        for new in ("mine.cfg", "printer-20261224_174215.cfg"):
+            (configs.dir / new).write_text("[mine]\n")
+        configs.put_klipper("demo", "[demo]")
+        found = {d["file"]: d for d in configs.differences(name)}
+        self.assertEqual({k: d["state"] for k, d in found.items()}, {
+            "printer.cfg": "changed", "macros.cfg": "gone", "mine.cfg": "new",
+            "klippantry/demo.cfg": "ours"})
+        lines = found["printer.cfg"]["lines"]
+        self.assertEqual([x[3] for x in lines if x and x[0] == "-"], ["a3: 1", "a17: 1"])
+        self.assertEqual([x[3] for x in lines if x and x[0] == "+"], ["[include klippantry/*.cfg]", "a3: 2"])
+        self.assertIn(None, lines)
+        self.assertEqual(configs.restore(name, "macros.cfg"), ["macros.cfg"])
+        self.assertNotEqual(cfg.read_text(), before)
+        self.assertTrue((configs.dir / "klippantry/demo.cfg").exists())
+        self.assertEqual(configs.restore(name, "klippantry/demo.cfg"), ["klippantry/demo.cfg"])
+        self.assertEqual(configs.restore(name, "printer.cfg"), ["printer.cfg"])
+        self.assertEqual(cfg.read_text(), before)
+        self.assertEqual([d["file"] for d in configs.differences(name)], ["mine.cfg"])
+        with self.assertRaises(UserError):
+            configs.restore(name, "../printer.cfg")
+        with self.assertRaisesRegex(UserError, "no_such_backup"):
+            configs.differences("../x")
 
     @gen_test
     async def test_own_section_stays(self):

@@ -18,7 +18,7 @@ globalThis.fetch = async (address, options) => {
   return { ok: true, status: 200, json: async () => data };
 };
 
-const { use } = await import('../ui/src/klippantry/live.js');
+const { use, online } = await import('../ui/src/klippantry/live.js');
 const { S, url, set } = await import('../ui/src/klippantry/core.js');
 const open = () => sockets.filter((s) => !s.closed).map((s) => s.address);
 
@@ -42,4 +42,33 @@ assert.equal(saved.length, 1);
 assert.equal(saved[0][1], '/klippantry/api/p/b/settings');
 assert.deepEqual(JSON.parse(saved[0][2]), { owner: 'b', favorites: ['x'] });
 assert.equal(S.settings.owner, 'a');
+
+// Until the other printer is loaded, nobody may take the old one for it.
+sockets.at(-1).readyState = 1;
+assert.equal(online('/printers/a'), true);
+slow = { '/klippantry/api/printers': [40] };
+const change = use('/printers/b');
+await wait(5);
+assert.equal(online('/printers/b'), false);
+assert.equal(online('/printers/a'), false);
+await change;
+sockets.at(-1).readyState = 1;
+assert.equal(online('/printers/b'), true);
+
+// After a broken line what is shown is old until it has been read again.
+S.lost = true;
+slow = { '/klippantry/api/p/b/state': [20] };
+sockets.at(-1).onopen();
+assert.equal(online('/printers/b'), false);
+await wait(40);
+assert.equal(online('/printers/b'), true);
+
+// What comes in while the state is on its way is newer than the state.
+S.lost = true;
+slow = { '/klippantry/api/p/b/state': [20] };
+sockets.at(-1).onopen();
+await wait(5);
+sockets.at(-1).onmessage({ data: JSON.stringify({ type: 'klippy', data: 'startup' }) });
+await wait(40);
+assert.equal(S.klippy, 'startup');
 console.log('Switching printers: ok');

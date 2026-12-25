@@ -1,6 +1,6 @@
 // Workflows: add-ons and calibrations one after the other, ready made or put together here.
 import '../flow.css';
-import { h, go, put, t, ct, icon, button, sureButton, S, setting, set, page, note, ago, prompt } from '../core.js';
+import { h, go, put, t, ct, icon, button, sureButton, S, setting, set, page, note, ago, prompt, update } from '../core.js';
 import { infill } from '../infill.js';
 import { needsOf } from '../hardware.js';
 import { missing, wrongKind } from './calibrate.js';
@@ -58,7 +58,7 @@ function progress(steps) {
 // ---- the list ------------------------------------------------------------------------
 export function flows(ctx) {
   const box = h('div', { class: 'flows' });
-  const draw = () => put(box, all().map((f) => {
+  const draw = () => update(box, all().map((f) => {
     const p = progress(f.steps);
     return h('a', { class: 'panel flow-card', href: `#/flow/${f.id}` },
       h('div', { class: 'row between' }, h('h2', {}, f.title), p.all > 0 && h('span', { class: `tag ${p.done === p.all ? 'good' : ''}` }, t('flow.progress', { done: p.done, all: p.all }))),
@@ -91,6 +91,7 @@ export default function flow(ctx, id) {
   const chain = h('ol', { class: 'flow' });
   const side = h('div', { class: 'stack' });
   const actions = h('div', { class: 'row' });
+  const query = { text: '' };      // typed in the search, kept while steps are added
   const steps = () => all().find((f) => f.id === id)?.steps || [];
   const save = (next) => { set({ flows: own().map((f) => (f.id === id ? { ...f, steps: next } : f)) }); };
 
@@ -127,16 +128,16 @@ export default function flow(ctx, id) {
       return found && { a: x, b: y, reason: found.reason };
     })).filter(Boolean).filter((c, i, l) => l.findIndex((d) => d.a === c.a && d.b === c.b) === i);
 
-    put(actions, edit ? button(t('flow.finish'), () => { edit = false; S.editFlow = null; draw(); }, { kind: 'main' })
+    update(actions, edit ? button(t('flow.finish'), () => { edit = false; S.editFlow = null; draw(); }, { kind: 'main' })
       : mine ? [button(t('ui.edit'), () => { edit = true; draw(); }), sureButton(t('flow.remove'), t('flow.remove_sure', { name: given.title }), () => { set({ flows: own().filter((f) => f.id !== id) }); go('#/flows'); })]
-        : button(t('flow.copy'), () => add(t('flow.copy_of', { name: given.title }), list, given.goal)));
+        : button(t('flow.copy'), () => add(t('flow.copy_of', { name: given.title }), steps(), given.goal)));
 
-    put(chain, list.map((step, i) => {
+    update(chain, list.map((step, i) => {
       const s = p.list.find((x) => x.found.flat().some((y) => names([step]).includes(y.id)));
       if (!s) return null;
       const chosen = taken(step); const many = s.found.length > 1;
       const next = s === p.next;
-      return h('li', { class: `${many ? 'fork' : ''} ${s.done ? 'done' : ''}`, draggable: edit,
+      return h('li', { class: `${many ? 'fork' : ''} ${s.done ? 'done' : ''}`, draggable: edit, 'data-v': edit && `${i} ${JSON.stringify(list)}`,
         ondragstart: (e) => { e.dataTransfer.setData('text/plain', String(i)); e.dataTransfer.effectAllowed = 'move'; },
         ondragover: (e) => { if (edit) { e.preventDefault(); e.currentTarget.classList.add('over'); } },
         ondragleave: (e) => e.currentTarget.classList.remove('over'),
@@ -154,11 +155,11 @@ export default function flow(ctx, id) {
         button(t('installed.remove'), () => save(list.filter((_, n) => n !== i)), { kind: 'small' })));
     }), !list.length && h('li', {}, h('p', { class: 'dim' }, t('flow.empty'))));
 
-    put(side,
+    update(side,
       wrong.length > 0 && note('warn', h('strong', {}, t('flow.order')), h('ul', { class: 'plain' }, wrong.map((r) => h('li', {}, t('flow.before', { first: about(r.first).title, then: about(r.then).title }), ' ', r.reason))),
-        mine && button(t('flow.sort'), () => save(sorted(list)), { kind: 'small' })),
+        mine && button(t('flow.sort'), () => save(sorted(steps())), { kind: 'small' })),
       clash.map((c) => note('bad', h('strong', {}, t('flow.clash', { a: S.catalog[c.a].name, b: S.catalog[c.b].name })), h('p', {}, c.reason))),
-      edit && picker(order, (x) => save([...steps(), x])),
+      edit && picker(order, query, (x) => save([...steps(), x])),
       !edit && h('section', { class: 'panel' }, h('h2', {}, t('flow.why')),
         h('dl', { class: 'flow-why' }, order.map((x) => {
           const why = new Map();
@@ -183,8 +184,8 @@ function sorted(steps) {
   return result;
 }
 
-function picker(used, choose) {
-  const search = h('input', { type: 'search', placeholder: t('flow.search'), 'aria-label': t('flow.search') });
+function picker(used, query, choose) {
+  const search = h('input', { type: 'search', value: query.text, placeholder: t('flow.search'), 'aria-label': t('flow.search') });
   const list = h('div', { class: 'list' });
   const items = [...S.guides.map((g) => about(g.id)), ...Object.keys(S.catalog).filter((id) => !S.guides.some((g) => g.addon === id)).map(about)];
   const draw = () => {
@@ -193,9 +194,9 @@ function picker(used, choose) {
     put(list, found.slice(0, 8).map((x) => h('div', { class: 'row between' }, h('div', { class: 'grow' }, h('strong', {}, x.title), h('br'), h('small', {}, S.catalog[x.addon]?.name || t('nav.calibrate'))),
       button(t('flow.add'), () => choose(x.id), { kind: 'small' }))), found.length > 8 && h('small', {}, t('rel.more', { n: found.length - 8 })));
   };
-  search.addEventListener('input', draw);
+  search.addEventListener('input', () => { query.text = search.value; draw(); });
   draw();
-  return h('section', { class: 'panel' }, h('h2', {}, t('flow.add_step')), search, list);
+  return h('section', { class: 'panel', 'data-v': used.join() }, h('h2', {}, t('flow.add_step')), search, list);
 }
 
 // On a calibration's page: where it stands in the workflow you came from.

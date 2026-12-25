@@ -1,0 +1,360 @@
+[
+ {
+  "id": "emergency",
+  "pattern": "Shutdown due to M112 command|M112\\b",
+  "title": "Emergency stop (M112)",
+  "meaning": "An M112 command stopped the printer.",
+  "checks": [
+   "Check the console for the command.",
+   "Check any macro that sends M112."
+  ]
+ },
+ {
+  "id": "requested",
+  "pattern": "Shutdown due to (?:webhooks request|kill button!)",
+  "title": "Emergency stop requested",
+  "meaning": "The API or kill button stopped the printer.",
+  "checks": [
+   "Check the client history and button wiring."
+  ]
+ },
+ {
+  "id": "timer",
+  "pattern": "Timer too close",
+  "title": "Timer too close",
+  "meaning": "The board received work too close to its deadline.",
+  "checks": [
+   "Check host load, temperature and power at the stop.",
+   "Check link retries and disk errors."
+  ]
+ },
+ {
+  "id": "missed",
+  "pattern": "Missed scheduling of next ",
+  "title": "Missed scheduling",
+  "meaning": "The next scheduled update did not arrive in time.",
+  "checks": [
+   "Check the board link for retries and disconnects.",
+   "Check host load and power."
+  ]
+ },
+ {
+  "id": "lost",
+  "pattern": "Lost communication with MCU",
+  "title": "MCU connection lost",
+  "meaning": "The host stopped receiving replies from the board.",
+  "checks": [
+   "Check board power and connectors.",
+   "Check USB resets or CAN errors on the host."
+  ]
+ },
+ {
+  "id": "rescheduled",
+  "pattern": "Rescheduled timer in the past",
+  "title": "Timer rescheduled in the past",
+  "meaning": "The board could not meet a timing deadline.",
+  "checks": [
+   "Check peak step rates and microsteps.",
+   "Compare task load at lower speed."
+  ],
+  "link": "https://www.klipper3d.org/Benchmarks.html"
+ },
+ {
+  "id": "no_step",
+  "pattern": "No next step",
+  "title": "No next step",
+  "meaning": "The step queue ran out of scheduled steps.",
+  "checks": [
+   "Check link interruptions and host stalls.",
+   "Compare step rates at lower speed."
+  ]
+ },
+ {
+  "id": "stepper",
+  "pattern": "Stepper too far in past",
+  "title": "Stepper timing overrun",
+  "meaning": "A step was already overdue when scheduled.",
+  "checks": [
+   "Check speed, rotation distance and microsteps.",
+   "Compare peak load across boards."
+  ],
+  "link": "https://www.klipper3d.org/Benchmarks.html"
+ },
+ {
+  "id": "adc",
+  "pattern": "ADC out of range|Sensor '[^']+' temperature .+ not in range",
+  "title": "Sensor reading outside limits",
+  "meaning": "An analog input crossed its configured limits. A thermistor may be open or shorted.",
+  "checks": [
+   "Check the last temperatures against min_temp and max_temp.",
+   "With power off, check the sensor, connector and cable."
+  ],
+  "link": "https://www.klipper3d.org/Config_checks.html#verify-temperature"
+ },
+ {
+  "id": "heater",
+  "pattern": "Heater .+ not heating at expected rate",
+  "title": "Heater not keeping up",
+  "meaning": "The temperature rise failed the verify_heater check.",
+  "checks": [
+   "With power off, inspect heater terminals and sensor seating.",
+   "Check heater voltage, fan airflow and the temperature trace."
+  ],
+  "link": "https://www.klipper3d.org/Config_Reference.html#verify_heater"
+ },
+ {
+  "id": "spi",
+  "pattern": "MAX(?:31855|31856|31865|6675) *(?::|RTD|Overvoltage|Unspecified)",
+  "title": "Temperature interface fault",
+  "meaning": "The thermocouple or RTD interface reported a fault.",
+  "checks": [
+   "Check the sensor leads for opens and shorts.",
+   "Verify sensor type and SPI wiring."
+  ]
+ },
+ {
+  "id": "i2c",
+  "pattern": "MCU '[^']+' I2C request to addr \\d+ reports error",
+  "title": "I2C transfer failed",
+  "meaning": "The board reported a bus error for this address.",
+  "checks": [
+   "Verify the bus and device address.",
+   "Check pull-ups, power and cable length."
+  ]
+ },
+ {
+  "id": "sensor",
+  "pattern": "\\w+ temperature [-.\\d]+ outside range of",
+  "title": "Temperature outside limits",
+  "meaning": "A digital temperature sensor crossed its configured range.",
+  "checks": [
+   "Check the sensor reading against ambient temperature.",
+   "Verify wiring and configured limits."
+  ]
+ },
+ {
+  "id": "tmc",
+  "pattern": "TMC '[^']+' reports error:",
+  "title": "Stepper driver fault",
+  "meaning": "The driver reported a fault in its status register.",
+  "checks": [
+   "Check the flags and motor wiring with power off.",
+   "Check supply voltage, driver cooling and run_current."
+  ],
+  "link": "https://www.klipper3d.org/TMC_Drivers.html"
+ },
+ {
+  "id": "uart",
+  "pattern": "Unable to (?:read|write) tmc uart",
+  "title": "Driver UART failed",
+  "meaning": "Klipper could not access a driver register.",
+  "checks": [
+   "Check motor power and UART jumpers.",
+   "Verify uart_pin, tx_pin and the driver address."
+  ],
+  "link": "https://www.klipper3d.org/TMC_Drivers.html"
+ },
+ {
+  "id": "bounds",
+  "pattern": "Move out of range",
+  "title": "Move outside travel",
+  "meaning": "The requested position exceeds an axis limit.",
+  "checks": [
+   "Compare the coordinates with position_min and position_max.",
+   "Check offsets, parking moves and slicer bed size."
+  ]
+ },
+ {
+  "id": "home",
+  "pattern": "Must home axis first",
+  "title": "Axis not homed",
+  "meaning": "Klipper rejected a move without a known axis position.",
+  "checks": [
+   "Check G28 placement and any earlier homing failure.",
+   "Check for motor disable during a pause."
+  ]
+ },
+ {
+  "id": "trigger",
+  "pattern": "No trigger on .+ after full movement",
+  "title": "No endstop trigger",
+  "meaning": "The homing or probing move ended without a signal.",
+  "checks": [
+   "Check QUERY_ENDSTOPS or QUERY_PROBE by hand.",
+   "Verify homing direction and travel limits."
+  ],
+  "link": "https://www.klipper3d.org/Config_checks.html#verify-endstops"
+ },
+ {
+  "id": "probe",
+  "pattern": "Probe triggered prior to movement",
+  "title": "Probe already triggered",
+  "meaning": "The probe signalled contact before the move.",
+  "checks": [
+   "Check QUERY_PROBE with the probe clear.",
+   "Check deployment, polarity and starting height."
+  ],
+  "link": "https://www.klipper3d.org/Probe_Calibrate.html"
+ },
+ {
+  "id": "retract",
+  "pattern": "Endstop .+ still triggered after retract",
+  "title": "Endstop did not release",
+  "meaning": "The switch stayed active after the first homing pass.",
+  "checks": [
+   "Check switch travel and QUERY_ENDSTOPS.",
+   "Check homing_retract_dist and mechanical binding."
+  ]
+ },
+ {
+  "id": "protocol",
+  "pattern": "(?:MCU )?Protocol error|Command format mismatch:",
+  "title": "MCU protocol mismatch",
+  "meaning": "Host and board disagree on the command format.",
+  "checks": [
+   "Compare host and board builds.",
+   "Build and flash affected boards from the host checkout."
+  ]
+ },
+ {
+  "id": "can",
+  "pattern": "Unable to open CAN port",
+  "title": "CAN port unavailable",
+  "meaning": "The host could not open the CAN interface.",
+  "checks": [
+   "Check interface name, state and bitrate.",
+   "Check adapter power and host logs."
+  ],
+  "link": "https://www.klipper3d.org/CANBUS_Troubleshooting.html"
+ },
+ {
+  "id": "serial",
+  "pattern": "Unable to open (?:serial )?port",
+  "title": "Serial port unavailable",
+  "meaning": "The host could not open the configured device.",
+  "checks": [
+   "Compare serial with /dev/serial/by-id/.",
+   "Check permissions and other processes using the port."
+  ]
+ },
+ {
+  "id": "connect",
+  "pattern": "Unable to connect|MCU error during connect|Failed automated reset of MCU",
+  "title": "Board connection failed",
+  "meaning": "Klipper could not finish connecting to a board.",
+  "checks": [
+   "Verify board power, serial path or canbus_uuid.",
+   "Check the port errors before the traceback."
+  ]
+ },
+ {
+  "id": "include",
+  "pattern": "Include file .+ does not exist",
+  "title": "Missing include",
+  "meaning": "A required configuration file was not found.",
+  "checks": [
+   "Check the path relative to the file containing the include.",
+   "Check spelling and case."
+  ]
+ },
+ {
+  "id": "option",
+  "pattern": "Option .+ is not valid in section",
+  "title": "Unknown option",
+  "meaning": "The running module does not accept this option.",
+  "checks": [
+   "Check spelling and the section header.",
+   "Check the module version and configuration changes."
+  ],
+  "link": "https://www.klipper3d.org/Config_Changes.html"
+ },
+ {
+  "id": "section",
+  "pattern": "Section .+ is not a valid config section",
+  "title": "Unknown section",
+  "meaning": "Klipper could not load a module for this section.",
+  "checks": [
+   "Check the section name.",
+   "Check that the extra is installed for this Klipper instance."
+  ]
+ },
+ {
+  "id": "pin",
+  "pattern": "pin .+ used multiple times in config",
+  "title": "Pin assigned twice",
+  "meaning": "Two settings claim the same pin.",
+  "checks": [
+   "Check aliases and included files.",
+   "Compare both assignments with the board pinout."
+  ]
+ },
+ {
+  "id": "cold",
+  "pattern": "Extrude below minimum temp",
+  "title": "Cold extrusion blocked",
+  "meaning": "The nozzle was below min_extrude_temp.",
+  "checks": [
+   "Check M109 before extrusion.",
+   "Check whether a pause turned off the heater."
+  ]
+ },
+ {
+  "id": "extrusion",
+  "pattern": "Move exceeds maximum extrusion",
+  "title": "Extrusion limit exceeded",
+  "meaning": "The requested extrusion per distance exceeded max_extrude_cross_section.",
+  "checks": [
+   "Check M82, M83 and G92 E0 in macros.",
+   "Verify nozzle and filament diameters."
+  ]
+ },
+ {
+  "id": "idle",
+  "pattern": "idle timeout gcode execution",
+  "title": "Idle script failed",
+  "meaning": "A command in idle_timeout failed.",
+  "checks": [
+   "Check idle_timeout gcode and the preceding error.",
+   "Check which moves run after motors switch off."
+  ]
+ },
+ {
+  "id": "resume",
+  "pattern": "Print is not paused, resume aborted",
+  "title": "Resume refused",
+  "meaning": "The pause state had already cleared.",
+  "checks": [
+   "Check PAUSE, CLEAR_PAUSE and RESUME order.",
+   "Check for a cancellation or restart."
+  ]
+ },
+ {
+  "id": "internal",
+  "pattern": "Unhandled exception|Internal error",
+  "title": "Internal Klipper error",
+  "meaning": "A Python exception interrupted Klipper.",
+  "checks": [
+   "Check the last frame and exception in the traceback.",
+   "Compare recent changes to Klipper and its extras."
+  ]
+ },
+ {
+  "id": "config",
+  "pattern": "Config error|(?:configparser\\.\\w+|pins\\.error):",
+  "title": "Configuration error",
+  "meaning": "Klipper could not load the configuration.",
+  "checks": [
+   "Check the option, section and line in the traceback.",
+   "Check the named file and line."
+  ]
+ },
+ {
+  "id": "shutdown",
+  "pattern": "Transition to shutdown state|MCU '[^']+' shutdown:",
+  "title": "Klipper shutdown",
+  "meaning": "Klipper stopped the printer. The log gives no matching diagnosis.",
+  "checks": [
+   "Check the lines before shutdown and the board messages."
+  ]
+ }
+]

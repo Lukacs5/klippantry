@@ -13,7 +13,7 @@ import { mount } from '@/klippantry'
 export default class PageKlippantry extends Mixins(BaseMixin) {
     @Ref('view') readonly view!: HTMLDivElement
 
-    end: (() => void) | null = null
+    end: ((next?: boolean) => void) | null = null
 
     get language(): string {
         return this.$store.state.gui.general.language
@@ -35,7 +35,7 @@ export default class PageKlippantry extends Mixins(BaseMixin) {
     @Watch('language')
     @Watch('printerPath')
     show() {
-        this.end?.()
+        this.end?.(true)
         const { kind, id } = this.$route.params
         this.end = mount(this.view, {
             view: this.$route.name ?? '',
@@ -46,8 +46,8 @@ export default class PageKlippantry extends Mixins(BaseMixin) {
             go: (path) => {
                 if (path !== this.$route.fullPath) this.$router.push(path)
             },
+            shown: () => window.scrollTo(0, 0),
         })
-        window.scrollTo(0, 0)
     }
 }
 </script>

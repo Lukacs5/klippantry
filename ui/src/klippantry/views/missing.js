@@ -21,14 +21,21 @@ export function restart(m) {
   if (ours(data, 'back').some((b) => occurrence(b) === occurrence(m))) api('restart', {}).catch(showError);
 }
 
+// Buttons act on these very objects: rows are drawn again when one of them was replaced.
+const born = new WeakMap(); let count = 0;
+export function mark(data, item) {
+  if (!born.has(data)) born.set(data, ++count);
+  return `${born.get(data)} ${JSON.stringify(item) ?? ''}`;
+}
+
 export function deviceRows(data, review) {
   const locked = printing(data) || running(data);
   return [
-    ours(data, 'missing').map((m) => h('div', { class: 'row between' }, message(m),
+    ours(data, 'missing').map((m) => h('div', { class: 'row between', 'data-v': mark(data, m) }, message(m),
       !locked && button(t('ui.look'), () => review(m), { kind: 'small' }))),
-    ours(data, 'back').map((m) => h('div', { class: 'row between' }, t('boards.back', m),
+    ours(data, 'back').map((m) => h('div', { class: 'row between', 'data-v': mark(data, m) }, t('boards.back', m),
       !locked && S.klippy !== 'ready' && button(t('boards.restart'), () => restart(m), { kind: 'small' }))),
-    ours(data, 'off').map((m) => h('div', { class: 'row between' },
+    ours(data, 'off').map((m) => h('div', { class: 'row between', 'data-v': mark(data, m) },
       h('div', { class: 'stack tight' }, commented(m) ? [h('strong', {}, m.name), t('boards.known', { file: file(m) })]
         : [m.connected && h('strong', {}, t('boards.back', m)), t('boards.offline', m)], h('code', {}, m.path)),
       !locked && m.connected && button(t('boards.on'), () => review(m, 'on'), { kind: 'small' }))),

@@ -6,6 +6,33 @@ import tempfile
 import unittest
 from pathlib import Path
 
+from klippantry import weblink
+
+MAINSAIL = """# server { listen 80; }
+server {
+    listen 80 default_server;
+    listen [::]:80 default_server;
+    # location /none {
+    location / { try_files $uri $uri/ /index.html; }
+    location /websocket { proxy_pass http://apiserver/websocket; }
+}
+"""
+
+
+class ShortAddress(unittest.TestCase):
+    def test_only_printer_sites_on_port_80(self):
+        text = weblink.linked(MAINSAIL, "http", 7177)
+        self.assertEqual(text.count(weblink.MARK), 1)
+        self.assertIn("server {\n    location ~ ^/klippantry/?$ {", text)
+        self.assertEqual(weblink.linked(text, "http", 7177), text)
+        self.assertIn("https://$host:8181/", weblink.linked(text, "https", 8181))
+        self.assertEqual(weblink.without(text), MAINSAIL)
+        for other in (MAINSAIL.replace(":80 ", ":8080 ").replace(" 80 ", " 81 "),
+                      MAINSAIL.replace("/websocket {", "/blog {")):
+            self.assertEqual(weblink.linked(other, "http", 7177), other)
+        both = MAINSAIL.replace(" default_server", "") + MAINSAIL.replace("80", "81")
+        self.assertEqual(weblink.linked(both, "http", 7177).count(weblink.MARK), 1)
+
 
 class Installer(unittest.TestCase):
     def setUp(self):
@@ -75,7 +102,10 @@ esac
         return result.stdout
 
     def test_install_again_and_uninstall(self):
-        other = self.site.parent / "mainsail"
+        mainsail = self.home / "etc/nginx/mainsail"
+        mainsail.write_text(MAINSAIL)
+        (self.site.parent / "mainsail").symlink_to(mainsail)
+        other = self.site.parent / "blog"
         other.write_text("unchanged")
         self.assertIn("keep-me", self.script("install.sh", "--yes", "--port", "8181", "--no-terminal"))
         self.assertIn("listen 8181;", self.site.read_text())
@@ -98,7 +128,10 @@ esac
         menu = self.home / "voron_data/config/.theme/navi.json"
         entry, = json.loads(menu.read_text())
         self.assertEqual(entry["href"], "http://10.0.0.9:8181")
+        self.assertIn("return 302 http://$host:8181/;", mainsail.read_text())
         self.script("uninstall.sh")
+        self.assertEqual(mainsail.read_text(), MAINSAIL)
+        self.assertTrue((self.site.parent / "mainsail").is_symlink())
         self.assertFalse(self.site.exists())
         self.assertFalse(self.unit.exists())
         self.assertFalse(menu.exists())

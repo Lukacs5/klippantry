@@ -1,5 +1,5 @@
 // Cartographer, BTT Eddy and Beacon on one page: software, wiring, configuration, calibration.
-import { h, put, go, t, url, icon, button, S, page, note, api, confirm, gcode, isBusy, hasSection, showError, errorText, toast } from '../core.js';
+import { h, go, t, url, icon, button, S, page, note, api, confirm, gcode, isBusy, hasSection, showError, errorText, toast, update } from '../core.js';
 import { alphaTag, setupLink } from '../probes.js';
 import { setupBoard } from './boards.js';
 
@@ -95,7 +95,7 @@ export default async function probe(ctx, wish) {
   // ---- 3: place --------------------------------------------------------------------------
   // Left empty, the value is worked out from offsets and axis limits.
   const area = (key) => field(key, t(`probe.${key}`), { placeholder: form.auto?.[key] ? pair(form.auto[key]) : t('probe.auto') });
-  const places = () => [h('div', { class: 'tiles', style: { '--tile': '150px' } },
+  const places = () => [h('div', { class: 'tiles', style: { 'grid-template-columns': 'repeat(auto-fit, minmax(min(100%, 150px), 1fr))', 'row-gap': 'var(--gap)' } },
     field('x_offset', t('probe.x_offset'), { inputmode: 'decimal' }), field('y_offset', t('probe.y_offset'), { inputmode: 'decimal' })),
   h('small', {}, t('probe.offset_hint')),
   h('details', { open: form.custom, ontoggle: (e) => { form.custom = e.target.open; } }, h('summary', {}, t('probe.area')),
@@ -132,7 +132,7 @@ export default async function probe(ctx, wish) {
       preview = { ...result, undo };
       if (!undo) { form.auto = result.values; form.custom ||= result.problems.some((p) => ['home', 'mesh'].includes(p.code)); }
     } catch (err) { failed = err; preview = null; } finally { pending = false; }
-    if (ctx.alive() && !form.sent) { put(place, places()); drawConfig(); }
+    if (ctx.alive() && !form.sent) { update(place, places()); drawConfig(); }
   }
   const reason = (err) => {
     if (err.code === 'probe_value') err.info.name = t(`probe.${{ canbus_uuid: 'address', canbus_interface: 'address' }[err.info.name] || err.info.name}`);
@@ -161,6 +161,7 @@ export default async function probe(ctx, wish) {
 
   // ---- 5: calibration ----------------------------------------------------------------------
   const log = h('div', { class: 'console', role: 'log' });
+  const answers = h('section', { class: 'panel', hidden: true }, h('h2', {}, t('calibrate.console')), log);
   let running = null;
   let before = false;     // was something waiting to be saved already?
   let active = null;      // the step that was started last
@@ -168,6 +169,7 @@ export default async function probe(ctx, wish) {
     const text = t(step.save ? 'calibrate.question_save' : step.contact ? 'probe.question_contact' : step.moves ? 'calibrate.question' : 'probe.question', { code: script.replace(/\n/g, ' · ') });
     if (!await confirm(text, { yes: t('ui.run'), danger: step.contact })) return;
     delete ran[step.id];
+    answers.hidden = false;
     log.append(h('div', {}, `> ${script}`));
     running = { id: step.id, script }; active = step.id; before = !!S.status.configfile?.save_config_pending;
     drawSteps();
@@ -209,22 +211,22 @@ export default async function probe(ctx, wish) {
 
   const first = h('div', { class: 'stack' }); const plug = h('div', { class: 'stack' }); const place = h('div', { class: 'stack' });
   const config = h('div', { class: 'stack' }); const calibration = h('section', { class: 'panel' }); const facts = h('section', { class: 'panel' });
-  function drawConfig() { put(config, configuration()); }
+  function drawConfig() { update(config, configuration()); }
   function drawSteps() {
     const mine = d.setup && d.setup.solution === form.solution && d.setup.sensor === form.sensor;
-    put(calibration, h('h2', {}, t('probe.calibrate')), mine && d.stale ? note('warn', t('probe.edited')) : mine
+    update(calibration, h('h2', {}, t('probe.calibrate')), mine && d.stale ? note('warn', t('probe.edited')) : mine
       ? [S.klippy !== 'ready' && note('warn', t('probe.not_ready')), h('p', {}, t('probe.order')), h('ol', { class: 'steps' }, steps()), note('', d.solutions[d.setup.solution].after)]
       : h('p', { class: 'dim' }, t('probe.apply_first')));
   }
   function draw() {
-    put(first, software()); put(plug, connection()); put(place, places()); drawConfig(); drawSteps();
-    put(facts, h('h2', {}, t('probe.now')), h('ul', { class: 'plain' }, d.probes.length ? d.probes.map((p) => h('li', {}, h('code', {}, `[${p.section}]`), h('small', {}, ` ${p.file}`))) : h('li', { class: 'dim' }, t('ui.nothing'))));
+    update(first, software()); update(plug, connection()); update(place, places()); drawConfig(); drawSteps();
+    update(facts, h('h2', {}, t('probe.now')), h('ul', { class: 'plain' }, d.probes.length ? d.probes.map((p) => h('li', {}, h('code', {}, `[${p.section}]`), h('small', {}, ` ${p.file}`))) : h('li', { class: 'dim' }, t('ui.nothing'))));
   }
   async function reload() {
     if (!ctx.alive()) return;
     try { const now = await api('probe'); if (ctx.alive() && S.klippy === 'ready') { d = now; fresh = true; draw(); } } catch { if (ctx.alive() && S.klippy === 'ready') setTimeout(reload, 3000); }
   }
-  ctx.on('gcode', (line) => { if (/^(B|T\d*):/.test(line)) return; log.append(h('div', { class: line.startsWith('!!') ? 'err' : '' }, line.replace(/^\/\/ /gm, ''))); log.scrollTop = log.scrollHeight; });
+  ctx.on('gcode', (line) => { if (/^(B|T\d*):/.test(line)) return; answers.hidden = false; log.append(h('div', { class: line.startsWith('!!') ? 'err' : '' }, line.replace(/^\/\/ /gm, ''))); log.scrollTop = log.scrollHeight; });
   ctx.on('gcode_done', (e) => {
     if (!running || e.script !== running.script) return;
     const { id } = running; running = null;
@@ -246,7 +248,10 @@ export default async function probe(ctx, wish) {
     if (now !== look) { look = now; drawSteps(); }
   });
   let seen = '';
-  ctx.on('boardState', () => { const now = found().map((b) => b.key).join(); if (now !== seen && !sensor().ask) { seen = now; if (!plug.contains(document.activeElement)) put(plug, connection()); } });
+  ctx.on('boardState', () => { const now = found().map((b) => b.key).join(); if (now !== seen && !sensor().ask) { seen = now; if (!plug.contains(document.activeElement)) update(plug, connection()); } });
+  let job = null;
+  const jobs = () => { const now = S.jobs.some((j) => j.state === 'running'); if (now !== job) { job = now; draw(); } };
+  ctx.on('job', jobs); ctx.on('refreshed', jobs);
   draw();
   const part = (key, box) => h('li', {}, h('div', { class: 'stack' }, h('h2', {}, t(key)), box));
   return page(t('probe.title'), null, [alphaTag(), h('a', { class: 'btn', href: '#/calibrate' }, icon('left', 16), t('calibrate.all'))],
@@ -254,5 +259,5 @@ export default async function probe(ctx, wish) {
     h('div', { class: 'split' }, h('div', { class: 'stack' },
       h('section', { class: 'panel' }, h('ol', { class: 'steps' }, part('probe.step_software', first), part('probe.step_connection', plug), part('probe.step_place', place), part('probe.step_config', config))),
       calibration),
-    h('div', { class: 'stack' }, facts, h('section', { class: 'panel' }, h('h2', {}, t('calibrate.console')), log))));
+    h('div', { class: 'stack' }, facts, answers)));
 }

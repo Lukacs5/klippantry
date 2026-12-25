@@ -1,7 +1,6 @@
 // One USB list for the whole host. A configuration belongs to the selected printer.
-import { h, put, t, ct, on, api, url, S, go, button, sureButton, note, errorText, showError, copyText,
-  isBusy, loadLanguage, setRouter, date, toast, emit } from '../core.js';
-import { commented, deviceRows, occurrence, ours, printing, recovery, restart, running } from './missing.js';
+import { h, put, t, ct, on, api, url, S, sameprinter, go, button, sureButton, note, errorText, showError, copyText, isBusy, loadLanguage, setRouter, date, toast, emit, update } from '../core.js';
+import { commented, deviceRows, occurrence, ours, printing, recovery, restart, running, mark } from './missing.js';
 import { use, watchBoards } from '../live.js';
 import { updateOf } from '../updates.js';
 import { boardPicture, buttonSteps } from '../boardpic.js';
@@ -77,32 +76,35 @@ export function review(m, action) {
 }
 
 // The adapter, its network and who is on it. Shown in the panel and when an adapter is plugged in.
+let canSpeed = null; let speedFor = () => false;        // chosen for this printer, also after the next redraw
 function canNetwork(data, redraw, leave, pick) {
   const adapters = data.items.filter((b) => b.state === 'can');
   const down = data.can.filter((i) => !i.up);
   const locked = data.busy || isBusy() || running(data);
   const setUp = (missing) => {
-    let speed = data.speeds[0];
+    let speed = speedFor() && data.speeds.includes(canSpeed) ? canSpeed : data.speeds[0];
     const line = h('code', {});
     const command = () => `sudo ${data.setup} ${speed}`;
     const show = () => { line.textContent = command(); };
     show();
     return h('div', { class: 'stack tight' }, note('', t(missing ? 'can.no_network' : 'can.is_down')),
       h('label', { class: 'field' }, h('span', {}, t('can.speed')), h('select', { onchange: (e) => {
-        speed = data.speeds[e.target.selectedIndex];
+        speed = canSpeed = data.speeds[e.target.selectedIndex]; speedFor = sameprinter();
         show();
-      } }, data.speeds.map((v) => h('option', {}, kbit(v))))),
+      } }, data.speeds.map((v) => h('option', { selected: v === speed }, kbit(v))))),
       h('small', {}, t('can.same_speed')), line,
       h('div', { class: 'row' }, button(t('boards.copy'), () => copyText(command())),
         S.terminal && button(t('nav.terminal'), () => { leave?.(); go('#/terminal'); })));
   };
   const search = async (event, name) => {
-    const it = event.currentTarget;
+    const it = event.currentTarget; const still = sameprinter();
     it.disabled = true;
     const before = it.textContent;
     it.textContent = t('can.searching');
     try {
-      Object.assign(data, await api('boards/search', { interface: name }));
+      const answer = await api('boards/search', { interface: name });
+      if (!still()) return;
+      Object.assign(data, answer);
       S.boards = data;
       emit('boardState');
       const found = data.items.filter((b) => onCan(b) && b.interface === name && !b.used_by.length).length;
@@ -128,7 +130,7 @@ export function boardAttention() {
   if (!data) return [];
   return [deviceRows(data, review), data.items.filter((b) => skipped(b.key) && !b.configured
     && !b.ignored && !b.device?.quiet && !data.off.some((m) => b.path?.endsWith(m.path))).map((b) =>
-    button(t('boards.not_setup', { name: label(b) }), () => open(data, b), { kind: 'small', disabled: data.busy || running(data) }))];
+    button(t('boards.not_setup', { name: label(b) }), () => open(data, b), { kind: 'small', disabled: data.busy || running(data), v: mark(data, b) }))];
 }
 
 // Mounted beside the other dialogs in App.vue, including on Mainsail pages.
@@ -229,32 +231,31 @@ export function boardPanel(ctx) {
   }
   function draw() {
     const data = S.boards;
-    if (!data) { put(panel, h('h2', {}, t('boards.title'))); return; }
+    if (!data) { update(panel, h('h2', {}, t('boards.title'))); return; }
     const disabled = data.busy || isBusy() || running(data);
     const items = data.items.filter((b) => !b.ignored);
-    const expanded = !!panel.querySelector('details')?.open;
     const offButton = (m) => button(t('boards.off'), () => review(m, 'off'), { disabled: printing(data) || running(data), kind: 'small' });
     const change = (m) => switchable(data, m) && button(t('can.change'), () => open(data, null, null, m), { kind: 'small', disabled });
-    put(panel, h('header', {}, h('h2', {}, t('boards.title')),
+    update(panel, h('header', { 'data-v': mark(data) }, h('h2', {}, t('boards.title')),
       button(t('boards.add'), () => open(data), { disabled, kind: 'small' })),
     data.busy && !isBusy() && !data.printing.length && note('', t('boards.silent')),
     h('div', { class: 'list' }, deviceRows(data, review),
       !items.length && h('p', { class: 'dim' }, t('boards.none')),
-      items.map((b) => h('div', { class: 'row between' },
+      items.map((b) => h('div', { class: 'row between', 'data-v': mark(data, b) },
         h('div', { class: 'stack tight grow' }, h('strong', {}, label(b)), h('code', {}, identity(b)),
           h('small', {}, !onCan(b) && (b.detected || t(`boards.state_${b.state}`)), b.used_by.length > 0 && ' · ' + t('boards.used', { names: b.used_by.join(', ') }))),
         available(b) && !data.off.some((m) => (b.uuid || b.path)?.endsWith(m.path)) && button(t('boards.setup'), () => open(data, b), { disabled, kind: 'small' }))),
       ours(data, 'managed').filter((m) => !printing(data) || !ours(data, 'missing').some((d) => d.file === m.file))
-        .map((m) => h('div', { class: 'row between' }, h('div', { class: 'stack tight grow' },
+        .map((m) => h('div', { class: 'row between', 'data-v': mark(data, m) }, h('div', { class: 'stack tight grow' },
         h('strong', {}, '[' + m.section + ']'), h('code', {}, m.path)),
       change(m), ours(data, 'used').some((u) => same(u, m)) && offButton(m), button(t('boards.remove'), () => review(m, 'remove'), { disabled: printing(data) || running(data), kind: 'small' }))),
-      ours(data, 'used').filter((m) => !ours(data, 'managed').some((o) => same(o, m))).map((m) => h('div', { class: 'row between' }, h('div', { class: 'stack tight grow' },
+      ours(data, 'used').filter((m) => !ours(data, 'managed').some((o) => same(o, m))).map((m) => h('div', { class: 'row between', 'data-v': mark(data, m) }, h('div', { class: 'stack tight grow' },
         h('strong', {}, '[' + m.section + ']'), h('small', {}, t('boards.before_unplug'))),
       change(m), offButton(m)))),
-    (data.can.length > 0 || data.items.some((b) => b.state === 'can')) && h('div', { class: 'list' },
+    (data.can.length > 0 || data.items.some((b) => b.state === 'can')) && h('div', { class: 'list', 'data-v': mark(data, [data.can, data.speeds, data.setup]) },
       h('h3', {}, t('can.title')), canNetwork(data)),
-    data.ignored.length > 0 && h('details', { open: expanded }, h('summary', {}, t('boards.ignored', { n: data.ignored.length })),
-      data.ignored.map((b) => h('div', { class: 'row between' }, h('div', { class: 'stack tight' },
+    data.ignored.length > 0 && h('details', { 'data-id': 'ignored' }, h('summary', {}, t('boards.ignored', { n: data.ignored.length })),
+      data.ignored.map((b) => h('div', { class: 'row between', 'data-v': b.key }, h('div', { class: 'stack tight' },
         b.name, h('small', {}, b.key, b.date && ' · ' + date(b.date))),
       button(t('boards.unignore'), () => unignore(b.key), { kind: 'small' })))));
   }

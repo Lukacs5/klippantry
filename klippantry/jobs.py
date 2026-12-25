@@ -16,6 +16,7 @@ from .catalog import (dependents, has_blanks, make_plan, repo_name,
                       wanted_name)
 from .configs import sections
 from .moonraker import MoonrakerError
+from .newer import checkout, update_entry
 from .pages import menu
 from .ptys import Pty, Stream, foreground_read, question
 from .util import UserError, expand, read_json, write_json, write_text
@@ -43,6 +44,13 @@ def unfinished(server):
             if isinstance(r, dict) and all(isinstance(r.get(k), str) for k in texts)
             and isinstance(r.get("date"), (int, float)) and isinstance(r.get("others"), list)
             and all(isinstance(o, list) and len(o) == 2 for o in r["others"])]
+
+
+def put_back(path, real, text):
+    if path.resolve() != real:
+        return                      # a link somebody has turned elsewhere since
+    if not path.exists() or path.read_bytes().decode("utf-8", "surrogateescape") != text:
+        write_text(path, text, errors="surrogateescape")
 
 
 def condition(state, message):
@@ -73,11 +81,12 @@ class Job:
         self.interrupted = False    # we were stopped in the middle of it
         self.undone = False         # every file is back as it was
         self.connects = None        # the controller that gets a new address
+        self.check = None           # asked after the restarts; raises if it did not work
 
     @property
     def nothing_written(self):
         """These set `backup` right before their first write; until then there is nothing to undo."""
-        return not self.backup and (self.recovery or self.kind == "probe_config")
+        return not self.backup and (self.recovery or self.kind in ("probe_config", "settings"))
 
     def say(self, text, color="36"):
         self.stream.feed(("\x1b[%sm%s\x1b[0m\r\n"
@@ -484,7 +493,7 @@ class Jobs:
                 job.message = "\n".join(filter(None, (job.message, warning)))
                 job.say(warning, "33")
                 return
-            if (job.kind in ("board_config", "probe_config") and job.outcome != "rolled_back"
+            if (job.kind in ("board_config", "probe_config", "settings") and job.outcome != "rolled_back"
                     or condition(state, message) != job.before.get(printer)):
                 raise JobFailed("%s: %s" % (printer.name, message or state))
             job.message = "%s: %s" % (printer.name, message or state)
@@ -508,7 +517,7 @@ class Jobs:
                 if state != "ready":
                     job.before[printer] = condition(state, message)
         await self._check_idle(targets)
-        backup = app.configs.backup("before-" + job.kind)
+        backup = app.configs.backup("before-" + job.kind, title=job.title)
         job.say("Config backup: %s" % backup)
         # A power cut may end us before the undo. Then the next start says so.
         self._record(job, app, backup)
@@ -545,6 +554,10 @@ class Jobs:
                      app.configs.folder / "_base.conf"):
             if not os.path.lexists(path):
                 undo.append(lambda p=path: p.unlink(missing_ok=True))
+            elif path.name != "_base.conf" and path.is_file():
+                # Our include line goes even when a backup leaves this file out for its size.
+                text = path.read_bytes().decode("utf-8", "surrogateescape")
+                undo.append(lambda p=path, real=path.resolve(), t=text: put_back(p, real, t))
         local = app.installed_state.copy()
         shared = copy.deepcopy(server.shared)
         try:
@@ -557,6 +570,8 @@ class Jobs:
                         await self._restart(job, printer, kind)
             if job.cancelled:
                 raise JobFailed("Cancelled.")
+            if job.check:
+                await job.check()
             write_json(server.shared_path, shared)
             undo.append(lambda: write_json(server.shared_path, server.shared))
             write_json(app.state_path, local)
@@ -570,6 +585,12 @@ class Jobs:
                 raise JobFailed(str(exc)) from exc
             self._step(job, "Something went wrong: undo the changes")
             job.outcome = "rolled_back"
+            try:
+                # The owner may have edited something in the meantime.
+                job.say("The state before this undo is kept as %s"
+                        % app.configs.backup("before-undo", keep=backup, title=job.title))
+            except Exception as error:
+                job.say("Could not keep the state before this undo: %s" % error, "33")
             for fn in reversed(undo):
                 try:
                     fn()
@@ -577,9 +598,6 @@ class Jobs:
                     job.outcome = "failed"
                     job.say("Could not undo one step: %s" % error, "31")
             try:
-                # The owner may have edited something in the meantime.
-                job.say("The state before this undo is kept as %s"
-                        % app.configs.backup("before-undo", keep=backup))
                 for name in app.configs.restore(backup):
                     job.say("restored %s" % name)
             except Exception as error:
@@ -769,6 +787,53 @@ class Jobs:
         if text:
             job.say("wrote %s" % configs.put_moonraker(addon, text))
 
+    def can_track(self, addon):
+        """Its checkout if Moonraker could look for updates of it, and does not yet."""
+        app = self.app
+        entry = app.catalog[addon]
+        names = sections(entry.get("update_manager"))
+        folder = (entry.get("install") or {}).get("clone_dir")
+        if len(names) != 1 or not folder or "type: git_repo" not in entry["update_manager"]:
+            return None
+        mine = checkout(expand(folder))
+        return mine if mine and mine["branch"] and app.host._is_repo_of(expand(folder), entry["repo"]) \
+            and names[0] not in app.configs.active("moonraker.conf") else None
+
+    async def track(self, addon):
+        app = self.app
+        if addon not in app.catalog.items:
+            raise UserError("no_such_addon", 404)
+        mine = await asyncio.to_thread(self.can_track, addon)
+        if not mine:
+            raise UserError("cannot_track", 409)
+        entry = app.catalog[addon]
+        text = update_entry(entry["update_manager"], mine)
+        job = Job("track", entry["name"])
+
+        async def apply(backup, local, shared, undo, targets):
+            self._step(job, "Add %s to Moonraker's updates" % entry["name"])
+            job.say("wrote %s" % app.configs.put_moonraker(addon, text))
+
+        job.check = lambda: self._listed(sections(text)[0])
+        return await self._start(job, set(), {"moonraker"}, apply)
+
+    async def _listed(self, section):
+        """Moonraker leaves out an entry it does not like and starts all the same."""
+        name = section.split(" ", 1)[1]
+        for _ in range(20):
+            try:
+                status = await self.app.moonraker.call("machine.update.status", timeout=10)
+                if name in status.get("version_info", {}):
+                    return
+                info = await self.app.moonraker.call("server.info", timeout=10)
+                said = [w for w in info.get("warnings", []) if section in w or "extension " + name in w]
+                if said:
+                    raise JobFailed("Moonraker did not take the entry: %s" % re.sub(r"<[^>]*>", " ", said[0]))
+            except MoonrakerError:
+                pass                    # still starting
+            await asyncio.sleep(POLL)
+        raise JobFailed("Moonraker did not take the entry. Its log says why.")
+
     def _menu(self, entry, add, undo):
         app = self.app
         # These pages talk to the first printer, whosever menu they are opened from.
@@ -879,7 +944,8 @@ class Jobs:
                     await self._check_idle(targets)
                     for printer in dead:
                         if dead[printer] and printer is not app:
-                            self._record(job, printer, printer.configs.backup("before-" + job.kind))
+                            self._record(job, printer, printer.configs.backup(
+                                "before-" + job.kind, title=job.title))
                     for path, old, new in sum(dead.values(), []):
                         write_text(path, new, errors="surrogateescape")
                         undo.append(lambda p=path, t=old: write_text(

@@ -23,7 +23,7 @@ def blocks(lines):
     """Section, marker and half-open line range. Never cross SAVE_CONFIG."""
     name, marker, start = "", "", 0
     for i, line in enumerate(lines):
-        if line.startswith("#*#"):
+        if line.startswith("#*# <------"):       # any other "#*#" line is a remark to Klipper
             yield name, marker, start, i
             return
         match = OFF.match(line)

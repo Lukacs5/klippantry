@@ -4,7 +4,7 @@ import { readFileSync, readdirSync } from 'node:fs';
 const web = new URL('../ui/src/klippantry/', import.meta.url);
 const top = new URL('../', import.meta.url);
 const en = JSON.parse(readFileSync(new URL('ui/public/klippantry-i18n/en.json', top)));
-const files = ['./', 'views/'].flatMap((d) => readdirSync(new URL(d, web)).filter((f) => f.endsWith('.js')).map((f) => d + f));
+const files = ['./', 'views/', 'panels/'].flatMap((d) => readdirSync(new URL(d, web)).filter((f) => f.endsWith('.js')).map((f) => d + f));
 const used = new Set(); const patterns = [];
 for (const file of files) {
   const code = readFileSync(new URL(file, web), 'utf8');

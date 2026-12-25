@@ -1,9 +1,10 @@
-import { h, go, put, t, ct, icon, button, api, S, setting, set, page, note, empty, num, ago, showError } from '../core.js';
+import { h, go, put, t, ct, icon, button, api, S, setting, set, page, note, empty, num, ago, showError, update } from '../core.js';
 import { infill } from '../infill.js';
 import { needsOf, fits } from '../hardware.js';
 import { hasUpdate, loadUpdates } from '../live.js';
 import { flowsWith } from './flow.js';
 import { updateLog, updateOf, updateRow, versions, waiting } from '../updates.js';
+import { panelLink, panelOf } from '../panel.js';
 import { PROBE_SETUP, alphaTag, setupLink } from '../probes.js';
 
 export { installed, job } from './installed.js';
@@ -26,6 +27,7 @@ export default function store(ctx) {
   const grid = h('div', { class: 'goods' });
   const shelf = h('div', { class: 'shelf' });
   const count = h('small', { role: 'status' });
+  const more = h('div', { class: 'row' }); const FEW = 30; let everything = false;
   const news = h('div', {});
   const search = h('input', { type: 'search', placeholder: t('store.search'), 'aria-label': t('store.search'), value: filter.text,
     oninput: () => { filter.text = search.value; draw(); } });
@@ -43,6 +45,7 @@ export default function store(ctx) {
     if (filter.show === 'nohardware' && e.hardware.length) return false;
     if (filter.show === 'favorites' && !setting('favorites').includes(e.id)) return false;
     if (filter.show === 'missing' && e.id in S.installed) return false;
+    if (filter.show === 'panel' && !panelOf(e.id) && !PROBE_SETUP[e.id] && !e.page) return false;
     if (filter.show === 'fits' && !fits(e)) return false;
     const text = [e.name, e.id, ct(e, 'summary'), ct(e, 'why'), e.gcode_commands.join(' '), e.hardware.join(' ')].join(' ').toLowerCase();
     return filter.text.toLowerCase().split(/\s+/).every((w) => text.includes(w));
@@ -55,35 +58,39 @@ export default function store(ctx) {
   };
   function draw() {
     const fresh = waiting();
-    put(news, fresh.length > 0 && note('', h('div', { class: 'row between' },
+    news.hidden = !fresh.length;
+    update(news, fresh.length > 0 && note('', h('div', { class: 'row between' },
       h('span', {}, h('strong', {}, t('updates.count', { n: fresh.length })), ' ', fresh.slice(0, 5).map((e) => e.name).join(', ')),
       h('a', { class: 'btn small', href: '#/installed' }, t('store.show_updates')))));
     const found = all.filter(matches);
     shelf.classList.toggle('picked', !!filter.category);
-    put(shelf, CATEGORY_ORDER.map((c) => [c, found.filter((e) => e.category === c).length]).filter(([, n]) => n).map(([c, n]) =>
+    update(shelf, CATEGORY_ORDER.map((c) => [c, found.filter((e) => e.category === c).length]).filter(([, n]) => n).map(([c, n]) =>
       infill(h('button', { class: 'tin', type: 'button', 'aria-pressed': String(filter.category === c), onclick: () => { filter.category = filter.category === c ? '' : c; draw(); } },
         h('span', {}, t(`category.${c}`), h('b', {}, n))), c)));
     const list = found.filter((e) => !filter.category || e.category === filter.category);
     if (filter.sort === 'name') list.sort((a, b) => a.name.localeCompare(b.name));
     else list.sort((a, b) => rank[filter.sort](b) - rank[filter.sort](a));
-    put(count, t('store.count', { n: list.length }), filter.category && [' · ', h('a', { href: '#/store', onclick: (e) => { e.preventDefault(); filter.category = ''; draw(); } }, t('store.all'))]);
-    put(grid, list.length ? list.map(packet) : empty('search', t('store.nothing'), t('store.nothing_hint'),
+    update(count, t('store.count', { n: list.length }), filter.category && [' · ', h('a', { href: '#/store', onclick: (e) => { e.preventDefault(); filter.category = ''; draw(); } }, t('store.all'))]);
+    // Nobody reads two hundred of them; a search, a category or the button shows the rest.
+    const cut = !everything && !filter.text && !filter.category && list.length > FEW + 10;
+    update(more, cut && button(t('store.show_all', { n: list.length }), () => { everything = true; draw(); }));
+    update(grid, list.length ? (cut ? list.slice(0, FEW) : list).map(packet) : empty('search', t('store.nothing'), t('store.nothing_hint'),
       button(t('store.reset'), () => { Object.assign(filter, { text: '', category: '', show: 'all' }); search.value = ''; picks.show.value = 'all'; draw(); })));
   }
   const bar = h('div', { class: 'searchbar' }, h('label', {}, icon('search'), search),
-    pick('show', ['all', 'fits', 'auto', 'tested', 'nohardware', 'missing', 'favorites']), pick('sort', ['useful', 'stars', 'fresh', 'name']));
+    pick('show', ['all', 'fits', 'auto', 'tested', 'panel', 'nohardware', 'missing', 'favorites']), pick('sort', ['useful', 'stars', 'fresh', 'name']));
   draw();
   for (const name of ['installed', 'updates', 'config']) ctx.on(name, draw);
   if (!S.updates) loadUpdates();
   return page(t('nav.store'), t('store.lead'), null, tabs(ctx, 'browse'), bar, news,
-    shelf, count, grid);
+    shelf, count, grid, more);
 }
 
 // The two halves of the store: everything there is, and what this printer has.
 export function tabs(ctx, active) {
-  const row = h('nav', { class: 'chips' });
+  const row = h('nav', { class: 'chips store-tabs' });
   const news = () => Object.values(S.updates?.version_info || {}).filter(hasUpdate).length;     // Klipper and Moonraker too
-  const draw = () => put(row, [['browse', '#/store', Object.keys(S.catalog).length], ['flows', '#/flows', (S.flows?.flows || []).length + setting('flows').length], ['installed', '#/installed', Object.keys(S.installed).filter((id) => S.catalog[id]).length]].map(([key, href, n]) =>
+  const draw = () => update(row, [['browse', '#/store', Object.keys(S.catalog).length], ['flows', '#/flows', (S.flows?.flows || []).length + setting('flows').length], ['installed', '#/installed', Object.keys(S.installed).filter((id) => S.catalog[id]).length]].map(([key, href, n]) =>
     h('a', { class: 'chip', href, 'aria-current': key === active ? 'page' : null }, t(`store.tab_${key}`), h('span', {}, n), key === 'installed' && news() > 0 && h('b', { class: 'tag live' }, t('updates.waiting', { n: news() })))));
   draw(); ctx.on('installed', draw); ctx.on('updates', draw);
   return row;
@@ -109,7 +116,7 @@ function hardwareTag(e) {
 const packet = (e) => h('a', { class: 'good-item', href: `#/addon/${e.id}` },
   infill(h('span'), e.category, e.id),
   h('div', {}, h('h3', {}, e.name), h('p', {}, ct(e, 'summary')),
-    h('div', { class: 'row' }, stateTag(e), PROBE_SETUP[e.id] && h('span', { class: 'tag' }, t('probe.setup'), ' · ', t('probe.alpha')), e.builtin && h('span', { class: 'tag' }, t(`store.builtin_${e.builtin}`)),
+    h('div', { class: 'row' }, stateTag(e), PROBE_SETUP[e.id] && h('span', { class: 'tag' }, t('probe.setup'), ' · ', t('probe.alpha')), panelOf(e.id) && h('span', { class: 'tag' }, t('panel.tag')), e.builtin && h('span', { class: 'tag' }, t(`store.builtin_${e.builtin}`)),
       hardwareTag(e),
       e.stars != null && h('span', { class: 'tag num', title: t('store.stars') }, `★ ${num(e.stars)}`))));
 
@@ -154,7 +161,7 @@ export function conflictsOf(e) {
 export function addon(ctx, id) {
   const e = S.catalog[id];
   if (!e) return page(t('store.unknown'), null, button(t('ui.back'), () => history.back(), { icon: 'left' }));
-  const here = e.id in S.installed;
+  const here = () => e.id in S.installed;
   const favorite = () => setting('favorites').includes(id);
   const star = button('', () => {
     set({ favorites: favorite() ? setting('favorites').filter((x) => x !== id) : [...setting('favorites'), id] });
@@ -164,29 +171,33 @@ export function addon(ctx, id) {
   const safe = (url) => /^https:\/\//.test(url || '');
   const inFlows = flowsWith(id);
   const fit = h('section', { class: 'panel' });
-  const drawFit = () => put(fit, h('h2', {}, t('rel.title')), relations(e),
+  const drawFit = () => update(fit, h('h2', {}, t('rel.title')), relations(e),
     inFlows.length > 0 && h('div', { class: 'stack tight' }, h('small', {}, t('flow.in')), h('div', { class: 'row' }, inFlows.map((f) => h('a', { class: 'node', href: `#/flow/${f.id}` }, f.title)))));
-  const update = h('section', { class: 'panel', hidden: !here });
+  const versionBox = h('section', { class: 'panel', hidden: !here() });
   const log = updateLog(ctx);
   const drawUpdate = () => {
     const u = updateOf(e);
-    put(update, h('h2', {}, t('updates.title')), u ? updateRow(u.id, u.info) : h('p', { class: 'dim' }, t(e.builtin ? 'store.updates_with' : S.updates ? 'store.not_listed' : 'updates.unavailable')), log);
+    update(versionBox, h('h2', {}, t('updates.title')), u ? updateRow(u.id, u.info) : h('p', { class: 'dim' }, t(e.builtin ? 'store.updates_with' : S.updates ? 'store.not_listed' : 'updates.unavailable')), log);
   };
   const box = h('section', { class: 'panel' });
-  const drawBox = async () => { try { put(box, contentsView(e, await api(`contents?id=${encodeURIComponent(id)}`))); } catch (err) { showError(err); } };
+  const drawBox = async () => { try { update(box, contentsView(e, await api(`contents?id=${encodeURIComponent(id)}`))); } catch (err) { showError(err); } };
   drawFit(); drawUpdate(); drawBox();
-  if (here && !S.updates) loadUpdates();
-  ctx.on('config', drawFit); ctx.on('updates', drawUpdate); ctx.on('installed', drawBox);
-  const view = page(e.name, ct(e, 'summary'), [star, here && e.page && h('a', { class: 'btn', href: `/embed/${slug(e.page.title)}` }, t('store.open_page')), safe(e.repo) && link(e.repo, t('store.project')),
+  if (here() && !S.updates) loadUpdates();
+  ctx.on('config', drawFit); ctx.on('updates', drawUpdate); ctx.on('installed', () => { drawBox(); drawActions(); versionBox.hidden = !here(); drawUpdate(); if (here()) loadUpdates(); });
+  const actions = h('div', { class: 'row' });
+  const drawActions = () => update(actions, star, here() && e.page && h('a', { class: 'btn', href: `/embed/${slug(e.page.title)}` }, t('store.open_page')), safe(e.repo) && link(e.repo, t('store.project')),
+    here() && panelOf(id) && h('a', { class: 'btn main', href: panelLink(id) }, icon('ui', 16), t('panel.open')),
     PROBE_SETUP[id] && [alphaTag(), h('a', { class: 'btn main', href: setupLink(PROBE_SETUP[id]) }, icon('calibrate', 16), t('probe.setup'))],
-    here ? h('a', { class: 'btn', href: '#/installed' }, icon('check', 16), t('store.installed'))
+    here() ? h('a', { class: 'btn', href: '#/installed' }, icon('check', 16), t('store.installed'))
       : isAutomatic(e) ? h('a', { class: PROBE_SETUP[id] ? 'btn' : 'btn main', href: `#/plan/${id}` }, icon('download', 16), t('store.install'))
-        : safe(e.install.guide) && h('a', { class: PROBE_SETUP[id] ? 'btn' : 'btn main', href: e.install.guide, target: '_blank', rel: 'noopener noreferrer' }, icon('macros', 16), t('store.open_guide'))],
+        : safe(e.install.guide) && h('a', { class: PROBE_SETUP[id] ? 'btn' : 'btn main', href: e.install.guide, target: '_blank', rel: 'noopener noreferrer' }, icon('macros', 16), t('store.open_guide')));
+  drawActions();
+  const view = page(e.name, ct(e, 'summary'), actions,
   h('div', { class: 'split' },
     h('div', { class: 'stack' },
       h('section', { class: 'panel' }, h('h2', {}, t('store.why')), h('p', {}, ct(e, 'why')),
         !isAutomatic(e) && note('', t('store.manual_hint'))),
-      fit, update, box,
+      fit, versionBox, box,
       e.caveats && h('section', { class: 'panel' }, h('h2', {}, t('store.caveats')), h('p', {}, ct(e, 'caveats'))),
       e.printer_cfg && h('section', { class: 'panel' }, h('h2', {}, t('store.config')), h('p', { class: 'dim' }, t('store.config_hint')), h('pre', { class: 'console' }, e.printer_cfg))),
     h('div', { class: 'stack' }, h('section', { class: 'panel' }, h('h2', {}, t('store.facts')), h('dl', { class: 'facts' },
@@ -213,7 +224,7 @@ function contentsView(e, c) {
       part('folder', c.folder ? [line(c.here, c.folder, c.version || '')] : []),
       part('files', c.files.map((f) => line(f.here, f.path))),
       part('config', c.sections.map((s) => line(s.places.length > 0, `[${s.name}]`, s.places.map((x) => `${file(x)}:${x.line}`).join(', ')))),
-      part('page', e.page ? [line(null, e.page.title, t('contents.page_text'))] : []),
+      part('page', [e.page && line(null, e.page.title, t('contents.page_text')), panelOf(e.id) && line(null, 'Klippantry', t('panel.in', { places: (panelOf(e.id).places || ['store']).map((x) => t(`nav.${x}`)).join(', ') }))].filter(Boolean)),
       part('services', c.services.map((s) => line(s.state === 'active', s.name, s.state || ''))),
       part('updater', updater ? [line(!!updateOf(e), updater)] : []),
       part('commands', e.gcode_commands.map((x) => line(null, x)))),
@@ -283,7 +294,7 @@ export async function plan(ctx, idList) {
 function stepView(s, texts, skip, changed) {
   const actions = [
     s.method !== 'config-only' && s.method !== 'moonraker-only' && t('step.download', { repo: s.repo.replace('https://', ''), dir: s.clone_dir }),
-    s.method === 'script' && h('span', {}, t('step.script'), ' ', h('code', {}, s.script), s.interactive && ` ${t('step.interactive')}`, s.needs_sudo && ` ${t('step.sudo')}`),
+    s.method === 'script' && h('span', {}, t('step.script'), ' ', h('code', {}, s.script), (s.interactive || s.needs_sudo) && h('br'), s.interactive && ` ${t('step.interactive')}`, s.needs_sudo && ` ${t('step.sudo')}`),
     s.method === 'link' && s.links.map((l) => h('span', {}, t('step.link'), ' ', h('code', {}, l.dst))),
     s.copies.map((c) => h('span', {}, t('step.copy'), ' ', h('code', {}, c.dst))),
     (s.update_manager && !s.updates_known) || s.moonraker_cfg ? t('step.moonraker') : null,

@@ -1,0 +1,44 @@
+{
+ "title": "LED effects",
+ "places": [],
+ "source": "https://github.com/julianschill/klipper-led_effect/blob/master/docs/LED_Effect.md",
+ "blocks": [
+  {
+   "type": "values",
+   "title": "Effects",
+   "each": "led_effect ",
+   "items": [
+    {
+     "object": "led_effect {name}",
+     "field": "enabled",
+     "label": "State"
+    }
+   ]
+  },
+  {
+   "type": "run",
+   "title": "Effects",
+   "each": "led_effect ",
+   "label": "Show only this",
+   "gcode": "SET_LED_EFFECT EFFECT={name} REPLACE=1 FADETIME={FADETIME}",
+   "always": true,
+   "params": [
+    {
+     "name": "FADETIME",
+     "label": "Fade",
+     "default": 1,
+     "min": 0,
+     "max": 30,
+     "unit": "s"
+    }
+   ]
+  },
+  {
+   "type": "run",
+   "title": "All of them",
+   "label": "Switch off",
+   "gcode": "STOP_LED_EFFECTS",
+   "always": true
+  }
+ ]
+}
