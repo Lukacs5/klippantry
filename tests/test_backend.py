@@ -1829,6 +1829,57 @@ esac""",
         self.assertNotEqual(head(), first)
 
     @gen_test
+    async def test_update_adapts_the_settings(self):
+        """A new version renames an option: ours changes with it, and changes back with it."""
+        m, commit, head = await self.updatable()
+        books, step = self.kp.books, {
+            "id": "test-1", "when": {"file": "demo.py", "has": "new_name"}, "what": "It has a new name.",
+            "section": "demo", "option": "old_name", "to": ["new_name"]}
+        books.items = [{"part": "test", "repos": [], "migrations": [step], "notes": {"file": "NEWS", "entry": "^\\d+:"}}]
+        ours, theirs = (p.configs.dir / "printer.cfg" for p in (self.a, self.b))
+        text = "[demo]\nold_name: 5  # mine\n" + ours.read_text()
+        ours.write_text(text)
+        first = head()
+        (self.root / "project/NEWS").write_text("1: Old.\n")
+        commit("good 2")
+        subprocess.run(["git", "-C", str(self.clone), "pull", "-q"], check=True)
+        first = head()
+        (self.root / "project/NEWS").write_text("1: Old.\n\n2: `old_name` is\n[now](x.md) `new_name`.\n\n3: Else.\n")
+        commit("good new_name")
+        subprocess.run(["git", "-C", str(self.clone), "fetch", "-q"], check=True)
+        status = m.updates["machine.update.status"]
+
+        def full(*args):
+            answer = status(*args)
+            answer["version_info"]["test"].update(current_hash=head(), remote_hash=answer["version_info"]["test"]["remote_version"])
+            return answer
+        m.updates["machine.update.status"] = full
+        seen = (await updating.preview(self.a, ["test"]))["parts"][0]
+        self.assertEqual([(c["printer"], c["file"], c["line"], c["old"], c["new"]) for c in seen["changes"]],
+                         [("A", "printer.cfg", 2, "old_name: 5  # mine", "new_name: 5  # mine")])
+        self.assertEqual([(n["ours"], n["text"][:2]) for n in seen["notes"]], [(True, "2:"), (False, "3:")])
+        self.assertEqual(seen["notes"][0]["text"], "2: old_name is now new_name.")
+        self.assertEqual(ours.read_text(), text)
+        other = theirs.read_text()
+        job = await updating.start(self.a, ["test"])
+        await self.finish(job)
+        self.assertEqual((ours.read_text(), theirs.read_text()), (text.replace("old_name", "new_name"), other))
+        self.assertIn("+ new_name: 5", job.result)
+        self.assertEqual((await updating.preview(self.a, ["test"]))["parts"], [])
+        # A value set in the meantime stays when the version goes back.
+        ours.write_text(ours.read_text().replace("5  #", "6  #"))
+        await self.finish(await updating.start(self.a, ["test"], back=True))
+        self.assertEqual((head(), ours.read_text()), (first, text.replace("5  #", "6  #")))
+        self.assertEqual(json.loads((self.a.data / "migrations.json").read_text()), [])
+        # What does not work goes back as a whole.
+        text = ours.read_text()
+        commit("bad new_name")
+        job = await updating.start(self.a, ["test"])
+        await self.finish(job, "rolled_back")
+        self.assertEqual((head(), ours.read_text()), (first, text))
+        self.assertEqual(json.loads((self.a.data / "migrations.json").read_text()), [])
+
+    @gen_test
     async def test_update_leaves_alone(self):
         """Own files, waiting results, a stop, and a Klipper that packages have broken."""
         m, commit, head = await self.updatable()

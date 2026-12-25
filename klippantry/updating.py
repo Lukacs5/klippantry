@@ -8,6 +8,7 @@ from pathlib import Path
 
 from . import jobs as work
 from .jobs import Job, JobFailed
+from .migrations import Move, Version, notes
 from .moonraker import MoonrakerError
 from .newer import git
 from .util import UserError, expand
@@ -111,7 +112,7 @@ class Update:
 
     def __init__(self, kp, job, name, back, keep):
         self.kp, self.job, self.name, self.back, self.keep = kp, job, name, back, keep
-        self.moon = kp.moonraker
+        self.moon, self.moves = kp.moonraker, []
 
     async def version(self):
         if self.git:
@@ -223,16 +224,42 @@ class Update:
             if problem:
                 raise JobFailed(problem)
         job.check = self.check
+        moved = await self.migrate()
         for printer, kinds in self.kinds.items():
             if "moonraker" in kinds and (printer is not self.kp or self.moon.session == session):
                 targets[printer].add("moonraker")
             if "klipper" not in kinds:
                 continue
-            if name == "system" or await self.restarted(printer):
+            # With its old settings it may have refused the new version already.
+            if printer not in moved and (name == "system" or await self.restarted(printer)):
                 job.touched.append((printer, "klipper"))
                 await printer.jobs._settled(job, printer)
             else:
                 targets[printer].add("klipper")
+
+    async def migrate(self):
+        """Bring the configuration to what the new version wants. Returns whose it was."""
+        job, moved = self.job, set()
+        book = self.kp.server.books.of(self.name, self.folder) if self.git else {}
+        if not book.get("migrations"):
+            return moved
+        version = Version(self.folder, await self.version())
+        for printer, kinds in self.kinds.items():
+            if "klipper" not in kinds:
+                continue
+            move = await asyncio.to_thread(Move, printer, book, version)
+            done, by_hand = move.told()
+            if done:
+                self.kp.jobs._step(job, "Adapt the configuration of %s" % printer.name)
+                self.moves.append(move)     # first, so that half of it goes back, too
+                await asyncio.to_thread(move.write)
+                moved.add(printer)
+            for line in done:
+                job.say(line, "0")
+            for line in by_hand:
+                job.say("Please look at this yourself: " + line, "33")
+            job.result = "\n\n".join(filter(None, [job.result, *done, *by_hand])) or None
+        return moved
 
     async def restarted(self, printer):
         """Has Moonraker restarted this Klipper already? It may still be on its way."""
@@ -251,6 +278,8 @@ class Update:
         await self.watch()
         if name == "klipper":
             await self.compare_boards()
+        for move in self.moves:
+            move.remember()
 
     async def watch(self):
         """Do the programs that belong to it keep running?"""
@@ -281,7 +310,7 @@ class Update:
                     lines.append("%s: %s  (Klipper %s)" % (board, has, host))
         if lines:
             self.job.advise("old_firmware")
-            self.job.result = "\n".join(lines)
+            self.job.result = "\n\n".join(filter(None, [self.job.result, "\n".join(lines)]))
 
     async def go_back(self):
         job, name = self.job, self.name
@@ -326,6 +355,8 @@ class Update:
                 job.say(str(exc), "33")
         job.touched = [(p, k) for p, kinds in self.kinds.items() for k in ("moonraker", "klipper") if k in kinds
                        and (k == "klipper" or fell or p is not kp or self.moon.session == session)]
+        for move in self.moves:
+            move.back()
         if away:
             raise JobFailed("Moonraker is still away. Restart it: sudo systemctl restart moonraker")
         for unit in self.services if fell else ():
@@ -342,8 +373,8 @@ def pending(kp):
             if p.moonraker.status.get("configfile", {}).get("save_config_pending")]
 
 
-async def start(kp, names=None, back=False, keep=False):
-    """`names`: None for everything that waits. `keep`: stay with it if only the boards need new firmware."""
+async def parts(kp, names=None):
+    """({name: Moonraker's record}, the names in our order); None for everything that waits."""
     status = await kp.moonraker.call("machine.update.status")
     known = status.get("version_info") or {}
     if status.get("busy"):
@@ -353,6 +384,39 @@ async def start(kp, names=None, back=False, keep=False):
                        key=lambda n: (4 if n.lower() == "klippantry" else ORDER.get(n, 1), n.lower()))
     if not names or any(n not in known for n in names):
         raise UserError("bad_request")
+    return known, names
+
+
+async def preview(kp, names=None):
+    """What to know before an update: what it does to the configuration, and what the project says."""
+    known, names = await parts(kp, names)
+    await kp.locate()
+    conf, result = (await kp.moonraker.call("server.config")).get("config", {}), []
+    for name in names:
+        path = {"klipper": kp.host.klipper, "moonraker": kp.host.moonraker}.get(name) \
+            or (conf.get("update_manager " + name) or {}).get("path")
+        result.append(await asyncio.to_thread(look_ahead, kp, name, path and expand(str(path)).resolve(), known[name]))
+    return {"lost": pending(kp), "parts": [r for r in result if any(r[k] for k in r if k != "name")]}
+
+
+def look_ahead(kp, name, folder, info):
+    result = {"name": name, "changes": [], "by_hand": [], "notes": []}
+    book = kp.server.books.of(name, folder) if name != "system" else {}
+    now, then = info.get("current_hash"), info.get("remote_hash")
+    if not book or not now or not then or not folder:
+        return result
+    now, then = Version(folder, now), Version(folder, then)
+    users = [p for p in kp.server.printers.values() if p is kp or uses(p.host, folder)]
+    for printer in users:
+        for kind, rows in Move(printer, book, then, back=False).public().items():
+            result[kind] += rows
+    result["notes"] = notes(book, now, then, users)
+    return result
+
+
+async def start(kp, names=None, back=False, keep=False):
+    """`keep`: stay with it if only the boards need new firmware."""
+    _, names = await parts(kp, names)
     await kp.locate()
     job, printers = Job("update", ", ".join(names)), list(kp.server.printers.values())
     job.keep, job.back = keep, back

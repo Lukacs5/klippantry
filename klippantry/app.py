@@ -26,6 +26,7 @@ from .pages import PageFile
 from .panels import Panels
 from .printers import definitions, migrate, origin, state
 from .measure import RUNS, Measurements
+from .migrations import Books
 from .moonraker import Moonraker, MoonrakerError
 from .motion import SENSORS, Travel, moves_request, open_bridge, sensor_request
 from .ptys import Pty, Stream
@@ -74,6 +75,7 @@ class Klippantry:
         self.guides = read_json(ROOT / "catalog" / "data" / "guides.json", [])
         self.probes = read_json(ROOT / "catalog" / "data" / "probes.json", {})
         self.flows = read_json(ROOT / "catalog" / "data" / "flows.json", {})
+        self.books = Books(ROOT / "catalog" / "updates")
         self.care = read_json(ROOT / "catalog" / "data" / "care.json", [])
         path = self.data / "printers.json"
         self.single_cli = not path.exists()
@@ -636,6 +638,11 @@ class Seen(Base):
 
 
 class Update(Base):
+    async def get(self):
+        """What to know before: ?name=, or everything that waits."""
+        name = self.get_query_argument("name", None)
+        self.reply(await updating.preview(self.kp, name and [name]))
+
     async def post(self):
         """{"name": a part of Moonraker's list, or missing for all, "back", "keep", "lost"}"""
         name = self.body.get("name")

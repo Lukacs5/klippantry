@@ -1,5 +1,5 @@
 // Updates of add-ons and of the system, all through Moonraker's own update manager.
-import { h, go, t, icon, button, api, ask, S, confirm, showError, toast } from './core.js';
+import { h, go, t, icon, button, api, ask, S, confirm, note, showError, toast } from './core.js';
 import { hasUpdate, loadUpdates } from './live.js';
 
 // Moonraker's record for an add-on: by the section's name, else by the project.
@@ -18,13 +18,27 @@ export const versions = (u) => (u.package_count != null
   : h('span', { class: 'mono' }, u.version || '?', hasUpdate(u) && ` → ${u.remote_version || ''}`));
 
 let begin = () => {};
+const place = (c) => h('small', { class: 'mono' }, c.printer && `${c.printer}: `, `${c.file}:${c.line} [${c.section}]`);
+// What the new version does to the configuration, and what the project says about it.
+function ahead(part, several) {
+  const ours = part.notes.filter((n) => n.ours), others = part.notes.filter((n) => !n.ours);
+  const text = (n) => h('p', { class: 'pre' }, n.text);
+  return h('div', { class: 'stack tight' }, several && h('h3', {}, part.name),
+    part.changes.length > 0 && h('div', { class: 'stack tight' }, h('strong', {}, t('updates.adapts')), part.changes.map((c) => h('div', { class: 'stack tight' },
+      place(c), h('pre', { class: 'change' }, h('del', {}, c.old), '\n', h('ins', {}, c.new)), c.what && h('small', {}, c.what)))),
+    part.by_hand.length > 0 && note('warn', h('strong', {}, t('updates.by_hand')), part.by_hand.map((c) => h('p', {}, place(c), h('br'), c.what))),
+    ours.length > 0 && h('details', { open: ours.length < 4 }, h('summary', {}, t('updates.notes_ours', { n: ours.length })), ours.map(text)),
+    others.length > 0 && h('details', {}, h('summary', {}, t('updates.notes_others', { n: others.length })), others.map(text)));
+}
 // One part, or all without a name. Klippantry keeps the configuration, looks afterwards and undoes a bad one.
 export async function startUpdate(body, question, yes = t('updates.do')) {
-  if (!await confirm(h('div', { class: 'stack' }, h('p', {}, question), h('p', { class: 'dim' }, t('updates.safe'))), { yes })) return;
   try {
-    let r = await api('update', body);
+    const known = body.back ? { lost: [], parts: [] } : await api('update' + (body.name ? `?name=${encodeURIComponent(body.name)}` : ''));
+    const lost = (names) => names.length > 0 && note('warn', t('updates.pending', { names: names.join(', ') }));
+    if (!await confirm(h('div', { class: 'stack' }, h('p', {}, question), lost(known.lost), known.parts.length > 0 && h('div', { class: 'ahead stack' }, known.parts.map((p) => ahead(p, !body.name))), h('p', { class: 'dim' }, t('updates.safe'))), { yes })) return;
+    let r = await api('update', { ...body, lost: known.lost });
     if (r.lost) {
-      if (!await confirm(t('updates.pending', { names: r.lost.join(', ') }), { yes })) return;
+      if (!await confirm(lost(r.lost), { yes })) return;
       r = await api('update', { ...body, lost: r.lost });
       if (r.lost) return;
     }
