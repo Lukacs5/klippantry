@@ -98,11 +98,9 @@ function advice(j) {
 }
 
 // Where a job was started, or where its result is to be seen.
-function backLink(j) {
-  const boards = ['build', 'firmware', 'board_config'].includes(j.kind);
-  const main = j.state !== 'running' && !j.advice?.length && !j.interrupted && S.jobBack?.id !== j.id;
-  return h('div', { class: 'row' }, h('a', { class: `btn ${main ? 'main' : ''}`, href: boards ? '#/calibrate' : '#/installed' }, t(boards ? 'job.back_boards' : 'job.back')));
-}
+const backLink = (j) => ['build', 'firmware', 'board_config'].includes(j.kind)
+  ? h('a', { class: 'btn', href: '#/calibrate' }, t('job.back_boards'))
+  : h('a', { class: 'btn', href: '#/installed' }, t('job.back'));
 
 export async function job(ctx, id) {
   const get = () => S.jobs.find((j) => j.id === id);
@@ -124,9 +122,8 @@ export async function job(ctx, id) {
     S.jobBack?.id === j.id && ['rolled_back', 'failed'].includes(j.state) && h('p', {}, h('a', { class: 'btn main', href: S.jobBack.href }, t('probe.back'))),
     j.kind === 'update' && j.state !== 'running' && advice(j),
     j.state === 'failed' && note('bad', h('strong', {}, t('job.failed_long')), h('pre', {}, j.message)),
-    j.interrupted && h('p', {}, button(t('settings.restore'), () => restoreBackup(j.backup), { icon: 'undo', kind: 'main' })),
-    backLink(j));
+    j.interrupted && h('p', {}, button(t('settings.restore'), () => restoreBackup(j.backup), { icon: 'undo', kind: 'main' })));
   }
   draw(); ctx.on('job', draw); ctx.on('refreshed', draw);
-  return page(`${t(`job.kind_${get().kind}`)} ${get().title}`, null, null, head, term.box);
+  return page(`${t(`job.kind_${get().kind}`)} ${get().title}`, null, backLink(get()), head, term.box);
 }
