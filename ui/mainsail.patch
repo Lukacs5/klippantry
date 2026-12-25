@@ -331,6 +331,36 @@ index 61c1e2b..cf4d01d 100644
      }
  
      get countPrinters() {
+diff --git a/src/components/TheUpdateDialog.vue b/src/components/TheUpdateDialog.vue
+index de32f31..77659c5 100644
+--- a/src/components/TheUpdateDialog.vue
++++ b/src/components/TheUpdateDialog.vue
+@@ -1,5 +1,5 @@
+ <template>
+-    <v-dialog :value="application !== ''" persistent max-width="800" class="mx-0">
++    <v-dialog :value="application !== '' && !shown" persistent max-width="800" class="mx-0">
+         <v-card :loading="!complete">
+             <template slot="progress">
+                 <v-progress-linear color="primary" indeterminate></v-progress-linear>
+@@ -112,6 +112,18 @@ export default class TheUpdateDialog extends Mixins(BaseMixin) {
+         return this.$store.state.server.updateManager.updateResponse.complete ?? true
+     }
+ 
++    // The page of a Klippantry job shows the same messages, and what came of it.
++    get shown() {
++        return this.$route.path.startsWith('/store/job/')
++    }
++
++    @Watch('complete')
++    completeChanged() {
++        if (this.shown && this.complete && this.application) {
++            this.$store.dispatch('server/updateManager/resetUpdateResponse')
++        }
++    }
++
+     customSort(items: ServerUpdateManagerStateMessage[], sortBy: string[], sortDesc: boolean[]) {
+         const sortKey = sortBy[0]
+         const isDescending = sortDesc[0]
 diff --git a/src/components/dialogs/TheScrewsTiltAdjustDialog.vue b/src/components/dialogs/TheScrewsTiltAdjustDialog.vue
 index 038ca11..be334bb 100644
 --- a/src/components/dialogs/TheScrewsTiltAdjustDialog.vue

@@ -1,6 +1,7 @@
 """Installing and removing add-ons, one job at a time, with rollback."""
 import asyncio
 import copy
+import inspect
 import itertools
 import logging
 import os
@@ -16,7 +17,7 @@ from .catalog import (dependents, has_blanks, make_plan, repo_name,
                       wanted_name)
 from .configs import sections
 from .moonraker import MoonrakerError
-from .newer import checkout, update_entry
+from .newer import checkout, git, update_entry
 from .pages import menu
 from .ptys import Pty, Stream, foreground_read, question
 from .util import UserError, expand, read_json, write_json, write_text
@@ -29,6 +30,9 @@ SETTLE = 3
 POLL = 1
 QUESTION_DELAY = 3
 KEEP_LOGS = 50
+ROOT = Path(__file__).resolve().parent.parent
+# Klipper's own words when a board has firmware it cannot talk to.
+FIRMWARE = re.compile(r"MCU Protocol error|older version of the\s+firmware", re.I)
 _ids = itertools.count(1)
 
 
@@ -82,11 +86,19 @@ class Job:
         self.undone = False         # every file is back as it was
         self.connects = None        # the controller that gets a new address
         self.check = None           # asked after the restarts; raises if it did not work
+        self.part = None            # of an update: the one it is at
+        self.keep = False           # stay with an update that only needs new firmware
+        self.back = False           # an "update" to the version before
+        self.advice = []            # what the owner should do now; the page has the words
 
     @property
     def nothing_written(self):
         """These set `backup` right before their first write; until then there is nothing to undo."""
         return not self.backup and (self.recovery or self.kind in ("probe_config", "settings"))
+
+    def advise(self, what):
+        if what not in self.advice:
+            self.advice.append(what)
 
     def say(self, text, color="36"):
         self.stream.feed(("\x1b[%sm%s\x1b[0m\r\n"
@@ -95,7 +107,7 @@ class Job:
     def public(self):
         return {k: getattr(self, k) for k in
                 ("id", "kind", "title", "state", "started", "ended", "step",
-                 "message", "result", "question", "backup", "interrupted")}
+                 "message", "result", "question", "backup", "interrupted", "part", "advice", "back")}
 
 
 class Queue:
@@ -428,7 +440,10 @@ class Jobs:
                 break
         else:
             return "Moonraker did not come back."
-        new = await moonraker.call("server.info")
+        return self._moonraker_problem(old, await moonraker.call("server.info"))
+
+    @staticmethod
+    def _moonraker_problem(old, new):
         failed = (set(new.get("failed_components") or [])
                   - set(old.get("failed_components") or []))
         # With a broken config Moonraker starts from its last good copy and
@@ -469,53 +484,67 @@ class Jobs:
                 raise JobFailed("%s: %s" % (printer.name, problem))
         else:
             await printer.jobs._restart_klipper()
+            await self._settled(job, printer)
+
+    async def _settled(self, job, printer):
+        """After a restart: ready, or at least no worse than before."""
+        await asyncio.sleep(SETTLE)
+        state, message = await printer.jobs._klipper_state(KLIPPER_WAIT)
+        if state == "error" and "shutdown" in message:
+            # A controller kept its shutdown, e.g. after a pulled cable.
+            # Only a firmware restart clears that.
+            job.say("%s: %s" % (printer.name, message), "33")
+            job.say("== FIRMWARE_RESTART")
+            try:
+                await printer.moonraker.call("printer.firmware_restart", timeout=60)
+            except MoonrakerError as exc:
+                job.say(str(exc), "33")
             await asyncio.sleep(SETTLE)
             state, message = await printer.jobs._klipper_state(KLIPPER_WAIT)
-            if state == "error" and "shutdown" in message:
-                # A controller kept its shutdown, e.g. after a pulled cable.
-                # Only a firmware restart clears that.
-                job.say("%s: %s" % (printer.name, message), "33")
-                job.say("== FIRMWARE_RESTART")
-                try:
-                    await printer.moonraker.call("printer.firmware_restart", timeout=60)
-                except MoonrakerError as exc:
-                    job.say(str(exc), "33")
-                await asyncio.sleep(SETTLE)
-                state, message = await printer.jobs._klipper_state(KLIPPER_WAIT)
-            job.say("%s: %s" % (printer.name, state))
-            if state == "ready":
+        job.say("%s: %s" % (printer.name, state))
+        if state == "ready":
+            return
+        if FIRMWARE.search(message) and job.kind == "update" and job.outcome != "rolled_back":
+            job.advise("flash")
+            if job.keep:
+                job.message = "%s: %s" % (printer.name, message)
+                job.say(job.message, "33")
                 return
-            # Another board may still be missing, but the one we changed must answer.
-            other = re.match(r"mcu '([^']+)'", message)
-            if (job.recovery and printer in job.before and job.outcome != "rolled_back"
-                    and (not job.connects or state == "error" and other and other[1] != job.connects)):
-                warning = "%s: %s" % (printer.name, message or state)
-                job.message = "\n".join(filter(None, (job.message, warning)))
-                job.say(warning, "33")
-                return
-            if (job.kind in ("board_config", "probe_config", "settings") and job.outcome != "rolled_back"
-                    or condition(state, message) != job.before.get(printer)):
-                raise JobFailed("%s: %s" % (printer.name, message or state))
-            job.message = "%s: %s" % (printer.name, message or state)
-            job.say("It was in the same state before.", "33")
+        # Another board may still be missing, but the one we changed must answer.
+        other = re.match(r"mcu '([^']+)'", message)
+        if (job.recovery and printer in job.before and job.outcome != "rolled_back"
+                and (not job.connects or state == "error" and other and other[1] != job.connects)):
+            warning = "%s: %s" % (printer.name, message or state)
+            job.message = "\n".join(filter(None, (job.message, warning)))
+            job.say(warning, "33")
+            return
+        if (job.kind in ("board_config", "probe_config", "settings") and job.outcome != "rolled_back"
+                or condition(state, message) != job.before.get(printer)):
+            raise JobFailed("%s: %s" % (printer.name, message or state))
+        job.message = "%s: %s" % (printer.name, message or state)
+        job.say("It was in the same state before.", "33")
 
     async def _check_idle(self, targets):
         for printer in targets:
             if printer.measurements.running or not await printer.jobs._is_idle():
                 raise JobFailed("%s is busy." % printer.name)
 
+    async def _note_state(self, job):
+        """What was wrong already is no reason to undo anything."""
+        state, message = "disconnected", ""
+        try:
+            info = await self.app.moonraker.call("printer.info", timeout=5)
+            state, message = info["state"], info.get("state_message", "")
+        except MoonrakerError:
+            pass                    # Klipper is not running at all
+        if state != "ready":
+            job.before[self.app] = condition(state, message)
+
     async def _change(self, job, targets, action):
         app, server = self.app, self.app.server
         for printer, kinds in targets.items():
             if "klipper" in kinds:
-                state, message = "disconnected", ""
-                try:
-                    info = await printer.moonraker.call("printer.info", timeout=5)
-                    state, message = info["state"], info.get("state_message", "")
-                except MoonrakerError:
-                    pass            # Klipper is not running at all
-                if state != "ready":
-                    job.before[printer] = condition(state, message)
+                await printer.jobs._note_state(job)
         await self._check_idle(targets)
         backup = app.configs.backup("before-" + job.kind, title=job.title)
         job.say("Config backup: %s" % backup)
@@ -530,14 +559,15 @@ class Jobs:
             raise
         self.forget(server, job.id)
 
-    def _record(self, job, printer, backup):
+    def _record(self, job, printer, backup, replaces=None, undoing=False):
         server = self.app.server
         records = [r for r in unfinished(server) if r["id"] != job.id]
         old = next((r for r in unfinished(server) if r["id"] == job.id), {})
         write_json(server.unfinished, records + [dict(
             id=job.id, printer=self.app.id, kind=job.kind, title=job.title, date=job.started,
             backup=old.get("backup", backup), others=old.get("others", []) + (
-                [] if printer is self.app else [[printer.name, backup]]))])
+                [] if printer is self.app else [[printer.name, backup]]),
+            **({"replaces": replaces, "undoing": undoing} if replaces else {}))])
 
     @staticmethod
     def forget(server, job_id):
@@ -572,6 +602,8 @@ class Jobs:
                 raise JobFailed("Cancelled.")
             if job.check:
                 await job.check()
+                if job.cancelled:
+                    raise JobFailed("Cancelled.")
             write_json(server.shared_path, shared)
             undo.append(lambda: write_json(server.shared_path, server.shared))
             write_json(app.state_path, local)
@@ -593,12 +625,16 @@ class Jobs:
                 job.say("Could not keep the state before this undo: %s" % error, "33")
             for fn in reversed(undo):
                 try:
-                    fn()
+                    result = fn()
+                    if inspect.isawaitable(result):
+                        await result
                 except Exception as error:
                     job.outcome = "failed"
                     job.say("Could not undo one step: %s" % error, "31")
+                    if job.kind == "update":
+                        break           # the settings stay with the code they belong to
             try:
-                for name in app.configs.restore(backup):
+                for name in app.configs.restore(backup) if job.kind != "update" or job.outcome != "failed" else ():
                     job.say("restored %s" % name)
             except Exception as error:
                 job.outcome = "failed"
@@ -627,6 +663,8 @@ class Jobs:
             job = Job(last["kind"], last["title"])
             job.id, job.started = last["id"], last["date"]
             job.printer, job.backup = last["printer"], last["backup"]
+            if isinstance(last.get("replaces"), str) and Jobs._own_update(server, job, last["replaces"], last.get("undoing")):
+                continue
             job.state, job.ended, job.interrupted = "failed", time.time(), True
             job.message = "\n".join([
                 "This change was not finished: Klippantry was stopped by a restart or a power cut, or the undo "
@@ -634,6 +672,26 @@ class Jobs:
                 + ["%s: %s" % tuple(other) for other in last["others"]])
             job.say(job.message, "31")
             server.jobs.items.append(job)
+
+    @staticmethod
+    def _own_update(server, job, old, undoing):
+        """Our own update ends with our restart. That we run is the check. False: it needs a look."""
+        now = git(ROOT, "rev-parse", "HEAD")
+        if undoing and now != old:
+            return False
+        job.ended, job.part, job.advice = time.time(), "klippantry", ["reload"]
+        if now and now != old:
+            job.state = "done"
+            # Only the installer may write the web server's and the service's settings.
+            if git(ROOT, "diff", "--name-only", old, now, "--", "install.sh", "nginx", "klippantry/site.py") != "":
+                job.advise("install")
+            job.say("Done.", "32")
+        else:
+            job.state, job.message = "rolled_back", "klippantry: the update did not happen. The version before it is running."
+            job.say(job.message, "33")
+        server.jobs.items.append(job)
+        Jobs.forget(server, job.id)
+        return True
 
     def _changes(self, entry):
         """Checkouts gaining their first or losing their last user."""
