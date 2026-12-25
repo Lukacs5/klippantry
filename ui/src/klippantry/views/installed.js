@@ -97,6 +97,13 @@ function advice(j) {
   has('reload') && j.state === 'done' && button(t('updates.reload'), () => location.reload(), { icon: 'refresh', kind: 'main' })];
 }
 
+// Where a job was started, or where its result is to be seen.
+function backLink(j) {
+  const boards = ['build', 'firmware', 'board_config'].includes(j.kind);
+  const main = j.state !== 'running' && !j.advice?.length && !j.interrupted && S.jobBack?.id !== j.id;
+  return h('div', { class: 'row' }, h('a', { class: `btn ${main ? 'main' : ''}`, href: boards ? '#/calibrate' : '#/installed' }, t(boards ? 'job.back_boards' : 'job.back')));
+}
+
 export async function job(ctx, id) {
   const get = () => S.jobs.find((j) => j.id === id);
   if (!get()) await refresh();
@@ -112,12 +119,13 @@ export async function job(ctx, id) {
     j.state === 'done' && note(j.message ? 'warn' : 'good', t(j.advice?.includes('flash') ? 'updates.flash_now' : j.message ? 'job.done_not_ready' : `job.done_${j.kind}`), j.kind === 'build'
       ? h('a', { class: 'btn', download: j.result, href: url('boards/file?job=' + j.id) }, t('boards.download', { file: j.result }))
       : j.result && h('pre', {}, j.result), j.message && h('pre', {}, j.message),
-    j.message && j.backup && button(t('settings.restore'), () => restoreBackup(j.backup)), ' ', S.jobBack?.id === j.id ? h('a', { class: 'btn main', href: S.jobBack.href }, t('probe.continue')) : h('a', { href: '#/installed' }, t('store.tab_installed'))),
+    j.message && j.backup && button(t('settings.restore'), () => restoreBackup(j.backup)), ' ', S.jobBack?.id === j.id ? h('a', { class: 'btn main', href: S.jobBack.href }, t('probe.continue')) : null),
     j.state === 'rolled_back' && note('warn', h('strong', {}, t('job.rolled_back_long')), h('pre', {}, j.message)),
-    S.jobBack?.id === j.id && ['rolled_back', 'failed'].includes(j.state) && h('p', {}, h('a', { class: 'btn', href: S.jobBack.href }, t('probe.back'))),
+    S.jobBack?.id === j.id && ['rolled_back', 'failed'].includes(j.state) && h('p', {}, h('a', { class: 'btn main', href: S.jobBack.href }, t('probe.back'))),
     j.kind === 'update' && j.state !== 'running' && advice(j),
     j.state === 'failed' && note('bad', h('strong', {}, t('job.failed_long')), h('pre', {}, j.message)),
-    j.interrupted && h('p', {}, button(t('settings.restore'), () => restoreBackup(j.backup), { icon: 'undo', kind: 'main' })));
+    j.interrupted && h('p', {}, button(t('settings.restore'), () => restoreBackup(j.backup), { icon: 'undo', kind: 'main' })),
+    backLink(j));
   }
   draw(); ctx.on('job', draw); ctx.on('refreshed', draw);
   return page(`${t(`job.kind_${get().kind}`)} ${get().title}`, null, null, head, term.box);

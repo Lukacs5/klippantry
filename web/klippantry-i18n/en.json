@@ -582,6 +582,8 @@
  "job.failed": "Failed",
  "job.rolled_back": "Undone",
  "job.cancel": "Stop",
+ "job.back": "Back to installed add-ons",
+ "job.back_boards": "Back to calibration and USB devices",
  "job.cancel_question": "Stop this job? Klippantry then puts back what it changed.",
  "job.waiting": "Waiting for your answer",
  "job.answer": "{name} is waiting for your answer",
