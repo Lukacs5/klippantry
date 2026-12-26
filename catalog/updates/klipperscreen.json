@@ -1,0 +1,12 @@
+{
+ "repos": [
+  "klipperscreen/klipperscreen"
+ ],
+ "trouble": [
+  {
+   "match": "does not keep running",
+   "text": "Its own log says why it ends.",
+   "command": "tail -n 40 ~/printer_data/logs/KlipperScreen.log"
+  }
+ ]
+}

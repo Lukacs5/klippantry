@@ -47,6 +47,14 @@ Klipper Maintenance, bed screws, TMC Autotune, Soak My Bed, LED effects and fram
 Installed add-ons say whether there is something newer, also those Moonraker does not watch;
 one click adds them to its update list.
 
+Updates started here back up the configuration first and then check that everything runs. If
+something does not, the version and the configuration from before come back together. When a new
+version renames or drops an option, Klippantry adapts your configuration and shows every line
+before it starts; going back turns these lines round again. What is left to do by hand, such as
+flashing a sensor, is listed at the end. This is
+[written down per project](CONTRIBUTING.md#what-an-update-needs). System
+packages cannot be put back, and Mainsail's own Update Manager works without this safety net.
+
 About half of the catalog installs with a button. The others need decisions or
 hardware work, and link to the project's own guide. Add-ons that went through an
 installation in the simulator are marked as tested, with the date.

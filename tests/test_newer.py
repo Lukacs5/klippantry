@@ -8,6 +8,7 @@ from pathlib import Path
 from unittest import mock
 
 from klippantry import newer
+from klippantry.catalog import Catalog, Host
 
 ADDRESS = newer.ADDRESS.pattern
 
@@ -32,6 +33,18 @@ class NewerTest(unittest.TestCase):
             patch.start()
             self.addCleanup(patch.stop)
         self.look = newer.Newer()
+
+    def test_same_name_in_the_list(self):
+        """KlipperScreen and its Happy Hare edition share the folder and the name in Moonraker's list."""
+        catalog, configs = Catalog(Path(__file__).parent.parent / "catalog"), mock.Mock()
+        configs.active = lambda name: ["update_manager KlipperScreen"] if name == "moonraker.conf" else []
+        host = mock.Mock(state={}, shared={})
+        host._link_present = lambda *args: False
+        host.detect = lambda *args: Host.detect(host, *args)
+        for mine, found in (("KlipperScreen/KlipperScreen", ["klipperscreen"]),
+                            ("moggieuk/KlipperScreen-Happy-Hare-Edition", ["klipperscreen-happy-hare-edition"])):
+            host._is_repo_of = lambda folder, repo: repo.endswith("/" + mine)
+            self.assertEqual(list(Host.installed(host, catalog, configs)), found)
 
     def test_answers(self):
         self.assertIs(self.look.look(self.mine)["newer"], False)

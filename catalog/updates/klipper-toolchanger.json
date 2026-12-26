@@ -1,0 +1,28 @@
+{
+ "repos": [
+  "viesturz/klipper-toolchanger"
+ ],
+ "after": [
+  {
+   "text": "This version has new files. Its installer puts them into Klipper.",
+   "added": [
+    "klipper/extras"
+   ],
+   "command": "bash ~/klipper-toolchanger/install.sh"
+  }
+ ],
+ "migrations": [
+  {
+   "id": "klipper-toolchanger-20260208-detection-pin",
+   "when": {
+    "file": "README.md",
+    "has": "tool.detection_pin is inverted"
+   },
+   "what": "detection_pin now works the other way round. Add the ! in front of the pin, or remove it.",
+   "section": "tool .+",
+   "option": "detection_pin",
+   "by_hand": true,
+   "once": true
+  }
+ ]
+}

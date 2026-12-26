@@ -175,7 +175,10 @@ class Host:
             how = self.detect(entry, active, moonraker_active)
             if how:
                 found[entry["id"]] = how
-        return found
+        # Two projects can share a folder and a name in the update list. The checkout says which one it is.
+        folder = lambda addon: (catalog.items[addon].get("install") or {}).get("clone_dir")
+        sure = {folder(a) for a, how in found.items() if how != "update_manager"} - {None}
+        return {a: how for a, how in found.items() if how != "update_manager" or folder(a) not in sure}
 
 
 def make_plan(catalog, host, configs, wanted):

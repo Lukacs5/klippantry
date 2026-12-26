@@ -1,0 +1,12 @@
+{
+ "repos": [
+  "moggieuk/klipperscreen-happy-hare-edition"
+ ],
+ "after": [
+  {
+   "text": "Bring in the new pictures and menus. Write the number of gates of your MMU instead of 4.",
+   "command": "cd ~/KlipperScreen/happy_hare && ./install_ks.sh -g 4",
+   "link": "https://github.com/moggieuk/KlipperScreen-Happy-Hare-Edition"
+  }
+ ]
+}
