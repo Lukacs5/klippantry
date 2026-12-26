@@ -31,6 +31,9 @@ python3 -m venv .venv && .venv/bin/pip install -r requirements.txt
 .venv/bin/python -m unittest discover tests && node tests/i18n.mjs && node tests/live.mjs && node tests/tuning.mjs && node tests/panels.mjs && node tests/vibration.mjs
 ```
 
+GitHub runs the same tests on every pull request, and only a green one can be merged. All its
+commits become a single one on `main`, named after the title of the pull request.
+
 ## Bug reports
 
 Name the printer's board, the Klipper version and the steps. Before you attach logs or
