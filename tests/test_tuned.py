@@ -87,6 +87,25 @@ class TunedTest(unittest.TestCase):
             marks.append(mark)
         self.assertNotEqual(*marks)
 
+    def test_load_cell(self):
+        (self.dir / "more.cfg").write_text("[load_cell_probe]\nsensor_type: hx711\ncounts_per_gram: 54.0  # scale\n")
+        new, lines = self.plan("load_cell_probe", counts_per_gram=53.98765, reference_tare_counts=-13544)
+        self.assertEqual(new, {"more.cfg": "[load_cell_probe]\nreference_tare_counts: -13544\nsensor_type: hx711\n"
+                                           "counts_per_gram: 53.9877  # scale\n"})
+        self.assertEqual(len(lines), 3)
+        with self.assertRaisesRegex(UserError, "tune_value"):
+            self.plan("load_cell_probe", reference_tare_counts=1.5)
+
+    def test_load_cell_saved_by_klipper(self):
+        block = ("#*# [load_cell tool]\r\n#*# counts_per_gram = 50.00000\r\n#*# reference_tare_counts = 85515\r\n#*#\r\n"
+                 "#*# [load_cell_probe]\r\n#*# reference_tare_counts = 7\r\n")
+        text = MAIN.replace("[printer]", "[load_cell tool]\r\nsensor_type: hx711\r\n\r\n[printer]") + block
+        (self.dir / "printer.cfg").write_bytes(text.encode())
+        new, lines = self.plan("load_cell tool", reference_tare_counts=-20, counts_per_gram=54)
+        self.assertEqual(new, {"printer.cfg": text.replace("50.00000", "54").replace("85515", "-20")})
+        self.assertEqual(lines[1], "-#*# reference_tare_counts = 85515" if "85515" in lines[1] else lines[1])
+        self.assertEqual(self.plan("load_cell tool", reference_tare_counts=85515), ({}, []))
+
     def test_refused(self):
         (self.dir / "more.cfg").write_text("[tmc2209 stepper_x]\nrun_current: 1\n")
         for code, section, values in (

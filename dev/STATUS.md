@@ -12,6 +12,8 @@ Notes
 - Simulated only by made-up data: accelerometer runs, bed meshes, TMC drivers, print history.
 - Live view: tried with an accelerometer made from the simulator's own moves. A real sensor adds
   load to the board; not measured. Two viewers at most.
+- Load cell page: tried with `dev/sim_load_cell.py` (noise, creep, heat, presses, faults). Its numbers follow
+  recordings of an HX711 at 80 samples a second on a CR-6 SE; the page itself has not run on a real printer.
 - Axis travel counts from the first start on; past prints have no such data.
 - New boards: the firmware for an EBB36 really compiles in the simulator, and Klipper connected to
   the new `[mcu]` (Klipper's Linux process standing in for the board). `dfu-util` was a stand-in,

@@ -29,7 +29,7 @@ Everything Mainsail does, plus these pages:
 | Vibration | what to measure next, input shaper runs, belt comparison, axis noise; kept across reboots and comparable. Live spectrum of the accelerometer while the printer moves, with the motors' own waves marked |
 | Motors | driver settings, currents, chopper values and the tuning add-ons that fit |
 | Heat and Warp | bed meshes cold and hot, their difference, frame bow estimate |
-| Calibration | procedures that fit this printer's configuration; USB devices. Heaters (PID), extruder and pressure advance are guided from the first step to the saved number: live temperature curve, overshoot and swing before and after |
+| Calibration | procedures that fit this printer's configuration; USB devices. Heaters (PID), extruder and pressure advance are guided from the first step to the saved number: live temperature curve, overshoot and swing before and after. Load cells: live touches with their peak, creep and noise, calibration with a kitchen scale, and whether the probe is still inside its safety limit |
 | Health | why Klipper stopped recently, in plain words with what to check; link quality of every board, power, heat, disk and memory of the computer; overwritten options in the configuration; a report to share, with passwords, keys and addresses masked as far as they can be recognised (look through it first) |
 | History | Mainsail's, plus filament by material and the distance each axis has travelled |
 | Maintenance | intervals by days, hours or kilometres; reminders on the dashboard |

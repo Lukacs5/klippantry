@@ -28,7 +28,7 @@ from .printers import definitions, migrate, origin, state
 from .measure import RUNS, Measurements
 from .migrations import Books
 from .moonraker import Moonraker, MoonrakerError
-from .motion import SENSORS, Travel, moves_request, open_bridge, sensor_request
+from .motion import LOAD_CELLS, SENSORS, Travel, force_request, moves_request, open_bridge, sensor_request
 from .ptys import Pty, Stream
 from .runs import Runs
 from .usage import Usage
@@ -978,7 +978,7 @@ class Events(Socket):
 
 
 class Live(Socket):
-    """Raw samples of one accelerometer together with the executed moves."""
+    """Raw samples of a load cell, or of an accelerometer together with the executed moves."""
     bridge = None
     waiting = 0
 
@@ -986,8 +986,8 @@ class Live(Socket):
         super().open()
         self.set_nodelay(True)
         section = self.get_argument("sensor", "")
-        if (section.split(" ")[0] not in SENSORS
-                or section not in self.kp.moonraker.objects_configured):
+        if (section.split(" ")[0] not in (*SENSORS, *LOAD_CELLS)
+                or section.lower() not in self.kp.moonraker.objects_configured):
             self.close(4004, "no such sensor")
         elif len(self.kp.live) >= 2:        # each viewer costs Klipper time
             self.close(4009, "too many viewers")
@@ -1000,8 +1000,11 @@ class Live(Socket):
             self.bridge = await open_bridge(self.kp.moonraker)
             if self not in self.kp.live:    # closed meanwhile
                 return
-            await self.bridge.write_message(moves_request(1, "toolhead"))
-            await self.bridge.write_message(sensor_request(2, section))
+            if section.split(" ")[0] in LOAD_CELLS:
+                await self.bridge.write_message(force_request(1, section))
+            else:
+                await self.bridge.write_message(moves_request(1, "toolhead"))
+                await self.bridge.write_message(sensor_request(2, section))
             while True:
                 raw = await self.bridge.read_message()
                 if raw is None:

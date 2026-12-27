@@ -3,7 +3,7 @@ import { h, t, button, S, confirm, gcode, isBusy, isWorking, showError, toast, n
 
 const drivers = () => Object.keys(S.status).filter((n) => /^tmc\d+ /.test(n)).sort().map((x) => x.split(' ').slice(1).join(' '));
 // Nothing to ask about: they only read, or belong to a question Klipper has asked.
-const QUIET = /^(GET_POSITION|DUMP_TMC|ACCELEROMETER_QUERY|TESTZ|ACCEPT|ABORT)/;
+const QUIET = /^(GET_POSITION|DUMP_TMC|ACCELEROMETER_QUERY|LOAD_CELL_(?:READ|DIAGNOSTIC|TEST_TAP)|TESTZ|ACCEPT|ABORT)/;
 const unit = (p) => (p.unit === 'C' ? '°C' : p.unit);
 
 // { name, label, default, min, max, choices, switch, unit, hint } as an input.
