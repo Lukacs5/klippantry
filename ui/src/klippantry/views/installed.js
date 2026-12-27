@@ -5,6 +5,7 @@ import { categoryIcon, tabs } from './store.js';
 import { panelLink, panelOf } from '../panel.js';
 import { restoreBackup } from './pantry.js';
 import { terminal, waiting } from '../term.js';
+import { oldBoards } from './boards.js';
 
 const name = (id) => S.catalog[id]?.name || id;
 
@@ -87,12 +88,12 @@ export function installed(ctx) {
 const jobTag = (j) => h('span', { class: `tag ${{ done: 'good', failed: 'bad', rolled_back: 'warn', running: 'live' }[j.state]}` }, t(`job.${j.state}`));
 
 // What is left to do by hand after an update.
-function advice(j) {
+function advice(j, old) {
   const has = (what) => j.advice?.includes(what);
   const boards = h('a', { class: 'btn main', href: '#/calibrate' }, t('boards.title'));
   return [has('flash') && (j.state === 'done' ? boards : j.state === 'rolled_back' && note('', h('p', {}, t('updates.flash', { name: j.part })),
     h('div', { class: 'row' }, button(t('updates.flash_keep'), () => startUpdate({ name: j.part, keep: true, back: j.back }, t('updates.flash_question', { name: j.part }), t('updates.flash_keep')), { icon: 'download' })))),
-  has('old_firmware') && !has('flash') && j.state === 'done' && note('', h('p', {}, t('updates.old_firmware')), h('a', { class: 'btn', href: '#/calibrate' }, t('boards.title'))),
+  has('old_firmware') && !has('flash') && j.state === 'done' && (!old || old.boards.length > 0) && note('', h('p', {}, t('updates.old_firmware')), old?.boards.length ? oldBoards(old) : h('div', { class: 'row' }, h('a', { class: 'btn', href: '#/calibrate' }, t('boards.title')))),
   has('install') && note('warn', h('p', {}, t('updates.installer')), h('pre', {}, 'cd ~/klippantry && ./install.sh')),
   has('reload') && j.state === 'done' && button(t('updates.reload'), () => location.reload(), { icon: 'refresh', kind: 'main' })];
 }
@@ -108,8 +109,17 @@ export async function job(ctx, id) {
   if (!get()) return page(t('error.no_such_job'), null, h('a', { class: 'btn', href: '#/installed' }, t('store.tab_installed')));
   const head = h('div', { class: 'stack' });
   const term = await terminal(ctx, `pty/job/${id}`);
+  let old; let asked;
+  // Asked anew after each flashed board: the list gets shorter.
+  function findOld(j) {
+    const flashed = S.jobs.filter((o) => o.kind === 'firmware' && o.state !== 'running').length;
+    if (j?.kind !== 'update' || j.state !== 'done' || !j.advice?.includes('old_firmware') || asked === flashed) return;
+    asked = flashed;
+    api('boards/outdated', {}).then((answer) => { if (ctx.alive()) { old = answer; draw(); } }, () => {});
+  }
   function draw() {
     const j = get();
+    findOld(j);
     if (!j) { update(head, note('warn', t('error.no_such_job'))); return; }
     update(head, h('div', { class: 'row' }, jobTag(j), j.step && h('span', {}, j.step), h('small', {}, date(j.started)),
       j.state === 'running' && button(t('job.cancel'), async () => { if (await confirm(t(j.kind === 'firmware' ? 'boards.stop' : j.kind === 'update' ? 'updates.stop' : 'job.cancel_question'), { danger: true, yes: t('job.cancel') })) api('cancel', { id }).catch(showError); }, { icon: 'x', kind: 'small' })),
@@ -120,7 +130,7 @@ export async function job(ctx, id) {
     j.message && j.backup && button(t('settings.restore'), () => restoreBackup(j.backup)), ' ', S.jobBack?.id === j.id ? h('a', { class: 'btn main', href: S.jobBack.href }, t('probe.continue')) : null),
     j.state === 'rolled_back' && note('warn', h('strong', {}, t('job.rolled_back_long')), h('pre', {}, j.message)),
     S.jobBack?.id === j.id && ['rolled_back', 'failed'].includes(j.state) && h('p', {}, h('a', { class: 'btn main', href: S.jobBack.href }, t('probe.back'))),
-    j.kind === 'update' && j.state !== 'running' && advice(j),
+    j.kind === 'update' && j.state !== 'running' && advice(j, old),
     j.state === 'failed' && note('bad', h('strong', {}, t('job.failed_long')), h('pre', {}, j.message)),
     j.state === 'done' && j.after?.length > 0 && note('', h('strong', {}, t('updates.after')), runbook(j.after, true)),
     ['rolled_back', 'failed'].includes(j.state) && j.help?.length > 0 && note('', h('strong', {}, t('updates.help')), runbook(j.help)),

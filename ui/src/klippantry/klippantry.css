@@ -41,6 +41,8 @@
   .btn.danger { background: var(--bad-fill); color: #fff; } .btn.danger:hover { background: var(--ink); color: var(--bg); }
   .btn.quiet { background: none; padding: 0 9px; } .btn.quiet:hover { background: var(--ink); }
   .btn.small { min-height: 34px; font-size: .92rem; padding: 0 11px; }
+  /* Vuetify hands box-sizing down by inheritance, and the inner box of <details> breaks that chain. */
+  details > * { box-sizing: border-box; }
   input, select, textarea { font: inherit; color: var(--ink); background: var(--raised); border: 0; border-bottom: 2px solid var(--line); border-radius: var(--rs) var(--rs) 0 0; min-height: var(--row); padding: 6px 11px; width: 100%; }
   select { appearance: none; padding-right: 34px; cursor: pointer; text-overflow: ellipsis; background-image: linear-gradient(45deg, transparent 50%, currentColor 50%), linear-gradient(-45deg, transparent 50%, currentColor 50%); background-size: 6px 6px; background-position: right 18px center, right 12px center; background-repeat: no-repeat; } option { background: var(--bg); color: var(--ink); } ::placeholder { color: var(--ink-2); opacity: 1; }
   textarea { font-family: var(--mono); font-size: .88rem; resize: vertical; line-height: 1.5; }
@@ -144,7 +146,8 @@
   .ways { display: grid; grid-template-columns: auto minmax(40px, 1fr) auto; gap: 9px 12px; align-items: center; } .way { height: 12px; background: var(--raised); border-radius: 0 4px 4px 0; } .way i { display: block; height: 100%; min-width: 1px; background: var(--s1); border-radius: 0 4px 4px 0; } .ways b { text-align: right; font-weight: 600; }
 
   /* ---- terminal, console, dialogs ---- */
-  .term { background: #101111; border-radius: var(--r); padding: 12px; height: min(62vh, 640px); overflow: hidden; min-width: 0; } .term.tall { height: calc(100vh - 210px); min-height: 320px; }
+  /* The padding sits inside .xterm: only there the fit add-on counts it. */
+  .term .xterm { padding: 12px; } .term { background: #101111; border-radius: var(--r); height: min(62vh, 640px); overflow: hidden; min-width: 0; } .term.tall { height: calc(100vh - 210px); min-height: 320px; }
   .change { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; } .change del { color: var(--bad); text-decoration: none; } .change del::before { content: '- '; } .change ins { color: var(--good); text-decoration: none; } .change ins::before { content: '+ '; }
   .runbook { margin: 6px 0; padding-left: 1.4em; } .runbook > li + li { margin-top: 10px; } .runbook pre { margin: 4px 0 0; user-select: all; white-space: pre-wrap; overflow-wrap: anywhere; }
   .ahead { max-height: 48vh; overflow: auto; } p.pre { white-space: pre-line; overflow-wrap: anywhere; margin: 8px 0; }

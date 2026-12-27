@@ -419,6 +419,23 @@ class Jobs:
                     return
             raise
 
+    async def _klipper_service(self, action):
+        """Stop or start it, for work on a board it holds."""
+        moonraker, problem = self.app.moonraker, None
+        service = (await moonraker.service_names() if self.app.server.single_cli
+                   else self.app.klipper_service)
+        try:
+            await moonraker.call("machine.services." + action, {"service": service}, timeout=60)
+        except MoonrakerError as exc:
+            problem = exc           # as above: perhaps it only takes longer
+        if action == "start":
+            return
+        for _ in range(20):
+            if await self._klipper_process() is None:
+                return
+            await asyncio.sleep(POLL)
+        raise JobFailed(str(problem or "Klipper does not stop."))
+
     async def _klipper_process(self):
         try:
             info = await self.app.moonraker.call("printer.info", timeout=5)
