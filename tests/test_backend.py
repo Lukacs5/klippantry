@@ -21,7 +21,7 @@ from tornado.websocket import WebSocketHandler, websocket_connect
 from klippantry.app import Klippantry, Printer, make_app
 from klippantry import boardedit, boardfiles, canbus, updating
 from klippantry.boardconfig import CHIPS, choices, settings
-from klippantry.boards import RULES, devices
+from klippantry.boards import RULES, devices, flash_offset
 from klippantry.catalog import Catalog
 from klippantry.configs import Configs, difference
 from klippantry.contents import contents
@@ -1065,6 +1065,153 @@ touch "$HOME/dev/serial/by-id/usb-Klipper_stm32g0b1xx_456-if00"
             chips = choices(self.a.host.klipper)
             self.assertEqual(chips["stm32f207"]["update"], [])
             self.assertEqual(chips["atmega32u4"]["update"], [])
+
+    def test_flash_offset(self):
+        for vectors, offset in ((0x8000000, 0), (0x8002000, 8), (0x8020200, 128.5), (0x10000100, 0),
+                                (0x10004000, 16), (0x20000000, None), (0, None), (None, None)):
+            self.assertEqual(flash_offset(vectors), offset)
+
+    @gen_test
+    async def test_board_named_by_its_maker(self):
+        boards = self.kp.boards
+        self.usb("1d50:614e", "EBB36 GEN", product="stm32g0b1xx")
+        self.serial("Klipper_stm32g0b1xx_EBB36_GEN")
+        item, = (await boards.refresh())["items"]
+        self.assertEqual((item["chip"], item["suggested"]), ("stm32g0b1", "ebb36g2"))
+        for serial, chip in (("EBB36 GEN", "rp2040"), ("3B004100", "stm32g0b1xx")):
+            self.assertIsNone(boards.suggest(dict(item, key="x", serial=serial, chip=chip, path=None)))
+        # In flash mode it has another number. The port tells which one it was.
+        boards.remember("3B004100", "1-1", "ebb12", 8)
+        dfu = dict(item, key="3380", state="dfu", serial="3380")
+        self.assertEqual(boards.suggest(dfu), "ebb12")
+        boards.remember("other", "1-1", "ebb36g2")
+        self.assertEqual(boards.suggest(dfu), "ebb36g2")
+        self.assertIsNone(boards.suggest(dict(dfu, port="1-2")))
+        with patch.dict(os.environ, KLIPPANTRY_DEVICE_ROOT=str(self.root)):
+            self.assertEqual(Klippantry(self.args).boards.known, boards.known)
+
+    def running(self, serial="EBB36_GEN", vectors=0x8000000):
+        """A simulated board that runs older firmware and answers questions about it."""
+        self.usb("1d50:614e", serial, product="stm32g0b1xx")
+        folder = self.tools()
+        script = self.a.host.klipper / "scripts/flash_usb.py"
+        script.parent.mkdir()
+        script.write_text("MCUTYPES = {'stm32g0': flash_stm32f4}")
+        tool = folder / "mcuinfo"
+        tool.write_text("#!/bin/sh\necho 'noise'\necho '%s'\n" % json.dumps(
+            dict(version="v0.13.0-146-g14cbb8dd2", mcu="stm32g0b1xx", vectors=vectors)))
+        tool.chmod(0o755)
+        return folder, self.serial("Klipper_stm32g0b1xx_" + serial)
+
+    @gen_test
+    async def test_firmware_written_although_dfu_util_complains(self):
+        await self.connect()
+        boards = self.kp.boards
+        folder, path = self.running()
+        dfu, make = folder / "dfu-util", folder / "make"
+        flashed = dfu.read_text() + "echo 'File downloaded successfully'\necho 'Error during download get_status'\nexit 74\n"
+        dfu.write_text(flashed)
+        # Klipper's script asks dfu-util before the board is ready.
+        early = """
+case "$*" in *" flash "*)
+    rm "%s"
+    echo 0483 > "$HOME/sys/bus/usb/devices/1-1/idVendor"
+    echo df11 > "$HOME/sys/bus/usb/devices/1-1/idProduct"
+    echo "dfu-util: No DFU capable USB device available"
+    exit 1
+esac
+""" % path
+        make.write_text(make.read_text() + early)
+        body = dict(key="EBB36_GEN", name="tool", type="ebb36g2", action="update", settings=dict(bootloader="read"))
+        with patch.object(Jobs, "_exec", REAL_EXEC), patch("klippantry.boards.PAUSE", .01):
+            job = await boards.firmware(self.a, body)
+            await self.finish(job)
+        self.assertTrue(job.result.endswith("_456-if00"))
+        commands = (self.root / "commands").read_text()
+        self.assertIn("CONFIG_STM32_FLASH_START_0000=y", commands)
+        self.assertIn("-s 0x8000000:leave", commands)
+        self.assertEqual(boards.known["EBB36_GEN"]["type"], "ebb36g2")
+        # Any other complaint stays an error.
+        (self.root / "dev/serial/by-id/usb-Klipper_stm32g0b1xx_456-if00").unlink()
+        self.usb("0483:df11")
+        dfu.write_text("#!/bin/sh\necho 'Lost device after RESET?'\nexit 1\n")
+        with patch.object(Jobs, "_exec", REAL_EXEC):
+            job = await boards.firmware(self.a, dict(key="dfu-123", name="tool", type="ebb36g2"))
+            await self.finish(job, "failed")
+        self.assertIn("dfu-util failed.", job.message)
+
+    @gen_test
+    async def test_update_of_a_board_in_use(self):
+        await self.connect()
+        boards, machine = self.kp.boards, self.machines[0]
+        folder, path = self.running(vectors=0x8002000)
+        make = folder / "make"
+        make.write_text(make.read_text() + """
+case "$*" in *" flash "*)
+    echo flashed >> "$HOME/order"
+    rm "%s"
+    echo 456 > "$HOME/sys/bus/usb/devices/1-1/serial"
+    touch "$HOME/dev/serial/by-id/usb-Klipper_stm32g0b1xx_456-if00"
+esac
+""" % path)
+        order = self.root / "order"
+
+        def service(action):
+            def answer(handler, params):
+                with order.open("a") as f:
+                    f.write("%s %s\n" % (action, params["service"]))
+                return "ok"
+            return answer
+        versions = {"mcu": {"mcu_version": "v0.14.0-20-gabcdef"}, "mcu tool": {"mcu_version": "v0.13.0-146-g14cbb8dd2"}}
+        machine.updates = {
+            "machine.services.stop": service("stop"), "machine.services.start": service("start"),
+            "printer.objects.list": lambda *_: {"objects": ["mcu", "mcu tool", "print_stats"]},
+            "printer.objects.query": lambda *_: {"status": dict(versions, print_stats={"state": machine.printing})}}
+        cfg = self.a.configs.dir / "printer.cfg"
+        name = "/dev/serial/by-id/" + path.name
+        cfg.write_text("[printer]\n[mcu]\nserial: /dev/ttyUSB7\n[mcu tool]\nserial: %s  # head\n" % name)
+        with patch("klippantry.boards.git", return_value="v0.14.0-20-gabcdef"):
+            self.assertEqual(await boards.outdated(self.a), dict(host="v0.14.0-20-gabcdef", boards=[
+                dict(section="mcu tool", version="v0.13.0-146-g14cbb8dd2", key="EBB36_GEN")]))
+            seen = await boards.look(self.a, dict(key="EBB36_GEN"))
+            self.assertEqual((seen["old"], seen["offset"]), (True, None))
+            versions["mcu tool"] = versions["mcu"]
+            self.assertFalse((await boards.look(self.a, dict(key="EBB36_GEN")))["old"])
+            self.assertEqual((await boards.outdated(self.a))["boards"], [])
+        body = dict(key="EBB36_GEN", name="tool", type="ebb36g2", settings=dict(bootloader="read"))
+        with self.assertRaisesRegex(UserError, "board_settings"):
+            await boards.firmware(self.a, dict(body, action="flash"))
+        body["action"] = "update"
+        with self.assertRaisesRegex(UserError, "board_mode"):
+            await boards.firmware(self.a, dict(body, settings=dict(bootloader=0, connection="can")))
+        machine.printing = "printing"
+        with self.assertRaisesRegex(UserError, "printer_busy"):
+            await boards.firmware(self.a, body)
+        machine.printing = "standby"
+        with patch.object(Jobs, "_exec", REAL_EXEC):
+            await self.finish(await boards.firmware(self.a, body))
+        self.assertEqual(order.read_text().splitlines(), ["stop klipper-a", "flashed", "start klipper-a"])
+        # Its own word about the offset counts, and the configuration follows the new address.
+        self.assertIn("CONFIG_STM32_FLASH_START_2000=y", (self.root / "commands").read_text())
+        self.assertIn("[mcu tool]\nserial: %s\n# head" % (path.parent / "usb-Klipper_stm32g0b1xx_456-if00"), cfg.read_text())
+        self.assertIn("serial: /dev/ttyUSB7", cfg.read_text())
+        self.assertEqual(boards.known["456"], dict(type="ebb36g2", port="1-1", bootloader=8))
+
+    @gen_test
+    async def test_klipper_starts_again_after_a_failed_update(self):
+        await self.connect()
+        boards, order = self.kp.boards, []
+        folder, path = self.running(vectors=None)
+        self.machines[0].updates = {
+            "machine.services." + a: lambda h, p, a=a: order.append(a) or "ok" for a in ("stop", "start")}
+        (self.a.configs.dir / "printer.cfg").write_text(
+            "[printer]\n[mcu tool]\nserial: /dev/serial/by-id/%s\n" % path.name)
+        body = dict(key="EBB36_GEN", name="tool", type="ebb36g2", action="update", settings=dict(bootloader="read"))
+        job = await boards.firmware(self.a, body)
+        await self.finish(job, "failed")
+        self.assertIn("does not tell its bootloader offset", job.message)
+        self.assertEqual(order, ["stop", "start"])
+        self.assertFalse((self.root / "commands").exists())
 
     @gen_test
     async def test_firmware(self):

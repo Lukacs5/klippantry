@@ -1,6 +1,7 @@
 """USB devices on this computer, shared by all its printers."""
 import asyncio
 import glob
+import json
 import logging
 import os
 import re
@@ -13,6 +14,8 @@ from . import boardedit, boardfiles, canbus
 from .boardconfig import AVR, choices, katapult, settings
 from .configs import MARK, SECTION, sections
 from .jobs import Job, JobFailed
+from .moonraker import MoonrakerError
+from .newer import git, same_version
 from .util import UserError, expand, read_json, write_json, write_text
 
 log = logging.getLogger("klippantry.boards")
@@ -24,6 +27,11 @@ NAME = re.compile(r"[A-Za-z][A-Za-z0-9_]{0,30}")
 SERIAL = re.compile(r"usb-(Klipper|katapult|CanBoot)_([A-Za-z0-9_.-]+)-if00", re.I)
 WAIT = 20
 PAUSE = 1.5
+ASK = 10
+# "leave" starts the new firmware, so the board is gone before dfu-util has its last answer.
+WRITTEN = b"File downloaded successfully"
+# Just switched to flash mode, a board may need a moment longer than Klipper's script gives it.
+EARLY = re.compile(rb"No DFU capable|Cannot open DFU|Lost device")
 BASE = "[mcu {name}]\nserial: {path}"
 CAN_BASE = "[mcu {name}]\ncanbus_uuid: {uuid}{interface}"
 HINT = "# [resonance_tester]\n# accel_chip: {chip}\n# probe_points: <X>, <Y>, <Z>"
@@ -102,7 +110,7 @@ def devices(root, tree=None):
             for b in entries.values():
                 if not b["port"]:
                     continue
-                token = b["serial"] or b["product"].replace(" ", "_")
+                token = (b["serial"] or b["product"]).replace(" ", "_")
                 if token and stem.endswith("_" + token):
                     matches.append(b)
             if len(matches) == 1:
@@ -246,6 +254,15 @@ def flashtool(klipper=None):
     return next((p for p in paths if p.is_file()), None)
 
 
+def flash_offset(vectors):
+    """KiB in front of the firmware, from the address of its vector table. None: it does not tell."""
+    for base, size in ((0x8000000, 0x200000), (0x10000000, 0x1000000)):
+        if vectors is not None and base <= vectors < base + size:
+            start = (vectors - base) & ~0x1ff       # an RP2040 starts 256 bytes later
+            return start // 1024 if start % 1024 == 0 else start / 1024
+    return None
+
+
 def missing(state, mcu=None):
     tools = {"make": "make"}
     if mcu in AVR:
@@ -295,6 +312,9 @@ class Boards:
         self.new = set()
         self.choices_path = server.data / "device-choices.json"
         self.choices = read_json(self.choices_path, {})
+        self.known_path = server.data / "known-boards.json"
+        self.known = read_json(self.known_path, {})     # key: type, port and bootloader when last flashed
+        self.asking = asyncio.Lock()
         self.tree = None
         self.stamps = {}
         self.includes = {}
@@ -450,7 +470,7 @@ class Boards:
                 prompt = (item["state"] in BOOT or
                           key in self.new and item["state"] != "unknown" and not rule.get("quiet"))
                 items.append(dict(item, configured=configured, ignored=key in self.ignored, prompt=prompt,
-                                  choice=choice and choice["id"]))
+                                  choice=choice and choice["id"], suggested=self.suggest(item)))
             items += self.on_bus()
             busy = any(p.moonraker.busy or not p.moonraker.connected
                        or p.moonraker.klippy_state == "disconnected"
@@ -466,6 +486,108 @@ class Boards:
                 for p in self.server.printers.values():
                     p.broadcast("boards", data)
             return data
+
+    def suggest(self, item):
+        """The type it was flashed as, or the one its own name gives away. Never a guess from the chip."""
+        known = self.known.get(item["key"])
+        if not known and item["state"] == "dfu" and item["port"]:
+            # In flash mode the chip has another serial number, but it still sits at the same port.
+            known = next((k for k in self.known.values() if k.get("port") == item["port"]), None)
+        if known:
+            return known["type"]
+        if item["state"] not in ("klipper", "katapult"):
+            return None
+        names = " ".join([item["serial"], item["product"], Path(item["path"] or "").name])
+        return next((t["id"] for t in self.types if "by_id" in t and item["chip"] == t["mcu"]
+                     and re.search(t["by_id"], names, re.I)), None)
+
+    def remember(self, key, port, type_id, offset=None):
+        old = self.known.pop(key, {})
+        for other in self.known.values():
+            if port and other.get("port") == port:
+                other["port"] = ""
+        if offset is None and old.get("type") == type_id:
+            offset = old.get("bootloader")
+        self.known[key] = dict(type=type_id, port=port, bootloader=offset)
+        write_json(self.known_path, self.known)
+
+    async def ask(self, printer, board):
+        """Version and flash offset, from the board itself. Only while no Klipper uses it."""
+        tool = canbus.simulated(self.root, "mcuinfo")
+        argv = [tool] if tool else [str(expand("~/klippy-env/bin/python")),
+                                    str(Path(__file__).with_name("mcuinfo.py")), str(printer.host.klipper)]
+        async with self.asking:
+            try:
+                run = await asyncio.create_subprocess_exec(
+                    *argv, board["path"], stdin=asyncio.subprocess.DEVNULL,
+                    stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.DEVNULL)
+            except OSError:
+                return {}
+            try:
+                out, _ = await asyncio.wait_for(run.communicate(), ASK)
+                found = json.loads(out.decode(errors="replace").splitlines()[-1])
+                return dict(version=str(found["version"]), offset=flash_offset(found.get("vectors")))
+            except (asyncio.TimeoutError, ValueError, LookupError, TypeError):
+                return {}
+            finally:
+                if run.returncode is None:
+                    run.kill()
+                    await run.wait()
+
+    def sections(self, board):
+        """The controllers in the configurations that are this board."""
+        paths = aliases(self.root, board["path"]) if board["path"] else set()
+        return [e for e in self.serials if not e["marker"] and not e.get("can")
+                and paths & aliases(self.root, e["path"])]
+
+    async def host_version(self, printer):
+        """What a build would give now. The running Klipper may be older."""
+        return await asyncio.to_thread(git, printer.host.klipper, "describe", "--always", "--tags", "--long") or ""
+
+    @staticmethod
+    async def versions(printer):
+        """Firmware of each controller Klipper is connected to, by section."""
+        try:
+            names = [o for o in (await printer.moonraker.call("printer.objects.list"))["objects"]
+                     if o == "mcu" or o.startswith("mcu ")]
+            status = await printer.moonraker.query(*names) if names else {}
+        except (MoonrakerError, KeyError):
+            return {}
+        return {n: (status.get(n) or {}).get("mcu_version") or "" for n in names}
+
+    async def look(self, printer, body):
+        """Is the firmware of this board older than Klipper, and where does it start?"""
+        data = await self.refresh()
+        board = choose(data["items"], body.get("key"))
+        if board["state"] != "klipper" or not board["path"]:
+            raise UserError("board_mode", 409)
+        if self.server.jobs.running:
+            raise UserError("job_running", 409)
+        if board["used_by"]:
+            found = dict(offset=(self.known.get(board["key"]) or {}).get("bootloader"))
+            for entry in self.sections(board):
+                has = (await self.versions(self.server.printers[entry["printer"]])).get(entry["section"])
+                found["version"] = has or found.get("version", "")
+        else:
+            found = await self.ask(printer, board)
+        host, version = await self.host_version(printer), found.get("version") or ""
+        return dict(host=host, version=version, offset=found.get("offset"),
+                    old=bool(host and version) and not same_version(host, version))
+
+    async def outdated(self, printer):
+        """Controllers of this printer with other firmware than Klipper. `key`: can be updated from here."""
+        items = (await self.refresh())["items"]
+        host, found = await self.host_version(printer), []
+        chips = await asyncio.to_thread(choices, printer.host.klipper)
+        for section, version in (await self.versions(printer)).items():
+            if not host or not version or same_version(host, version):
+                continue
+            board = next((b for b in items if b["state"] == "klipper" and b["path"] and not b.get("bus")
+                          and chips.get(b["chip"], {}).get("update")
+                          and any(e["printer"] == printer.id and e["section"] == section
+                                  for e in self.sections(b))), None)
+            found.append(dict(section=section, version=version, key=board and board["key"]))
+        return dict(host=host, boards=found)
 
     def on_bus(self):
         """Boards found by the last search, shaped like the USB ones."""
@@ -579,7 +701,8 @@ class Boards:
         if b and (b["chip"] and b["chip"] != mcu or state == "dfu" and not mcu.startswith("stm32")):
             raise UserError("board_type")
         if action != "download":
-            if not b or b["used_by"] or profile["uart"]:
+            # Only an update may take a board from Klipper: it stops Klipper meanwhile.
+            if not b or b["used_by"] and action != "update" or profile["uart"]:
                 raise UserError("board_mode", 409)
             if action == "katapult":
                 if state != "dfu" and not state.startswith("rp"):
@@ -622,17 +745,31 @@ class Boards:
         if start in profile or start == "katapult":
             # Katapult's own place may differ from the maker's bootloader. It is compared before writing.
             profile = dict(profile, bootloader=profile.get(start))
-        build = (katapult if action == "katapult" else settings)(mcu, profile, body.get("settings", {}))
-        profile = dict(profile, **build, mcu=mcu)
+        answers, read = body.get("settings", {}), False
+        chips = await asyncio.to_thread(choices, printer.host.klipper) if action == "update" else {}
+        if action == "update" and isinstance(answers, dict) and answers.get("bootloader") == "read":
+            # The board says it itself, once Klipper has let go of it. Any valid one will do until then.
+            if not chips.get(mcu, {}).get("update"):
+                raise UserError("board_mode", 409)
+            read, answers = True, {k: v for k, v in answers.items() if k != "bootloader"}
+            profile = dict(profile, bootloader=chips[mcu]["update"][0])
+        build = (katapult if action == "katapult" else settings)(mcu, profile, answers)
+        profile = dict(profile, **build, mcu=mcu, type=body["type"])
         if action == "update":
-            chips = await asyncio.to_thread(choices, printer.host.klipper)
             profile["update"] = chips[mcu]["update"]
         self.check_target(items, board, profile, action)
         if action == "katapult":
             job = Job("firmware", "Katapult · " + profile["name"])
             return await printer.jobs.start(job, self.server.printers.values(),
                                             lambda: self.bootloader(printer, job, board, profile))
+        if action == "update" and board["used_by"] and profile["connection"] != "usb":
+            raise UserError("board_mode", 409)     # its [mcu] would lose it
         job = Job("build" if action == "download" else "firmware", profile["name"])
+        if board and action != "download" and not board.get("bus"):
+            self.remember(board["key"], board["port"], body["type"])
+        if action == "update":
+            return await printer.jobs.start(job, self.server.printers.values(),
+                                            lambda: self.update(printer, job, board, profile, answers, read))
         return await printer.jobs.start(job, self.server.printers.values(),
                                         lambda: self.build(printer, job, board, profile, action))
 
@@ -711,6 +848,97 @@ class Boards:
             else:
                 await self.gone(jobs, job, board, profile)
 
+    async def update(self, printer, job, board, profile, answers, read):
+        """New firmware for a board with Klipper. Whoever uses it is stopped meanwhile and started again."""
+        jobs, entries = printer.jobs, self.sections(board)
+        users = [p for p in self.server.printers.values() if p.name in board["used_by"]]
+        await jobs._check_idle(self.server.printers.values())
+        for user in users:
+            await user.jobs._note_state(job)
+        stopped, problems = [], []
+        try:
+            for user in users:
+                jobs._step(job, "Stop Klipper for %s" % user.name)
+                stopped.append(user)
+                await user.jobs._klipper_service("stop")
+            jobs._step(job, "Ask the board for its version and bootloader")
+            found = await self.ask(printer, board)
+            offset = found.get("offset")
+            job.say("Klipper %s, bootloader offset: %s" % (
+                found.get("version") or "?", "?" if offset is None else "%g KiB" % offset))
+            if offset is not None and offset != profile["offset"]:
+                if offset not in profile["update"]:
+                    raise JobFailed("Its firmware starts after %g KiB. Klipper cannot update that. "
+                                    "Nothing was written." % offset)
+                answers = {k: v for k, v in answers.items() if k != "bootloader"}
+                profile = dict(profile, **settings(profile["mcu"], dict(profile, bootloader=offset), answers))
+            elif offset is None and read:
+                raise JobFailed("The board does not tell its bootloader offset. Nothing was written. "
+                                "Choose the offset yourself and start again.")
+            await self.build(printer, job, board, profile, "update")
+            if job.result != board["path"]:
+                self.follow(job, entries, job.result)
+        finally:
+            for user in stopped:
+                try:
+                    jobs._step(job, "Start Klipper for %s" % user.name)
+                    await user.jobs._klipper_service("start")
+                    await jobs._settled(job, user)
+                except (JobFailed, MoonrakerError) as exc:
+                    job.say(str(exc), "31")
+                    problems.append(str(exc))
+        if problems:
+            raise JobFailed("The new firmware is on the board, but Klipper reports a problem.\n" + "\n".join(problems))
+
+    def follow(self, job, entries, path):
+        """Some makers' firmware has a serial number of its own. Ours has the chip's: another address."""
+        done = set()
+        for entry in entries:
+            printer = self.server.printers[entry["printer"]]
+            if (entry["file"], entry["line"]) in done or not entry["path"].startswith("/dev/serial/by-id/"):
+                continue
+            done.add((entry["file"], entry["line"]))
+            try:
+                body = dict(action="connect", options=[("serial", path)],
+                            revision=boardedit.plan(printer, entry)[0]["revision"])
+                edits = boardedit.changes(printer, entry, body)
+                boardedit.apply(printer, job, printer.configs.backup("before-" + job.kind, title=job.title), edits)
+            except UserError:
+                raise JobFailed("The new firmware is on the board and has a new address. Put it into [%s] in %s "
+                                "yourself:\nserial: %s" % (entry["section"], entry["file"], path)) from None
+
+    async def write(self, job, jobs, source, board, make, binary, target, command):
+        """Run the flash tool. Its exit code alone says too little about a DFU board."""
+        said = bytearray()
+        job.stream.watchers.add(said.extend)
+        try:
+            code = await jobs._exec(job, command, cwd=str(source))
+        finally:
+            job.stream.watchers.discard(said.extend)
+        if not code:
+            return
+        if WRITTEN in said:
+            job.say("The firmware is written. The board restarted before dfu-util got its last answer.")
+            return
+        waiting = board["state"] == "klipper" and await self.in_dfu(board)
+        if waiting and EARLY.search(said):
+            job.say("The board needed longer to get into flash mode. It is ready now, so once more.")
+            await asyncio.sleep(PAUSE)
+            await self.write(job, jobs, source, waiting, make, binary, target,
+                             self.flash(waiting, make, binary, target))
+            return
+        raise JobFailed("%s failed.%s" % (Path(command[command[0] == "sudo"]).name, " The board waits in flash mode: open it under "
+                                          "USB devices and flash it from there." if waiting else ""))
+
+    async def in_dfu(self, board):
+        end = time.monotonic() + WAIT / 4
+        while board["port"] and time.monotonic() < end:
+            for b in await asyncio.to_thread(devices, self.root):
+                if b["state"] == "dfu" and b["port"] == board["port"]:
+                    return b
+            await asyncio.sleep(.5)
+        return None
+
     async def build(self, printer, job, board, profile, action):
         self.discard()
         jobs = printer.jobs
@@ -743,11 +971,12 @@ class Boards:
             if board.get("bus") == "can":
                 await self.flash_can(printer, job, board, profile, out / "klipper.bin", run)
                 return
-            command = self.flash(board, make, out / "klipper.bin", "0x%x:leave" % profile["address"])
+            target = "0x%x:leave" % profile["address"]
+            command = self.flash(board, make, out / "klipper.bin", target)
             if board["state"] == "katapult":
                 await self.compare(printer, job, command[:-2], profile, out / "klipper.bin")
             jobs._step(job, "Flash %s" % profile["name"])
-            await run(command)
+            await self.write(job, jobs, printer.host.klipper, board, make, out / "klipper.bin", target, command)
             if profile["connection"] == "usb":
                 jobs._step(job, "Wait for Klipper USB")
                 await self.wait(job, board, profile, before)
@@ -875,6 +1104,8 @@ class Boards:
             if len(new) == 1 and (updating or gone):
                 job.result = new[0]["path"]
                 job.say(job.result)
+                self.remember(new[0]["key"], new[0]["port"], profile["type"],
+                              profile["offset"] if state == "klipper" else None)
                 await self.refresh()
                 return
             await asyncio.sleep(.5)

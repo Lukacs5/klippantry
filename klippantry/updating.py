@@ -1,7 +1,6 @@
 """Updates through Moonraker's update manager, one part after the other: keep the configuration,
 update, look whether everything still runs, and otherwise go back to the version before."""
 import asyncio
-import re
 import subprocess
 import time
 from pathlib import Path
@@ -10,7 +9,7 @@ from . import jobs as work
 from .jobs import Job, JobFailed
 from .migrations import Move, Version, advise, notes, todo
 from .moonraker import MoonrakerError
-from .newer import git
+from .newer import git, same_version
 from .util import UserError, expand
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -72,11 +71,6 @@ def edits(folder, goal=None):
             ("ls-files", "--others"), ("ls-tree", "-r", "--name-only", goal)))
         names += sorted(own & theirs)
     return names
-
-
-def same_version(host, board):
-    host, board = (re.sub(r"-dirty.*$", "", v) for v in (host, board))
-    return host.startswith(board) or board.startswith(host)
 
 
 async def _call(job, moon, method, params):

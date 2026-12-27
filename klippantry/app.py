@@ -563,6 +563,9 @@ class BoardAction(Base):
         if action == "ignore":
             await boards.ignore(body.get("key"), body.get("ignored"))
             return self.reply({"ok": True})
+        if action in ("look", "outdated"):
+            await self.kp.locate()
+            return self.reply(await (boards.look(self.kp, body) if action == "look" else boards.outdated(self.kp)))
         if action == "search":
             return self.reply(await boards.search(self.kp, body))
         if action == "preview":
@@ -1110,7 +1113,7 @@ def make_app(kp):
     ]
     for path, handler in [
         ("boards", BoardList), ("boards/files", BoardFiles), ("boards/file", BoardDownload),
-        ("boards/(firmware|config|remove|preview|switch|ignore|identify|search)", BoardAction),
+        ("boards/(firmware|config|remove|preview|switch|ignore|identify|search|look|outdated)", BoardAction),
         ("probe", ProbeSetup), ("state", State), ("settings", Settings), ("installed", Installed), ("newer", NewerOf),
         ("plan", Plan), ("install", Install), ("remove", Remove),
         ("cancel", Cancel), ("seen", Seen), ("ask", Ask), ("update", Update), ("query", Query), ("gcode", Gcode),

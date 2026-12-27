@@ -15,8 +15,8 @@ Klipper starts again, and puts everything back if it does not.
 [Full video with sound, 2 min, 10 MB](https://github.com/Lukacs5/klippantry/releases/download/media/klippantry-demo.mp4), recorded on a simulated printer.
 
 > **State:** early. It was developed and tested with simulated printers and runs on one
-> real printer so far. Flashing boards has not been tried on real hardware yet. Try it on
-> a printer you can reach over SSH.
+> real printer so far. Flashing has been tried on one real board, a BTT EBB36 Gen2 over USB.
+> Try it on a printer you can reach over SSH.
 
 ## What is in it
 
@@ -61,7 +61,9 @@ installation in the simulator are marked as tested, with the date.
 
 Plug in a USB device and a dialog names it, if it can be told, and shows the add-ons and
 guides that go with it. For controller boards it builds Klipper, flashes it after your
-click and writes the `[mcu]` section. Common toolhead boards (BTT EBB and SB, LDO
+click and writes the `[mcu]` section. After an update of Klipper it lists the boards with older
+firmware and updates those on a USB cable, also while they are in use: it stops Klipper, reads
+the bootloader offset from the board, flashes it and starts Klipper again. Common toolhead boards (BTT EBB and SB, LDO
 Nitehawk, Mellow SHT36 and SB2040) have their own entry, most with a drawing of where the
 BOOT and RESET buttons are. For mainboards it reads Klipper's own example
 configurations; where one does not say enough, you choose chip, crystal and boot loader
