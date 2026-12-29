@@ -51,6 +51,11 @@ Write a test as steps that read like instructions to a person:
 - Find elements by their role and visible name.
 - Shared steps live in `tests/browser/klippantry.js`.
 
+### The installer
+
+`tests/real_install.py` runs `install.sh` and `uninstall.sh` with real nginx and systemd. It is only for
+a computer that is thrown away; GitHub runs it when the installer changes.
+
 ## Bug reports
 
 Name the printer's board, the Klipper version and the steps. Before you attach logs or
