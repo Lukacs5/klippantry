@@ -1,8 +1,11 @@
 import { defineConfig } from '@playwright/test';
 
 export default defineConfig({
-  testDir: 'specs',
-  timeout: 60_000,
+  projects: [
+    { name: 'pretended', testDir: 'specs', timeout: 60_000 },
+    // Needs Docker: npx playwright test --project virtual
+    { name: 'virtual', testDir: 'virtual', timeout: 240_000 },
+  ],
   expect: { timeout: 15_000 },
   fullyParallel: true,
   forbidOnly: !!process.env.CI,

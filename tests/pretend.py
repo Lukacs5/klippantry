@@ -17,14 +17,13 @@ import tempfile
 from pathlib import Path
 from types import SimpleNamespace
 
-import tornado.httpserver
 import tornado.ioloop
-import tornado.netutil
 import tornado.web
 
 from klippantry import jobs
 from klippantry.app import Klippantry, PublicConfig, make_app
 from klippantry.util import write_json
+from tests.serve import WEB, Pages, listen
 from tests.test_backend import FakeKlippy, FakeMoon
 
 # What Mainsail asks for before it shows a page. Without these it stops at "Connecting".
@@ -100,28 +99,11 @@ class Pretend(tornado.web.RequestHandler):
         self.finish({})
 
 
-class Pages(tornado.web.StaticFileHandler):
-    """Like nginx: a path without a file is a page of the interface."""
-
-    def validate_absolute_path(self, root, absolute_path):
-        if not os.path.isfile(absolute_path):
-            absolute_path = os.path.join(root, "index.html")
-        return super().validate_absolute_path(root, absolute_path)
-
-
-def listen(app):
-    """A free port on this computer only."""
-    server = tornado.httpserver.HTTPServer(app)
-    sockets = tornado.netutil.bind_sockets(0, "127.0.0.1")
-    server.add_sockets(sockets)
-    return sockets[0].getsockname()[1]
-
-
 async def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--printers", type=int, default=1)
     parser.add_argument("--terminal", action="store_true")
-    parser.add_argument("--web", type=Path, default=Path(__file__).resolve().parents[1] / "web")
+    parser.add_argument("--web", type=Path, default=WEB)
     args = parser.parse_args()
     with tempfile.TemporaryDirectory() as tmp:
         root = Path(tmp).resolve()

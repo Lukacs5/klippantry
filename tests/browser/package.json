@@ -3,7 +3,8 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "test": "playwright test",
+    "test": "playwright test --project pretended",
+    "virtual": "playwright test --project virtual",
     "report": "playwright show-report"
   },
   "devDependencies": {

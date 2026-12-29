@@ -1,18 +1,7 @@
-import { test, expect, firstVisit, heading } from '../klippantry.js';
+import { test, expect, firstVisit } from '../klippantry.js';
+import { FILE, choose, remove, start } from '../shared.js';
 
 const step = test.step;
-const FILE = 'klippantry/klipper-skew-correction.cfg';
-
-const choose = (page) => step('When I open "Skew correction" and choose Install', async () => {
-  await page.getByRole('searchbox').fill('skew correction');
-  await page.getByRole('link', { name: /^Skew correction \(built-in\)/ }).click();
-  await page.getByRole('link', { name: 'Install', exact: true }).click();
-  await expect(heading(page, 'Install Skew correction (built-in)')).toBeVisible();
-});
-const start = (page) => step('And I trust the author and start the installation', async () => {
-  await page.getByRole('checkbox', { name: /^I trust the authors/ }).check();
-  await page.getByRole('button', { name: 'Install now' }).click();
-});
 
 test('S1 Search and filter the store', { tag: '@S1' }, async ({ page, klippantry }) => {
   await firstVisit(page, klippantry);
@@ -63,13 +52,7 @@ test('S4 S5 Install an add-on and remove it', { tag: ['@S4', '@S5'] }, async ({ 
     expect(files['printer.cfg']).toContain('[include klippantry/');
     expect(restarts).toEqual(['klipper-a']);
   });
-  await step('When I remove it again', async () => {
-    await page.getByRole('link', { name: 'Installed', exact: true }).click();
-    // The pretended Klipper folder counts as Kalico, so that one is listed, too.
-    const row = page.locator('.row.between.top').filter({ hasText: 'Skew correction' });
-    await row.getByRole('button', { name: 'Remove' }).click();
-    await page.getByRole('dialog').getByRole('button', { name: 'Remove' }).click();
-  });
+  await remove(page);
   await step('Then Klippantry reports that it is removed', () => expect(page.getByText('Removed. Klipper is running.')).toBeVisible());
   await step('And only the include line stays in the configuration', async () => {
     const { files } = await klippantry.printer();

@@ -37,11 +37,11 @@ These tests click through the real pages. The service runs, the printer is prete
 (`tests/pretend.py`), and nothing outside a temporary folder is touched.
 
 ```bash
-cd tests/browser && npm ci && npx playwright install chromium && npx playwright test
+cd tests/browser && npm ci && npx playwright install chromium && npm test
 ```
 
 They use `web/` as it is; after a change in `ui/` run `ui/build.sh` first and do not commit the result.
-`npx playwright test --grep @S4` runs one feature, `npx playwright show-report` shows the steps, a
+`npm test -- --grep @S4` runs one feature, `npx playwright show-report` shows the steps, a
 screenshot and a trace of what failed.
 
 Write a test as steps that read like instructions to a person:
@@ -49,7 +49,10 @@ Write a test as steps that read like instructions to a person:
 - **Given** the starting state, **When** I do something, **Then** I see something. Checks belong in Then.
 - Say what a person sees ("choose Install"), not selectors. One action or one result per step.
 - Find elements by their role and visible name.
-- Shared steps live in `tests/browser/klippantry.js`.
+- Shared steps live in `tests/browser/klippantry.js` and `tests/browser/shared.js`.
+
+`npm run virtual` does the same with a real Klipper and Moonraker and a simulated controller, in a
+container (`tests/browser/virtual.js`). It needs Docker and no printer. GitHub runs it every night.
 
 ### The installer
 
