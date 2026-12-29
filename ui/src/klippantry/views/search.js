@@ -1,5 +1,6 @@
 // Finds pages, add-ons, calibrations, macros and sections of the configuration by name.
 import { h, put, t, ct, icon, api, S, confirm, pathOf, sameprinter, showError } from '../core.js';
+import { loadCells } from '../hardware.js';
 import { panelLink, panelName, panels } from '../panel.js';
 
 const MOST = 40;
@@ -20,6 +21,7 @@ export function search(given) {
   const all = () => [
     ...given.pages.map((p) => ({ kind: 'page', title: p.title, act: () => given.go(p.to) })),
     ...panels().map((id) => ({ kind: 'page', title: panelName(id), act: () => given.go(pathOf(panelLink(id))) })),
+    ...(loadCells().length ? [{ kind: 'calibrate', title: t('loadcell.title'), more: t('loadcell.goal'), act: () => given.go('/calibrate/load-cell') }] : []),
     ...S.guides.map((g) => ({ kind: 'calibrate', title: ct(g, 'title'), more: ct(g, 'goal'), act: () => given.go(`/calibrate/${g.id}`) })),
     ...Object.values(S.catalog).map((a) => ({ kind: 'addon', title: a.name, more: ct(a, 'summary'), tag: a.id in S.installed && t('store.installed'), act: () => given.go(`/store/addon/${a.id}`) })),
     ...given.macros.map((m) => ({ kind: 'macro', title: m.name, more: m.description, act: () => run(m.name) })),

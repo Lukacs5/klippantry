@@ -87,6 +87,48 @@ class TunedTest(unittest.TestCase):
             marks.append(mark)
         self.assertNotEqual(*marks)
 
+    def test_load_cell(self):
+        (self.dir / "more.cfg").write_text("[load_cell_probe]\nsensor_type: hx711\ncounts_per_gram: 54.0  # scale\n")
+        new, lines = self.plan("load_cell_probe", counts_per_gram=53.98765, reference_tare_counts=-13544)
+        self.assertEqual(new, {"more.cfg": "[load_cell_probe]\nreference_tare_counts: -13544\nsensor_type: hx711\n"
+                                           "counts_per_gram: 53.9877  # scale\n"})
+        self.assertEqual(len(lines), 3)
+        with self.assertRaisesRegex(UserError, "tune_value"):
+            self.plan("load_cell_probe", reference_tare_counts=1.5)
+
+    def test_load_cell_saved_by_klipper(self):
+        block = ("#*# [load_cell tool]\r\n#*# counts_per_gram = 50.00000\r\n#*# reference_tare_counts = 85515\r\n#*#\r\n"
+                 "#*# [load_cell_probe]\r\n#*# reference_tare_counts = 7\r\n")
+        text = MAIN.replace("[printer]", "[load_cell tool]\r\nsensor_type: hx711\r\n\r\n[printer]") + block
+        (self.dir / "printer.cfg").write_bytes(text.encode())
+        new, lines = self.plan("load_cell tool", reference_tare_counts=-20, counts_per_gram=54)
+        self.assertEqual(new, {"printer.cfg": text.replace("50.00000", "54").replace("85515", "-20")})
+        self.assertEqual(lines, ["-#*# counts_per_gram = 50.00000", "-#*# reference_tare_counts = 85515",
+                                 "+#*# counts_per_gram = 54", "+#*# reference_tare_counts = -20"])
+        self.assertEqual(self.plan("load_cell tool", reference_tare_counts=85515), ({}, []))
+
+    def test_load_cell_in_both_places(self):
+        """Klipper ignores the block for what the files say themselves, so their line has to change."""
+        block = "#*# [load_cell_probe]\r\n#*# counts_per_gram = 50\r\n#*# reference_tare_counts = 86000\r\n"
+        (self.dir / "printer.cfg").write_bytes((MAIN + block).encode())
+        (self.dir / "more.cfg").write_text("[load_cell_probe]\nreference_tare_counts: 81000\n")
+        new, _ = self.plan("load_cell_probe", reference_tare_counts=90000, counts_per_gram=54)
+        self.assertEqual(new, {"more.cfg": "[load_cell_probe]\nreference_tare_counts: 90000\n",
+                               "printer.cfg": MAIN + block.replace("= 50\r", "= 54\r")})
+        # What only the block says already is not in use.
+        new, _ = self.plan("load_cell_probe", reference_tare_counts=86000)
+        self.assertEqual(new, {"more.cfg": "[load_cell_probe]\nreference_tare_counts: 86000\n"})
+
+    def test_block_of_an_included_file(self):
+        """Klipper reads the block of the main file only, also when another one has the same name."""
+        (self.dir / "sub").mkdir()
+        other = "[load_cell_probe]\r\nsensor_type: hx711\r\n" + MAIN[MAIN.index("#*#"):] + "#*# [load_cell_probe]\r\n#*# counts_per_gram = 50\r\n"
+        (self.dir / "sub/printer.cfg").write_bytes(other.encode())
+        (self.dir / "printer.cfg").write_text("[include sub/printer.cfg]\n")
+        self.assertEqual(tuned.where(self.printer, "load_cell_probe", ["counts_per_gram"])["saved"], [])
+        new, _ = self.plan("load_cell_probe", counts_per_gram=54)
+        self.assertEqual(new, {"printer.cfg": other.replace("[load_cell_probe]\r\ns", "[load_cell_probe]\r\ncounts_per_gram: 54\r\ns")})
+
     def test_refused(self):
         (self.dir / "more.cfg").write_text("[tmc2209 stepper_x]\nrun_current: 1\n")
         for code, section, values in (

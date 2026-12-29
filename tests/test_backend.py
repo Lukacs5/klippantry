@@ -259,7 +259,7 @@ class FakeMoon(WebSocketHandler):
         method = request["method"]
         m = self.machine
         status = {"print_stats": {"state": m.printing}, "configfile": {
-                      "settings": {"adxl345": {}}, "save_config_pending_items": getattr(m, "pending", {})},
+                      "settings": {"adxl345": {}, "load_cell tool": {}}, "save_config_pending_items": getattr(m, "pending", {})},
                   "manual_probe": {"is_active": getattr(m, "probing", False)},
                   "motion_report": {"trapq": ["toolhead", "extruder", "manual_stepper x"]}}
         answers = {
@@ -305,7 +305,7 @@ class FakeKlippy(WebSocketHandler):
         self.seen.append(request)
         params = request["params"]
         self.write_message({"id": request["id"], "result": {}})
-        data = [[1.0, 1, 2, 3]] if "sensor" in params else (
+        data = [[1.0, 1, 2, 3]] if "sensor" in params or "load_cell" in params else (
             # 10 mm at 45 degrees with a CoreXY: only one motor turns.
             [[5.0, 1.0, 10.0, 0.0, [0, 0, 0], [.5 ** .5, .5 ** .5, 0]],
              [6.0, 1.0, 0.0, 4.0, [0, 0, 0], [-1, 0, 0]]]
@@ -2695,6 +2695,13 @@ esac""",
             marks.discard(None)
         self.assertEqual(marks, {"toolhead", "accel"})
         self.assertEqual(FakeKlippy.seen[-1]["params"]["sensor"], "adxl345")
+        page.close()
+        FakeKlippy.seen = []
+        page = await view("load_cell%20tool")
+        while json.loads(await page.read_message()).get("q") != "force":
+            pass
+        self.assertEqual([(r["method"], r["params"]["load_cell"]) for r in FakeKlippy.seen],
+                         [("load_cell/dump_force", "tool")])
         page.close()
         while self.a.live:
             await asyncio.sleep(.005)
