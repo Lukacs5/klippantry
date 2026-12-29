@@ -262,6 +262,10 @@ class FakeMoon(WebSocketHandler):
                       "settings": {"adxl345": {}}, "save_config_pending_items": getattr(m, "pending", {})},
                   "manual_probe": {"is_active": getattr(m, "probing", False)},
                   "motion_report": {"trapq": ["toolhead", "extruder", "manual_stepper x"]}}
+        status.update(getattr(m, "status", {}))
+        m.calls.append((method, request.get("params") or {}))
+        if method == "printer.gcode.script" and hasattr(m, "gcode"):
+            m.gcode(request["params"]["script"])
         answers = {
             "server.info": dict(klippy_connected=True, klippy_state=m.state, warnings=getattr(m, "warnings", [])),
             "machine.update.status": {"version_info": dict.fromkeys(getattr(m, "watched", []), {})},
@@ -309,7 +313,9 @@ class FakeKlippy(WebSocketHandler):
         self.write_message(dict(params["response_template"], params={"data": data}))
 
 
-class Backend(AsyncTestCase):
+class Service(AsyncTestCase):
+    """Klippantry with two printers, both pretended."""
+
     def setUp(self):
         super().setUp()
         self.servers = {}
@@ -364,7 +370,7 @@ class Backend(AsyncTestCase):
             folder = self.root / pid
             (folder / "config").mkdir(parents=True)
             (folder / "config/printer.cfg").write_text("[printer]\n")
-            machine = SimpleNamespace(state="ready", message="", usual="", stuck=False, service="active", fail=False, restarts=[], printing="standby", history=[])
+            machine = SimpleNamespace(state="ready", message="", usual="", stuck=False, service="active", fail=False, restarts=[], calls=[], printing="standby", history=[])
             port = 7125 + i
             self.servers[port] = HTTPServer(Application([
                 ("/websocket", FakeMoon, {"machine": machine}),
@@ -408,6 +414,26 @@ class Backend(AsyncTestCase):
             while not moon.objects_configured and not moon.objects:
                 await asyncio.sleep(.005)
 
+    async def request(self, path, body=None, headers=None):
+        """Status and content of one call; `body` makes it a POST."""
+        more = {} if body is None else dict(method="POST", body=json.dumps(body))
+        reply = await self.http_client.fetch(
+            self.get_url("/klippantry/api/" + path), raise_error=False,
+            headers={"X-Klippantry": "1", **(headers or {})}, **more)
+        self.cookie = reply.headers.get("Set-Cookie", "").split(";")[0]
+        text = reply.headers.get("Content-Type", "").startswith("text/")
+        return reply.code, reply.body.decode() if text else json.loads(reply.body)
+
+    async def login(self):
+        """Sets the first password and returns `ask`, which is logged in."""
+        code, _ = await self.request("session", dict(
+            action="setup", code=self.kp.auth.data["setup_code"], password="test-1234"))
+        self.assertEqual(code, 200)
+        headers = {"Cookie": self.cookie}
+
+        async def ask(path, body=None):
+            return await self.request(path, body, headers)
+        return ask
 
     async def finish(self, job, expected="done"):
         while job.state == "running":
@@ -435,6 +461,8 @@ class Backend(AsyncTestCase):
         for part, value in zip(("Class", "SubClass", "Protocol"), code.split(":")):
             (child / ("bInterface" + part)).write_text(value + "\n")
 
+
+class Backend(Service):
     @gen_test
     async def test_device_rules(self):
         boards = self.kp.boards
