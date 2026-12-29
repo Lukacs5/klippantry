@@ -91,6 +91,9 @@ class Pretend(tornado.web.RequestHandler):
     def post(self):
         change = json.loads(self.request.body)
         machine = self.machines[change.pop("printer", "a")]
+        unknown = change.keys() - vars(machine).keys()
+        if unknown:                             # a misspelt one would change nothing
+            raise tornado.web.HTTPError(400, "No such thing to change: %s", ", ".join(unknown))
         vars(machine).update(change)
         news = {"method": "notify_status_update", "jsonrpc": "2.0",
                 "params": [{"print_stats": {"state": machine.printing}}, 1.0]}

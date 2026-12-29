@@ -16,7 +16,7 @@ export const start = (page) => test.step('And I trust the author and start the i
 });
 
 export const remove = (page) => test.step('When I remove it again', async () => {
-  await page.getByRole('link', { name: 'Installed', exact: true }).click();
+  await page.getByRole('link', { name: 'Back to installed add-ons' }).click();
   // The pretended Klipper folder counts as Kalico, so that one is listed, too.
   const row = page.locator('.row.between.top').filter({ hasText: 'Skew correction' });
   await row.getByRole('button', { name: 'Remove' }).click();

@@ -1,17 +1,17 @@
 # What is tested, feature by feature
 
 A judgement from reading the tests, kept by hand. `tests/test_coverage.py` checks that the totals fit the
-rows and that the tests named here exist. How to run them: [README.md](README.md).
+rows, that the tests named here exist, and that every Automated feature has a test with its ID. How to run them: [README.md](README.md).
 
 | Status | Features |
 | --- | --- |
-| Tests today: Good | 50 |
+| Tests today: Good | 55 |
 | Tests today: Partial | 14 |
 | Tests today: None | 10 |
 | End-to-end: Automated | 21 |
 | End-to-end: Planned | 4 |
 | End-to-end: Page opens only | 7 |
-| End-to-end: No plan | 42 |
+| End-to-end: No plan | 47 |
 
 ## How to read and update this
 
@@ -50,8 +50,11 @@ rows and that the tests named here exist. How to run them: [README.md](README.md
 | S10 | Cancel a running installation | Partial | No plan | `test_question_lifetime`; the page's request is untested |
 | S11 | Show what an add-on consists of | Good | No plan | `test_contents` |
 | S12 | Notice newer versions | Good | No plan | `test_newer.py` |
-| S13 | Update through Moonraker | Partial | No plan | `test_track_updates` adds the entry; running an update is untested |
+| S13 | Update, and go back when something breaks | Good | No plan | `test_updates`, `test_update_needs_firmware`, `test_update_services`, `test_update_of_several`, `test_track_updates` |
 | S14 | Install from a release download | None | No plan | Unpacking is untested |
+| S15 | Adapt the configuration to a new version | Good | No plan | `test_update_adapts_the_settings`, `test_migrations.py` |
+| S16 | Say what to know and do around an update | Good | No plan | `test_books`, `test_runbooks`, `test_help`; the pages do not |
+| S17 | Update Klippantry itself | Good | No plan | `test_own_update` |
 
 ## Workflows
 
@@ -82,6 +85,7 @@ rows and that the tests named here exist. How to run them: [README.md](README.md
 | C4 | Save a measured number to the configuration | Good | Automated | `test_tuned.py`, `test_settings_job`; `calibration.spec.js`, with heater tuning |
 | C5 | Stop safely on a lost line or a new print | Good | No plan | `test_line_lost_while_heating`, `test_print_takes_over` |
 | C6 | Other procedures as buttons | None | Page opens only | No test; `pages.spec.js` opens the page |
+| C7 | Load cells: touches, calibration, safety limit | Good | No plan | `force.mjs`, `test_load_cell`, `test_load_cell_saved_by_klipper`; the page is untested |
 
 ## Boards, USB and CAN
 
@@ -96,6 +100,7 @@ rows and that the tests named here exist. How to run them: [README.md](README.md
 | B7 | Flash over CAN | Partial | No plan | `test_can_flash` with pretended tools; real hardware by hand |
 | B8 | Mainboard as CAN bridge, such as an Octopus | Good | Planned | `test_can_bridge`, `test_boards_behind_a_mainboard`; not yet through the page |
 | B9 | Set up the CAN network | Good | No plan | `test_can_setup.py`, with stand-ins for system commands |
+| B10 | Update board firmware after a Klipper update | Partial | No plan | `test_update_of_a_board_in_use`, `test_klipper_starts_again_after_a_failed_update`, `test_flash_offset`, with pretended tools; real hardware by hand |
 
 ## Scanner probes
 
@@ -157,5 +162,6 @@ rows and that the tests named here exist. How to run them: [README.md](README.md
 1. **S14, release downloads:** unpacking someone else's archive is untested.
 2. **A6, reconnecting:** nothing tests the page after the connection returns.
 3. **B1, B2, B6 and B8, boards:** the service is tested, but no test uses the boards page.
-4. **W2, own workflows:** the order warnings have no test.
-5. **K3 and K4, maintenance:** due dates and reminders have no test.
+4. **S13 and S15, updates:** the service is tested, but no test updates anything through the page.
+5. **W2, own workflows:** the order warnings have no test.
+6. **K3 and K4, maintenance:** due dates and reminders have no test.

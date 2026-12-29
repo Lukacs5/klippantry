@@ -36,22 +36,37 @@ MAINBOARD = "3b0041001850425539393020"      # serial number of an STM32
 BOARD = "0e0d81e4210c"
 
 
+IDLE = ("standby", "complete", "cancelled", "error")
+KLIPPER_SERVICE = re.compile(r"klipper(?![_-]?mcu)([_-].+)?")
+
+
 def printing(url=None):
-    """Why the bus must not be asked now, or None. No Moonraker at all means no print."""
-    url = (url or MOONRAKER).rstrip("/") + "/printer/objects/query?print_stats"
-    try:
+    """Why the bus must not be asked now, or None when it is certain that nothing prints.
+
+    Klipper goes on printing without Moonraker, so silence is no good sign.
+    """
+    url = (url or MOONRAKER).rstrip("/")
+
+    def ask(path):
         # Never through a proxy: this is a printer on the local network.
         opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
-        with opener.open(url, timeout=5) as reply:
-            state = json.load(reply)["result"]["status"]["print_stats"]["state"]
-        return "The printer is " + state if state in ("printing", "paused") else None
-    except urllib.error.HTTPError as exc:
-        # Klipper is off or has stopped, so nothing prints.
-        return None if exc.code == 503 else "Moonraker answered %d" % exc.code
-    except urllib.error.URLError as exc:
-        return None if isinstance(exc.reason, ConnectionRefusedError) else "Moonraker: %s" % exc.reason
-    except (OSError, ValueError, KeyError, TypeError) as exc:
-        return "Moonraker gave no clear answer: %r" % exc
+        with opener.open(url + path, timeout=5) as reply:
+            return json.load(reply)["result"]
+    try:
+        try:
+            state = ask("/printer/objects/query?print_stats")["status"]["print_stats"]["state"]
+            return None if state in IDLE else "The printer is %s" % (state or "in an unknown state")
+        except urllib.error.HTTPError as exc:
+            if exc.code != 503:
+                raise
+        # Moonraker has no line to Klipper. Fine if Klipper was stopped, as for a board it uses.
+        services = {name: s["active_state"] for name, s in ask("/machine/system_info")["system_info"]["service_state"].items()
+                    if KLIPPER_SERVICE.fullmatch(name)}
+        if services and set(services.values()) <= {"inactive", "failed"}:
+            return None
+        return "Moonraker does not reach Klipper, and it is not certain that Klipper is stopped"
+    except (OSError, ValueError, KeyError, TypeError, AttributeError) as exc:
+        return "Moonraker gave no clear answer (%s), so Klipper may be printing" % exc
 
 
 def can_target(text):
@@ -140,26 +155,43 @@ class Simulated(Devices):
 class Safeguards(unittest.TestCase):
     """What keeps the tests below away from a printer at work."""
 
-    def answer(self, reply):
-        opener = MagicMock()
-        if isinstance(reply, Exception):
-            opener.open.side_effect = reply
-        else:
-            opener.open.return_value.__enter__.return_value.read.return_value = json.dumps(reply)
+    def answer(self, *replies):
+        """What printing() says when Moonraker answers its questions like this."""
+        def result(reply):
+            if isinstance(reply, Exception):
+                raise reply
+            context = MagicMock()
+            context.__enter__.return_value.read.return_value = json.dumps(reply)
+            return context
+        opener, left = MagicMock(), iter(replies)
+        opener.open.side_effect = lambda *args, **kwargs: result(next(left))
         with patch("urllib.request.build_opener", return_value=opener):
             return printing("http://printer")
 
     def test_only_an_idle_printer(self):
         def state(name):
             return dict(result=dict(status=dict(print_stats=dict(state=name))))
-        for name in ("printing", "paused"):
-            self.assertIn(name, self.answer(state(name)))
-        for reply in (state("standby"), state("complete"), urllib.error.URLError(ConnectionRefusedError()),
-                      urllib.error.HTTPError("", 503, "", {}, None)):
-            self.assertIsNone(self.answer(reply))
-        for reply in ({}, urllib.error.URLError("timed out"), TimeoutError(),
+        for name in IDLE:
+            self.assertIsNone(self.answer(state(name)), name)
+        for name in ("printing", "paused", "", None, "something new"):
+            self.assertTrue(self.answer(state(name)), name)
+        for reply in ({}, [], dict(result=None), dict(result=dict(status={})), TimeoutError(),
+                      urllib.error.URLError(ConnectionRefusedError()), urllib.error.URLError("timed out"),
                       urllib.error.HTTPError("", 401, "", {}, None)):
-            self.assertTrue(self.answer(reply))
+            self.assertTrue(self.answer(reply), reply)
+
+    def test_only_a_stopped_klipper(self):
+        """Moonraker without Klipper: it says 503, and which services run."""
+        def services(**states):
+            return dict(result=dict(system_info=dict(service_state={
+                name.replace("_", "-"): dict(active_state=state) for name, state in states.items()})))
+        gone = urllib.error.HTTPError("", 503, "", {}, None)
+        for good in (services(klipper="inactive", klipper_mcu="active", moonraker="active"),
+                     services(klipper_1="inactive", klipper_2="failed", KlipperScreen="active")):
+            self.assertIsNone(self.answer(gone, good))
+        for bad in (services(klipper="active"), services(klipper="activating"), services(moonraker="active"),
+                    services(klipper_1="inactive", klipper_2="active"), services(), {}, TimeoutError()):
+            self.assertTrue(self.answer(gone, bad), bad)
 
     def test_device_is_named_in_full(self):
         self.assertEqual(can_target("can0:0E0D81E4210C"), ("can0", BOARD))

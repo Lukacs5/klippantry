@@ -111,7 +111,7 @@ def main():
     run("sudo", "systemctl", "restart", "nginx")
     before = files()
 
-    step("When I run install.sh")
+    step("When I run install.sh (I1)")
     said = run("./install.sh", "--yes")
     print(said)
     step("Then the pages answer through nginx")
@@ -120,7 +120,7 @@ def main():
     assert run("systemctl", "is-active", "klippantry").strip() == "active"
     assert run("systemctl", "is-enabled", "klippantry").strip() == "enabled"
     assert re.findall(r"(\S+):7178 ", run("ss", "-Hltn")) == ["127.0.0.1"]
-    step("And /klippantry on Mainsail's address leads there")
+    step("And /klippantry on Mainsail's address leads there (I4)")
     status, _, headers = get("http://127.0.0.1/klippantry")
     assert (status, headers["Location"]) == (302, "http://127.0.0.1:7177/"), (status, headers["Location"])
     step("And Mainsail has a menu entry and Moonraker may restart the service")
@@ -144,7 +144,7 @@ def main():
     assert state[0] == 200 and json.loads(state[1])["terminal"] is False, state[:1]
     assert get("http://127.0.0.1/klippantry")[2]["Location"] == "http://127.0.0.1:8181/"
 
-    step("When I run it again with --https")
+    step("When I run it again with --https (I3)")
     run("./install.sh", "--yes", "--https")
     step("Then the port and the terminal setting stay, and the certificate fits this computer's name")
     name = socket.gethostname()
@@ -152,7 +152,7 @@ def main():
     assert "--no-terminal" in Path("/etc/systemd/system/klippantry.service").read_text()
     assert (DATA / "key.pem").stat().st_mode & 0o077 == 0, "only the owner may read the key"
 
-    step("When I run uninstall.sh")
+    step("When I run uninstall.sh (I2)")
     print(run("./uninstall.sh"))
     step("Then nothing listens any more and the service is gone")
     assert closed(8181) and closed(7178)

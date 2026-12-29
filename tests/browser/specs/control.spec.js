@@ -41,7 +41,7 @@ test('E1 The terminal stays closed when it is switched off', { tag: '@E1' }, asy
   const screen = page.locator('.xterm-rows');
   await step('Then the connection is closed at once', () => expect(screen).toContainText('The connection is closed.'));
   await step('And typing has no effect', async () => {
-    await page.getByLabel('Terminal input').click();
+    await page.getByLabel('Terminal input').focus();
     await page.keyboard.type('echo $((6 * 7))x\n');
     await expect(screen).not.toContainText('echo');
   });
@@ -53,7 +53,7 @@ test.describe('with the terminal', () => {
   test('E1 Type a command in the terminal', { tag: '@E1' }, async ({ page, klippantry }) => {
     await firstVisit(page, klippantry, '/terminal');
     await step('When I type a sum', async () => {
-      await page.getByLabel('Terminal input').click();
+      await page.getByLabel('Terminal input').focus();
       await page.keyboard.type('echo $((6 * 7))x\n');
     });
     await step('Then the shell answers', () => expect(page.locator('.xterm-rows')).toContainText('42x'));

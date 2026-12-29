@@ -33,15 +33,20 @@ class Coverage(unittest.TestCase):
             for name in re.findall(r"`(test_\w+(?:\.py)?|[\w.]+\.(?:js|mjs|py))`", row[4]):
                 self.assertTrue(name in names, "%s names %s, which is gone." % (row[0], name))
 
-    def test_browser_tests_are_listed(self):
-        """Every tag is a feature here, and one with a test of its own is Automated."""
+    def test_end_to_end(self):
+        """Automated is what has a test of its own: its ID starts the title in the browser, or ends a step
+        of the installer test. Other tags name pages that a test only opens."""
         status = {r[0]: r[3] for r in self.rows}
+        own, opened = set(re.findall(r"step\(.*\(([A-Z]\d+)\)", (TESTS / "real_install.py").read_text(encoding="utf-8"))), set()
         for p in (TESTS / "browser").glob("*/*.spec.js"):
-            for title, tags in re.findall(r"test\('([^']+)', \{ tag: ([^}]+)\}", p.read_text(encoding="utf-8")):
-                for tag in re.findall(r"@([A-Z]\d+)", tags):
-                    self.assertIn(tag, status, title)
-                    if tag in title.split():
-                        self.assertEqual(status[tag], "Automated", title)
+            for title, tags in re.findall(r"\btest\('([^']+)', \{ tag: ([^}]+)\}", p.read_text(encoding="utf-8")):
+                ids = set(re.findall(r"@([A-Z]\d+)", tags))
+                named = set(re.match(r"(?:[A-Z]\d+ )*", title)[0].split())
+                self.assertLessEqual(named, ids, "The title and the tags differ: " + title)
+                own |= named
+                opened |= ids - named
+        self.assertLessEqual(opened, status.keys(), "Tags without a feature here")
+        self.assertEqual({i for i, s in status.items() if s == "Automated"}, own)
 
 
 if __name__ == "__main__":

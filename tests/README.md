@@ -2,9 +2,9 @@
 
 | Tests | Command | Needs | On GitHub |
 | --- | --- | --- | --- |
-| Service, `test_*.py` | `.venv/bin/python -m unittest discover tests` | Python 3.9 or newer | Every push |
-| Interface logic, `*.mjs` | `node tests/i18n.mjs` and so on | Node | Every push |
-| Pages in a browser, `browser/specs/` | `npm test` in `tests/browser` | Node, Chromium | Every push |
+| Service, `test_*.py` | `.venv/bin/python -m unittest discover tests` | Python 3.9 or newer | Every pull request |
+| Interface logic, `*.mjs` | `node tests/i18n.mjs` and so on | Node | Every pull request |
+| Pages in a browser, `browser/specs/` | `npm test` in `tests/browser` | Node, Chromium | Every pull request |
 | Virtual printer, `browser/virtual/` | `npm run virtual` in `tests/browser` | also Docker | Every night |
 | Your own USB or CAN board, `test_devices.py` | see below | The board | Never |
 | Installer, `real_install.py` | see below | A throwaway computer | When the installer changes |
@@ -64,10 +64,12 @@ KLIPPANTRY_TEST_USB=/dev/serial/by-id/usb-Klipper_...-if00 python -m unittest -v
 KLIPPANTRY_TEST_CAN=can0:0e0d81e4210c python -m unittest -v tests.test_devices
 ```
 
-No device is ever chosen for you, and nothing is reset, configured or flashed. The CAN test asks the bus
-who is there, and refuses while Moonraker (`KLIPPANTRY_TEST_MOONRAKER`) reports a print. A board that a
-running Klipper uses does not answer. It needs Klipper in `~/klipper` (or `KLIPPANTRY_TEST_KLIPPER`)
-and `~/klippy-env`.
+No device is ever chosen for you, and nothing is reset, configured or flashed. The CAN test asks the bus who
+is there, and only when it is certain that nothing prints: Moonraker (`KLIPPANTRY_TEST_MOONRAKER`, by default
+the one on this computer) has to report an idle printer, or that Klipper's service is stopped. Name the
+Moonraker of the printer on that bus. A board that a running Klipper uses does not answer: stop Klipper and
+switch the board off and on. The test needs Klipper in `~/klipper` (or `KLIPPANTRY_TEST_KLIPPER`) and
+`~/klippy-env`.
 
 A mainboard that is the CAN bridge, such as an Octopus, is found by its own UUID, and the boards behind it by
 theirs. It is never reset or flashed: that would stop the printer and take the network away.

@@ -1,5 +1,6 @@
 // A Klippantry of its own for every test, and the steps that many tests share.
 import { spawn } from 'node:child_process';
+import { once } from 'node:events';
 import { existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { test as base, expect } from '@playwright/test';
@@ -25,13 +26,29 @@ class Klippantry {
     Object.assign(this, JSON.parse(this.log.split('\n').find((l) => l.startsWith('{'))));
   }
 
+  /** Python has to end by itself, or its temporary folder stays behind. */
+  async stop() {
+    if (this.process.exitCode !== null || this.process.signalCode !== null) return;
+    const exit = once(this.process, 'exit');
+    const late = setTimeout(() => this.process.kill('SIGKILL'), 5000);
+    this.process.kill('SIGINT');
+    await exit;
+    clearTimeout(late);
+  }
+
+  async pretend(options) {
+    const reply = await fetch(`${this.address}/pretend`, options);
+    if (!reply.ok) throw new Error(`The pretended printer answered ${reply.status}:\n${this.log}`);
+    return reply.json();
+  }
+
   /** What the pretended printer was asked, its restarts and its configuration files. */
-  async printer(id = 'a') { return (await (await fetch(`${this.address}/pretend`)).json())[id]; }
+  async printer(id = 'a') { return (await this.pretend())[id]; }
 
   /** Moonraker calls with this name, as a list of their parameters. */
   async asked(method, id = 'a') { return (await this.printer(id)).asked.filter(([m]) => m === method).map(([, p]) => p); }
 
-  async change(what) { await fetch(`${this.address}/pretend`, { method: 'POST', body: JSON.stringify(what) }); }
+  change(what) { return this.pretend({ method: 'POST', body: JSON.stringify(what) }); }
 }
 
 export const test = base.extend({
@@ -40,14 +57,17 @@ export const test = base.extend({
 
   klippantry: async ({ options }, use, info) => {
     const service = new Klippantry(options);
-    await service.start();
-    await use(service);
-    if (info.status !== info.expectedStatus) {
-      const asked = await service.printer().then((p) => p.asked.map((a) => JSON.stringify(a)).join('\n'), String);
-      await info.attach('klippantry.log', { body: service.log, contentType: 'text/plain' });
-      await info.attach('what-the-printer-was-asked.txt', { body: asked, contentType: 'text/plain' });
+    try {
+      await service.start();
+      await use(service);
+      if (info.status !== info.expectedStatus) {
+        const asked = await service.printer().then((p) => p.asked.map((a) => JSON.stringify(a)).join('\n'), String);
+        await info.attach('klippantry.log', { body: service.log, contentType: 'text/plain' });
+        await info.attach('what-the-printer-was-asked.txt', { body: asked, contentType: 'text/plain' });
+      }
+    } finally {
+      await service.stop();
     }
-    service.process.kill();
   },
 
   baseURL: async ({ klippantry }, use) => use(klippantry.address),
