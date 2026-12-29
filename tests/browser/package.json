@@ -1,0 +1,13 @@
+{
+  "name": "klippantry-browser-tests",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "playwright test --project pretended",
+    "virtual": "playwright test --project virtual",
+    "report": "playwright show-report"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.63.0"
+  }
+}

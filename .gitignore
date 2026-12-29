@@ -5,3 +5,7 @@ __pycache__/
 /dev/printer_data/
 ui/.work/
 web.new/
+.klipper/
+node_modules/
+playwright-report/
+test-results/

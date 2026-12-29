@@ -13,7 +13,7 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  python:
+  service:
     name: Python ${{ matrix.version }}
     runs-on: ubuntu-24.04           # the newest one that has Python 3.9
     timeout-minutes: 10
@@ -28,9 +28,21 @@ jobs:
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: ${{ matrix.version }}
+      # Its example configurations, for the test that reads all of them.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          repository: Klipper3d/klipper
+          ref: 57330fa0a5b9e7d8ea73984a616f0a9f91470476
+          path: .klipper
+          sparse-checkout: |
+            config
+            src
       - run: pip install -r requirements.txt pyflakes
       - run: python -m pyflakes klippantry tests/*.py
       - run: python -m unittest discover tests
+        env:
+          KLIPPER_CONFIG: ${{ github.workspace }}/.klipper/config
 
   interface:
     name: Interface
@@ -45,14 +57,46 @@ jobs:
           node-version: 24
       - run: for test in tests/*.mjs; do echo "$test"; node "$test" || exit 1; done
 
+  browser:
+    name: Pages in a browser
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.13"
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      - run: pip install -r requirements.txt
+      # Changes are made in ui/, and only the maintainer rebuilds web/. Test what the
+      # change would become. The result is not kept.
+      - run: ui/build.sh
+      - run: npm ci --no-audit --no-fund
+        working-directory: tests/browser
+      - run: npx playwright install --with-deps chromium
+        working-directory: tests/browser
+      - run: npm test
+        working-directory: tests/browser
+      # Steps, screenshots and traces of what failed. Passwords in it are throwaway ones.
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ !cancelled() }}
+        with:
+          name: browser-report
+          path: tests/browser/playwright-report
+          retention-days: 14
+
   # The one check that `main` asks for, so that the list above can change.
   all:
     name: All tests
     if: always()
-    needs: [python, interface]
+    needs: [service, interface, browser]
     runs-on: ubuntu-latest
     timeout-minutes: 2
     steps:
-      - run: test "$RESULTS" = "success success"
+      - run: test "$RESULTS" = "success success success"
         env:
           RESULTS: ${{ join(needs.*.result, ' ') }}

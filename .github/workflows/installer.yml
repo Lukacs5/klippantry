@@ -1,0 +1,37 @@
+name: Installer
+
+# Real nginx, systemd and sudo on a machine that is thrown away. It needs Ubuntu's package
+# servers, so do not make it a condition for merging before it has proved steady.
+on:
+  push:
+    branches: [main]
+    paths: &paths
+      - install.sh
+      - uninstall.sh
+      - requirements.txt
+      - nginx/**
+      - klippantry/setup.py
+      - klippantry/site.py
+      - klippantry/weblink.py
+      - klippantry/printers.py
+      - klippantry/__main__.py
+      - tests/real_install.py
+      - .github/workflows/installer.yml
+  pull_request:
+    paths: *paths
+
+permissions:
+  contents: read
+
+jobs:
+  install:
+    name: Install, change, uninstall
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: python3 tests/real_install.py
+        env:
+          KLIPPANTRY_THROWAWAY: "yes"

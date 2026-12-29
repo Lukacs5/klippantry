@@ -2,6 +2,7 @@
 """Simulation only. Set KLIPPANTRY_DEVICE_ROOT to an empty folder for both
 the server and this script, then run e.g. python dev/fake_board.py dfu
 or python dev/fake_board.py --device can --node 0e0d81e4210c:katapult:stm32g0b1xx:8.
+--device bridge is a mainboard whose Klipper is the CAN adapter for the others.
 """
 import argparse
 import json
@@ -19,10 +20,12 @@ DEVICES = {
     "camera": ("046d:0825", "Logitech", "Webcam C270", "0e"),
     "nfc": ("072f:2200", "ACS", "ACR122U", "0b"),
     "can": ("1d50:606f", "OpenMoko", "CAN adapter", ""),
+    "bridge": ("1d50:606f", "Klipper", "", ""),       # product: its chip
     "ch340": ("1a86:7523", "1a86", "USB Serial", ""),
     "ace": ("28e9:018a", "ANYCUBIC", "ACE", ""),
 }
 TOOLS = ("ip", "canbus_query", "flashtool")
+ADAPTERS = ("can", "bridge")
 STATE = ".fake-can.json"
 
 
@@ -153,6 +156,14 @@ def main():
         parser.error("Set KLIPPANTRY_DEVICE_ROOT to a simulation folder.")
     if not all(re.fullmatch("[a-zA-Z0-9]+", s) for s in (args.chip, args.serial)):
         parser.error("Use letters and digits for chip and serial.")
+    if args.device == "bridge":
+        # The mainboard itself is on the bus too, under an address made from its serial number.
+        sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+        from klippantry.canbus import bridge_uuid
+        own = bridge_uuid(args.serial)
+        if not own:
+            parser.error("The serial number of a bridge has an even number of hex digits.")
+        args.node.insert(0, (own, dict(app="klipper", chip=args.chip, offset=0)))
     root = Path(args.root).resolve()
     usb = root / "sys/bus/usb/devices/simulation"
     links = root / "dev/serial/by-id"
@@ -163,7 +174,7 @@ def main():
     links.mkdir(parents=True, exist_ok=True)
     if marker.is_file():
         name = marker.read_text()
-        if name == "can":
+        if name in ADAPTERS:
             remove_can(root)
         if name.startswith("usb-") and "/" not in name and (links / name).is_symlink():
             (links / name).unlink()
@@ -176,6 +187,7 @@ def main():
         return
     if args.device:
         ident, maker, product, code = DEVICES[args.device]
+        product = product or args.chip
     else:
         ident = dict(dfu="0483:df11", katapult="1d50:6177", klipper="1d50:614e")[args.stage]
         maker = dict(dfu="STM", katapult="katapult", klipper="Klipper")[args.stage]
@@ -183,9 +195,9 @@ def main():
     if code:
         interface.parent.mkdir(exist_ok=True)
         interface.write_text(code)
-    elif args.device == "can":
+    elif args.device in ADAPTERS:
         add_can(root, interface.parent, args)
-        marker.write_text("can")
+        marker.write_text(args.device)
     elif args.stage != "dfu":
         name = "usb-%s_%s_%s-if00" % (maker, product.replace(" ", "_"), args.serial)
         (links / name).symlink_to(Path(args.tty).absolute())

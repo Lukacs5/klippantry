@@ -59,6 +59,10 @@ python3 -m venv .venv && .venv/bin/pip install -r requirements.txt
 GitHub runs the same tests on every pull request, and only a green one can be merged. All its
 commits become a single one on `main`, named after the title of the pull request.
 
+[tests/README.md](tests/README.md) explains the other tests: the pages in a browser, a virtual printer, your
+own USB or CAN board, and the installer. [tests/COVERAGE.md](tests/COVERAGE.md) lists every feature and what
+tests it; update it with a new test.
+
 ## Bug reports
 
 Name the printer's board, the Klipper version and the steps. Before you attach logs or
