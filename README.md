@@ -173,7 +173,7 @@ desktop core, idle or counting axis travel. Charts are computed in the browser.
 Tests:
 
 ```bash
-.venv/bin/python -m unittest discover tests && node tests/i18n.mjs && node tests/live.mjs && node tests/vibration.mjs
+.venv/bin/python -m unittest discover tests && node tests/i18n.mjs && node tests/live.mjs && node tests/tuning.mjs && node tests/panels.mjs && node tests/vibration.mjs && node tests/force.mjs
 ```
 
 ### Add an add-on

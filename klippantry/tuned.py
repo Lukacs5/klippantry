@@ -49,7 +49,7 @@ def check(section, values, more=()):
 def look(printer, section, names, texts=None):
     """(texts, places of the section, {option: [(path, rows, value)]}, options in the SAVE_CONFIG block)"""
     texts = texts or {p: text_of(p) for p in active_files(printer).values()}
-    places, found, saved = [], {}, set()
+    places, found = [], {}
     for path, text in texts.items():
         lines = text.splitlines(True)
         for name, marker, start, end in blocks(lines):
@@ -59,21 +59,22 @@ def look(printer, section, names, texts=None):
             for option in options_of(lines, start + 1, end):
                 if names is None or option["name"] in names:
                     found.setdefault(option["name"], []).append((path, option["rows"], option["value"]))
-        for name, rows in split_saved(lines)[1] if path.name == "printer.cfg" else []:
-            if name.lower() == section.lower():
-                rows = [r[4:] for r in rows[1:]]
-                saved.update(o["name"] for o in options_of(rows, 0, len(rows)) if names is None or o["name"] in names)
+    saved = {o for o in saved_values(printer, texts, section) if names is None or o in names}
     return texts, places, found, saved
 
 
-def saved_values(texts, section):
+def main_file(printer):
+    """The only file whose SAVE_CONFIG block Klipper reads, whatever an included one is called."""
+    return printer.configs.dir / "printer.cfg"
+
+
+def saved_values(printer, texts, section):
     """{option: value} of a section in the SAVE_CONFIG block."""
     result = {}
-    for path, text in texts.items():
-        for name, rows in split_saved(text.splitlines(True))[1] if path.name == "printer.cfg" else []:
-            if name.lower() == section.lower():
-                rows = [r[4:] for r in rows[1:]]
-                result.update((o["name"], o["value"]) for o in options_of(rows, 0, len(rows)))
+    for name, rows in split_saved(texts.get(main_file(printer), "").splitlines(True))[1]:
+        if name.lower() == section.lower():
+            rows = [r[4:] for r in rows[1:]]
+            result.update((o["name"], o["value"]) for o in options_of(rows, 0, len(rows)))
     return result
 
 
@@ -100,7 +101,7 @@ WATERMARK = "max_delta"
 def where(printer, section, names):
     """Where these options are, for choosing between SAVE_CONFIG and `plan`."""
     _, _, found, saved = look(printer, section, {*names, WATERMARK})
-    main = printer.configs.dir / "printer.cfg"
+    main = main_file(printer)
     outside = sorted({label(printer, p) for name, places in found.items() if name != WATERMARK
                       for p, _, _ in places if p != main})
     return {"outside": outside, "saved": sorted(saved - {WATERMARK}),
@@ -115,14 +116,13 @@ def plan(printer, section, values, more=()):
         raise UserError("tune_no_section", 409, section=section)
     in_block = saved & set(values)
     if in_block and not IN_BLOCK.fullmatch(section):
-        raise UserError("tune_saved", 409, option=", ".join(sorted(saved & set(values))))
+        raise UserError("tune_saved", 409, option=", ".join(sorted(in_block)))
+    in_block -= set(found)          # Klipper ignores the block where the files say something themselves
     new = {p: t.splitlines(True) for p, t in texts.items()}
     missing = []
     for name, value in values.items():
-        if name in in_block:        # Klipper takes this one, whatever the files say
-            for path in texts:
-                if path.name == "printer.cfg":
-                    set_saved(new[path], section, name, value)
+        if name in in_block:
+            set_saved(new[main_file(printer)], section, name, value)
             continue
         spots = found.get(name, [])
         # Which of two lines counts depends on the order of the files: the owner must clear that up.
@@ -156,8 +156,8 @@ def plan(printer, section, values, more=()):
     now = {o: [v for _, _, v in spots] for o, spots in look(printer, section, None, after)[2].items()}
     wanted = {o: [v for _, _, v in spots] for o, spots in found.items() if not (gone and o == WATERMARK)}
     wanted.update({o: [v] for o, v in values.items() if o not in in_block})
-    kept = {**saved_values(texts, section), **{o: values[o] for o in in_block}}
-    if now != wanted or saved_values(after, section) != kept:
+    kept = {**saved_values(printer, texts, section), **{o: values[o] for o in in_block}}
+    if now != wanted or saved_values(printer, after, section) != kept:
         raise UserError("tune_line", 409, option=", ".join(values), file=places[0][0].name)
     edits, shown, mark = {}, [], hashlib.sha256()
     for path, text in sorted(after.items()):

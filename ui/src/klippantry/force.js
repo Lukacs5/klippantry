@@ -3,6 +3,7 @@
 const BASE = 1.5;           // seconds the base line looks back
 const KEEP = 60;            // seconds of signal and creep to remember
 const STAYS = 20;           // seconds until a load counts as the new normal
+export const FRESH = 60;    // seconds a reading without load is good for: then the creep counts as weight
 const mean = (list) => list.reduce((a, b) => a + b, 0) / list.length;
 export function median(list) {
   const s = [...list].sort((a, b) => a - b); const m = s.length >> 1;
@@ -49,10 +50,11 @@ export class Force {
     if (t) t.base += this.slope * (time - last);        // the heat does not wait for the touch to end
     const away = value - this.base;
     if (!t && Math.abs(away) > this.limit) {
-      this.touch = { time, base: this.base, peak: away, values: [[time, value]], calm: 0 };
+      this.touch = { time, base: this.base, peak: away, values: [[time, value, away]], calm: 0 };
     } else if (t) {
-      t.values.push([time, value]);
-      if (Math.abs(value - t.base) > Math.abs(t.peak)) t.peak = value - t.base;
+      const load = value - t.base;      // against the base line of this moment, which moves on
+      t.values.push([time, value, load]);
+      if (Math.abs(load) > Math.abs(t.peak)) t.peak = load;
       this.release(time, value);
     } else {
       this.calm.push([time, value]);
@@ -94,7 +96,7 @@ export class Force {
     const during = t.values.slice(0, back ? t.values.length - t.calm : undefined);
     const tail = t.values.filter((r) => r[0] > time - (back ? 0.1 : 1)).map((r) => r[1]);
     const seconds = during[during.length - 1][0] - t.time;
-    const strong = during.map((r) => r[1] - t.base).filter((v) => Math.abs(v) > Math.abs(t.peak) / 2);
+    const strong = during.map((r) => r[2]).filter((v) => Math.abs(v) > Math.abs(t.peak) / 2);
     // One lone sample is no touch: nothing solid lets go within a few milliseconds.
     const kind = stays ? 'stayed' : during.length < 2 ? 'spike' : 'touch';
     this.touch = null; this.calm = []; this.block = [];
@@ -122,17 +124,23 @@ export class Force {
   }
 }
 
-// The mean of the last second in counts, and how steady it was.
+// The mean of the last second in counts, when it was and how steady; null if data is missing in it.
 export function reading(rows, seconds = 1) {
   if (!rows.length) return null;
-  const end = rows[rows.length - 1][0];
-  const last = rows.filter((r) => r[0] > end - seconds).map((r) => r[2]);
-  if (end - rows[0][0] < seconds * 0.9 || last.length < 5) return null;
-  return { counts: mean(last), spread: Math.max(...last) - Math.min(...last) };
+  const time = rows[rows.length - 1][0];
+  const last = rows.filter((r) => r[0] > time - seconds);
+  const hole = last.some((r, i) => r[0] - (i ? last[i - 1][0] : time - seconds) > seconds * 0.26);
+  if (last.length < 5 || hole) return null;
+  const counts = last.map((r) => r[2]);
+  return { time, counts: mean(counts), spread: Math.max(...counts) - Math.min(...counts) };
 }
+
+// Whether nobody pushes and nothing swings. noise: as a standard deviation in counts; span: what may be left of a swing
+export const steady = (now, noise, span = 0) => now.spread <= Math.max(noise * 12, span, 50);
 
 // counts per gram from two readings and the weight between them, or what is wrong with them
 export function calibration(empty, loaded, grams) {
+  if (loaded.time - empty.time > FRESH) return { error: 'old' };
   if (!(grams >= 10 && grams <= 25000)) return { error: 'weight' };
   const away = loaded.counts - empty.counts;
   const wobble = Math.max(empty.spread, loaded.spread);

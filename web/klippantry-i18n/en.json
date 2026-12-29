@@ -1418,6 +1418,7 @@
  "loadcell.step_save": "Compare and save. Klipper restarts: heaters go off and the printer has to be homed again.",
  "loadcell.per_gram": "counts per gram",
  "loadcell.per_gram_now": "in use now",
+ "loadcell.wrong_old": "The reading without load is more than a minute old, and the signal has crept since. Take the load off and read it again.",
  "loadcell.wrong_weight": "Enter the weight, between 10 g and 25 kg.",
  "loadcell.wrong_same": "Both readings are almost the same. Use more weight, or check the wiring.",
  "loadcell.inverted": "The signal falls under this load. If it should rise, change sensor_orientation in the configuration.",

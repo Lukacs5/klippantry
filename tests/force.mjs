@@ -1,6 +1,6 @@
 // The load cell page's numbers. Run: node tests/force.mjs
 import assert from 'node:assert/strict';
-import { Force, reading, calibration, safety, accuracy } from '../ui/src/klippantry/force.js';
+import { FRESH, Force, reading, steady, calibration, safety, accuracy } from '../ui/src/klippantry/force.js';
 import { S } from '../ui/src/klippantry/core.js';
 import { loadCells } from '../ui/src/klippantry/hardware.js';
 
@@ -43,6 +43,11 @@ assert.equal(run(signal({ seconds: 14, extra: (t) => press(10, 0.2, 200)(t) + pr
   const { touches: [x] } = run(signal({ seconds: 20, creep: 0, extra: (t) => (t < 5 ? 0 : t < 12 ? 535 : 20) }));
   near(x.held, 535, 3, 'held'); near(x.left, 20, 4, 'left'); near(x.seconds, 7, 0.2, 'length');
 }
+// Held is measured from the base line of each moment, also while that runs away.
+{
+  const { touches: [x] } = run(signal({ seconds: 25, creep: 5 * 60, extra: (t) => (t >= 8 && t < 18 ? 100 : 0) }));
+  near(x.held, 100, 3, 'held while drifting'); near(x.peak, 100, 8, 'peak while drifting');
+}
 // One lone sample is a fault of the wiring, a shift for good is the new normal.
 {
   const { f, touches } = run(signal({ seconds: 60, creep: 0, extra: (t) => (t === 10 ? 17000 : 0) + (t > 20 ? 1000 : 0) }));
@@ -79,6 +84,17 @@ assert.equal(calibration(empty, reading(signal({ seconds: 3, creep: 0, extra: ()
 assert.equal(calibration(empty, empty, 535).error, 'same');
 for (const grams of [0, 5, NaN, 1e6]) assert.equal(calibration(empty, loaded, grams).error, 'weight');
 assert.equal(reading(signal({ seconds: 3 }).slice(0, 20)), null);
+// Only a whole second counts: not a few samples after a gap, not one with a hole. Slow sensors have few, but all of them.
+const quiet = signal({ seconds: 3, creep: 0 });
+assert.equal(reading([...quiet, ...signal({ from: 4.8, seconds: 0.1, creep: 0 })]), null);
+assert.equal(reading(quiet.filter((r) => r[0] < 2.3 || r[0] > 2.7)), null);
+for (const rate of [5, 10, 80, 320]) assert.ok(reading(signal({ seconds: 3, rate })), `${rate} samples a second`);
+// A touch that has just ended, or a wild sample, is still in the mean: such a second is not steady.
+assert.ok(steady(reading(quiet), 1.5 * 54));
+for (const extra of [press(2.2, 0.4, 280), (t) => (t === 2.5 ? 17000 : 0)]) assert.ok(!steady(reading(signal({ seconds: 3, creep: 0, extra })), 1.5 * 54));
+// The creep of a minute at most between the two readings.
+assert.equal(calibration(empty, { ...loaded, time: empty.time + FRESH }, 535).error, null);
+assert.equal(calibration(empty, { ...loaded, time: empty.time + FRESH + 1 }, 535).error, 'old');
 const cfg = { counts_per_gram: 54, reference_tare_counts: 85515, force_safety_limit: 1000 };
 near(safety(-13544, cfg).grams, -1834, 1, 'cold zero, hot head'); assert.ok(safety(-13544, cfg).share > 1);
 assert.equal(safety(0, { counts_per_gram: 54 }), null); assert.equal(safety(0, { counts_per_gram: 54, reference_tare_counts: 0 }).limit, 2000);

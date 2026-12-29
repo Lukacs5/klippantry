@@ -3,7 +3,7 @@ import { h, t, icon, button, S, set, setting, page, note, empty, num, confirm, i
 import { commands, idle } from '../command.js';
 import { ticks } from '../charts.js';
 import { loadCells } from '../hardware.js';
-import { Force, reading, calibration, safety, accuracy } from '../force.js';
+import { FRESH, Force, reading, steady, calibration, safety, accuracy } from '../force.js';
 import { keep } from './tune.js';
 import { toolRows } from './motors.js';
 
@@ -31,7 +31,8 @@ export default function loadcell(ctx) {
     body.replaceChildren(...inner.parts);
   }
   choose();
-  ctx.on('config', choose);
+  // After a lost connection only `refreshed` tells that the configuration was read again.
+  for (const e of ['config', 'refreshed']) ctx.on(e, choose);
   ctx.onLeave(() => inner?.end());
   const tools = toolRows(['autopa']);
   return page(t('loadcell.title'), null, head, body, tools.length > 0 && h('section', { class: 'panel', style: { 'max-width': '50rem' } }, h('h2', {}, t('loadcell.tools')), h('div', { class: 'list' }, tools)));
@@ -53,7 +54,7 @@ function one(outer, section, cfg, pick) {
   function stop() {
     clearTimeout(retry);
     if (socket) { socket.onclose = null; socket.close(); }
-    socket = null;
+    socket = null; raw = [];
   }
   async function start(asked) {
     if (asked && isBusy() && !await confirm(t('live.question'), { yes: t('live.start') })) return;
@@ -67,7 +68,7 @@ function one(outer, section, cfg, pick) {
     };
     mine.onclose = (e) => {
       if (mine !== socket) return;
-      socket = null;
+      socket = null; raw = [];
       if (e.code === 4009) { wanted = false; toast(t('live.too_many'), 'bad'); } else if (wanted && S.klippy === 'ready') retry = setTimeout(() => { if (wanted && S.klippy === 'ready') start(); }, 3000);
       drawLive();
     };
@@ -81,8 +82,12 @@ function one(outer, section, cfg, pick) {
     raw.push(...data);
     const end = raw[raw.length - 1]?.[0];
     raw = raw.filter((r) => r[0] > end - 3 && r[0] <= end);
-    const had = force.ready;
+    const { ready: had, lost } = force;
     force.add(data);
+    if (force.lost !== lost) {          // data is missing: nothing from before it may count
+      raw = raw.filter((r) => r[0] >= force.rows[0][0]);
+      first = {};
+    }
     if (!had && force.ready) force.zero();
   }
   function touched(x) { touches = [{ ...x, at: Date.now() }, ...touches].slice(0, TOUCHES); drawTouches(); }
@@ -94,8 +99,12 @@ function one(outer, section, cfg, pick) {
   const remarks = h('div', { class: 'stack tight' }); const list = h('div', {});
   const digits = perGram ? 1 : 0;
   const box = (value, u, label) => h('div', {}, h('div', { class: 'big' }, value, h('small', {}, ` ${u}`)), h('small', {}, label));
-  const silent = () => socket && performance.now() - (arrived || opened) > 2500;
+  const silent = () => !!socket && performance.now() - (arrived || opened) > 2500;
   let opened = performance.now();
+  // The last second, but never one from before the live view stopped.
+  const present = () => (socket && !silent() ? reading(raw) : null);
+  const missing = () => toast(t(socket && !silent() ? 'loadcell.unsteady' : 'loadcell.needs_live'), 'bad');
+  const calm = (now, span) => steady(now, force.noise * (perGram || 1), span);
 
   function drawLive() {
     if (!alive) return;
@@ -105,7 +114,7 @@ function one(outer, section, cfg, pick) {
       socket ? button(t('live.stop'), () => { wanted = false; stop(); drawLive(); }, { icon: 'stop' }) : button(t('live.start'), () => start(true), { icon: 'play', kind: 'main', disabled: S.klippy !== 'ready' }))),
     socket || force.rows.length ? [facts, canvas, h('small', {}, t(trigger && perGram ? 'loadcell.graph_probe' : 'loadcell.graph_text', { s: SHOWN, g: num(trigger) })), remarks, list]
       : h('p', { class: 'dim' }, t('loadcell.about')));
-    drawTouches(); drawFacts();
+    drawTouches(); drawFacts(); drawZero(); drawSteps();
   }
   function drawFacts() {
     const last = touches.find((x) => x.kind === 'touch'); const { creep } = force;
@@ -167,7 +176,7 @@ function one(outer, section, cfg, pick) {
   const locked = () => !idle();
   function drawZero() {
     if (!probing || !perGram) { zeroPanel.hidden = true; return; }
-    const now = socket && !silent() && !force.touch ? reading(raw) : null;
+    const now = force.touch ? null : present();
     const far = now && safety(now.counts, cfg);
     const heat = S.status.extruder?.temperature;
     const state = !far ? '' : far.share >= 1 ? 'bad' : far.share > 0.6 ? 'warn' : 'good';
@@ -180,8 +189,10 @@ function one(outer, section, cfg, pick) {
       h('div', { class: 'live' }, button(t('loadcell.zero_save'), saveZero, { kind: 'main', icon: 'check', disabled: !far || locked() })));
   }
   async function saveZero() {
-    const now = reading(raw);
-    if (!now || force.touch) { toast(t('loadcell.unsteady'), 'bad'); return; }
+    const now = present();
+    if (!now) { missing(); return; }
+    // A touch that has just ended is still in this second.
+    if (force.touch || !calm(now)) { toast(t('loadcell.unsteady'), 'bad'); return; }
     await keep(section, { reference_tare_counts: Math.round(now.counts) }, true);
   }
 
@@ -192,20 +203,22 @@ function one(outer, section, cfg, pick) {
   const partOne = h('div', { class: 'stack tight' }); const partTwo = h('div', { class: 'stack tight' }); const partThree = h('div', { class: 'stack tight' });
   steps.append(h('h2', {}, t('loadcell.calibrate')), h('ol', { class: 'steps' }, h('li', {}, partOne), h('li', {}, h('div', { class: 'stack tight' }, h('p', {}, t('loadcell.step_load')), field, partTwo)), h('li', {}, partThree)));
   const measure = (name) => {
-    const now = reading(raw);
-    if (!now || silent()) { toast(t('loadcell.needs_live'), 'bad'); return; }
+    const now = present();
+    if (!now) { missing(); return; }
     // A hand still pushing, or a weight that swings: worse than one part in twenty of the load.
     const span = name === 'loaded' && first.empty ? Math.abs(now.counts - first.empty.counts) * 0.05 : 0;
-    const calm = force.noise * (perGram || 1) * 12;
-    if (now.spread > Math.max(calm, span, 50)) { toast(t('loadcell.unsteady'), 'bad'); return; }
+    if (!calm(now, span)) { toast(t('loadcell.unsteady'), 'bad'); return; }
     first = name === 'empty' ? { empty: now } : { ...first, loaded: now };
     drawSteps();
   };
   const taken = (x) => x && h('span', { class: 'tag good' }, icon('check', 13), t('loadcell.taken', { n: num(x.counts) }));
   function drawSteps() {
     const ready = !!socket && raw.length > 5;
-    update(partOne, h('p', {}, t('loadcell.step_empty')), h('div', { class: 'row' }, button(t('loadcell.take_empty'), () => measure('empty'), { kind: first.empty ? 'small' : 'main small', disabled: !ready }), taken(first.empty)));
-    update(partTwo, h('div', { class: 'row' }, button(t('loadcell.take_loaded'), () => measure('loaded'), { kind: first.empty && !first.loaded ? 'main small' : 'small', disabled: !ready || !first.empty }), taken(first.loaded)));
+    // Too long ago to put a weight on now. A pair that was read in time stays good.
+    const old = !!first.empty && ready && raw[raw.length - 1][0] - first.empty.time > FRESH;
+    update(partOne, h('p', {}, t('loadcell.step_empty')), h('div', { class: 'row' }, button(t('loadcell.take_empty'), () => measure('empty'), { kind: first.empty && (!old || first.loaded) ? 'small' : 'main small', disabled: !ready }), taken(first.empty)),
+      old && !first.loaded && note('warn', t('loadcell.wrong_old')));
+    update(partTwo, h('div', { class: 'row' }, button(t('loadcell.take_loaded'), () => measure('loaded'), { kind: first.empty && !first.loaded ? 'main small' : 'small', disabled: !ready || !first.empty || old }), taken(first.loaded)));
     const got = first.loaded && calibration(first.empty, first.loaded, parseFloat(grams.value));
     const inverted = got && !got.error && got.down !== (cfg.sensor_orientation === 'inverted');
     update(partThree, h('p', {}, t('loadcell.step_save')), got && (got.error ? note('warn', t(`loadcell.wrong_${got.error}`)) : [
@@ -241,7 +254,7 @@ function one(outer, section, cfg, pick) {
   });
   for (const e of ['status', 'run', 'refreshed']) ctx.on(e, () => { if (!socket) { drawZero(); drawSteps(); } });
   ends.push(() => { cancelAnimationFrame(frame); stop(); });
-  drawLive(); drawZero(); drawSteps();
+  drawLive();
   if (wanted && S.klippy === 'ready') start();
   frame = requestAnimationFrame(loop);
   return { parts: [live, h('div', { class: 'split' }, h('div', { class: 'stack' }, steps), h('div', { class: 'stack' }, zeroPanel, checkPanel))], end: () => { alive = false; ends.forEach((f) => f()); } };
