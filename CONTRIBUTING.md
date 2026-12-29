@@ -54,6 +54,21 @@ Write a test as steps that read like instructions to a person:
 `npm run virtual` does the same with a real Klipper and Moonraker and a simulated controller, in a
 container (`tests/browser/virtual.js`). It needs Docker and no printer. GitHub runs it every night.
 
+### USB and CAN devices
+
+`tests/test_devices.py` simulates controllers with `dev/fake_board.py`, also a mainboard that is the CAN
+adapter for other boards. With a real one on this computer, name it, and it is looked at too:
+
+```bash
+KLIPPANTRY_TEST_USB=/dev/serial/by-id/usb-Klipper_...-if00 python -m unittest -v tests.test_devices
+KLIPPANTRY_TEST_CAN=can0:0e0d81e4210c python -m unittest -v tests.test_devices
+```
+
+No device is ever chosen for you, and nothing is reset, configured or flashed. The CAN test asks the bus
+who is there, and refuses while Moonraker (`KLIPPANTRY_TEST_MOONRAKER`) reports a print. A board that a
+running Klipper uses does not answer. It needs Klipper in `~/klipper` (or `KLIPPANTRY_TEST_KLIPPER`)
+and `~/klippy-env`.
+
 ### The installer
 
 `tests/real_install.py` runs `install.sh` and `uninstall.sh` with real nginx and systemd. It is only for
