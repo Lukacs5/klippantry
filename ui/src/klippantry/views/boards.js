@@ -12,7 +12,9 @@ const onCan = (b) => b?.bus === 'can';
 const kbit = (speed) => speed >= 1e6 ? speed / 1e6 + ' Mbit/s' : speed / 1000 + ' kbit/s';
 const label = (b) => onCan(b) ? t('can.board') + ' · ' + t(`boards.state_${b.state}`) : choice(b)?.name || b.device?.name || [b.manufacturer, b.product, b.chip && b.chip !== b.product && b.chip.toUpperCase()]
   .filter(Boolean).join(' ') || t(`boards.state_${b.state}`);
+const switchedOff = (data, b) => data.off.some((m) => (b.uuid || b.path)?.endsWith(m.path));
 const available = (b) => !!b.device || b.state === 'klipper' || !b.used_by.length;
+const BOOT = ['dfu', 'katapult', 'rp2040', 'rp2350'];
 const identity = (b) => onCan(b) ? b.interface + ' · ' + b.uuid : b.path || [b.device && b.product, b.usb, b.serial, b.port].filter(Boolean).join(' · ');
 const snoozed = new Set();
 const later = (key) => {
@@ -123,6 +125,17 @@ function canNetwork(data, redraw, leave, pick) {
     button(t('boards.setup'), () => pick(b), { kind: 'small', disabled: locked }))),
   (down.length > 0 || adapters.length > data.can.length) && setUp(!down.length),
   data.can.some((i) => i.up) && h('small', {}, t('can.hint'))];
+}
+
+// Controllers whose firmware is not of Klipper's version, after an update of Klipper.
+export function oldBoards(answer) {
+  return h('div', { class: 'list' }, answer.boards.map((b) => h('div', { class: 'row between' },
+    h('div', { class: 'stack tight grow' }, h('strong', {}, '[' + b.section + ']'), h('small', {}, `${b.version} → ${answer.host}`),
+      !b.key && h('small', {}, t('boards.by_hand'))),
+    b.key && button(t('boards.update_firmware'), () => {
+      const board = S.boards?.items.find((i) => i.key === b.key);
+      if (board) open(S.boards, board);
+    }, { kind: 'main' }))));
 }
 
 export function boardAttention() {
@@ -244,7 +257,9 @@ export function boardPanel(ctx) {
       items.map((b) => h('div', { class: 'row between', 'data-v': mark(data, b) },
         h('div', { class: 'stack tight grow' }, h('strong', {}, label(b)), h('code', {}, identity(b)),
           h('small', {}, !onCan(b) && (b.detected || t(`boards.state_${b.state}`)), b.used_by.length > 0 && ' · ' + t('boards.used', { names: b.used_by.join(', ') }))),
-        available(b) && !data.off.some((m) => (b.uuid || b.path)?.endsWith(m.path)) && button(t('boards.setup'), () => open(data, b), { disabled, kind: 'small' }))),
+        // What is set up, or switched off, still gets new firmware here.
+        available(b) && (!switchedOff(data, b) || b.path) && button(t(b.path && b.state === 'klipper' && (b.used_by.length || switchedOff(data, b)) ? 'boards.update_firmware' : 'boards.setup'),
+          () => open(data, b), { disabled, kind: 'small' }))),
       ours(data, 'managed').filter((m) => !printing(data) || !ours(data, 'missing').some((d) => d.file === m.file))
         .map((m) => h('div', { class: 'row between', 'data-v': mark(data, m) }, h('div', { class: 'stack tight grow' },
         h('strong', {}, '[' + m.section + ']'), h('code', {}, m.path)),
@@ -323,7 +338,10 @@ function open(data, first, next, moving, preset) {
   let chips;
   let filter = '';
   let settings = {};
-  type = types.find((p) => p.id === preset);
+  let info = {};      // what the board itself says about its firmware
+  let picked = false; // from here on the type is the user's word, also "none"
+  const known = () => types.find((p) => p.id === (preset || board?.suggested));
+  type = known();
   const mcu = () => type?.mcu || board?.chip || settings.mcu;
   const fits = (p, b) => {
     const chip = p.mcu || (p === type && settings.mcu);
@@ -335,6 +353,7 @@ function open(data, first, next, moving, preset) {
   function picker() {
     const list = types.filter((p) => fits(p, board));
     const pick = (id) => {
+      picked = true;
       type = list.find((p) => p.id === id);
       filter = '';
       settings = {};
@@ -348,7 +367,8 @@ function open(data, first, next, moving, preset) {
       const words = filter.toLowerCase().trim().split(/\s+/);
       const matches = list.filter((p) => words.every((word) =>
         [p.name, p.file, p.mcu, ...(p.chips || [])].join(' ').toLowerCase().includes(word)));
-      put(select, h('option', { value: '' }, t(board?.state === 'klipper' ? 'boards.only' : 'boards.select')),
+      put(select, h('option', { value: '' }, words[0] ? t(matches.length === 1 ? 'boards.match' : 'boards.matches', { n: matches.length, name: matches[0]?.name })
+        : t(board?.state === 'klipper' ? 'boards.only' : 'boards.select')),
         matches.map((p) => h('option', { value: p.id, selected: p.id === type?.id }, p.name, p.id === p.file && ' · ' + p.file)));
       return matches;
     }
@@ -358,6 +378,7 @@ function open(data, first, next, moving, preset) {
         oninput: (e) => {
           filter = e.target.value;
           if (!type) { search(); return; }
+          picked = true;
           type = null;
           settings = {};
           accel = false;
@@ -367,7 +388,7 @@ function open(data, first, next, moving, preset) {
         onkeydown: (e) => {
           if (e.key === 'ArrowDown') { e.preventDefault(); select.focus(); }
           if (e.key === 'Enter' && search().length === 1) pick(select.options[1].value);
-        } })), select, type?.text && h('details', {}, h('summary', {}, type.file),
+        } })), select, type && !picked && !preset && type.id === board?.suggested && h('small', {}, t('boards.suggested')), type?.text && h('details', {}, h('summary', {}, type.file),
       h('pre', { class: 'console' }, type.text))];
   }
 
@@ -398,6 +419,15 @@ function open(data, first, next, moving, preset) {
   let target;     // null: a new section
   let chosen;     // the board the user picked the target for
 
+  // Version and bootloader, once for each board that answers here.
+  async function look(here) {
+    if (here?.state !== 'klipper' || !here.path || onCan(here) || info.key === here.key) return;
+    const mine = info = { key: here.key, busy: true };
+    try { Object.assign(mine, await api('boards/look', { key: here.key })); } catch { /* then the user has to know */ }
+    mine.busy = false;
+    if (box.isConnected && info === mine) draw();
+  }
+
   async function start(action) {
     if (pending) return;
     pending = true;
@@ -407,13 +437,17 @@ function open(data, first, next, moving, preset) {
     if (onCan(board)) settings.connection = 'can';
     if (action === 'connect') Object.assign(params, target, { action, key: board.key });
     else if (action === 'config') params.sections = accel ? Object.keys(type.config) : [];
-    else Object.assign(params, { action, mcu: mcu(), settings });
+    else {
+      const asked = action !== 'update' && settings.bootloader === 'read';
+      Object.assign(params, { action, mcu: mcu(), settings: asked ? { ...settings, bootloader: info.offset } : settings });
+    }
     try {
       const result = await api(action === 'connect' ? 'boards/switch' : action === 'config' ? 'boards/config' : 'boards/firmware', params);
       if (!box.isConnected) return;
       body.inert = pending = false;
       put(error);
       job = S.jobs.find((j) => j.id === result.id) || result;
+      info = {};
       progress();
       if (job?.state === 'running') {
         const id = job.id;
@@ -511,7 +545,7 @@ function open(data, first, next, moving, preset) {
   }
 
   const buttons = () => [type.picture && boardPicture(type.picture),
-    type.flash !== 'sd' && !onCan(board) && buttonSteps(type, mcu() || '')];
+    !BOOT.includes(board?.state) && type.flash !== 'sd' && !onCan(board) && buttonSteps(type, mcu() || '')];
 
   function instructions() {
     const chip = mcu() || '';
@@ -539,7 +573,8 @@ function open(data, first, next, moving, preset) {
         fields.push(h('small', {}, label, ' · ', format(value)));
         return;
       }
-      const fallback = spec?.defaults?.[key];
+      // A wrong offset stops a board that runs now. Ask it, or the user, and never suggest one.
+      const fallback = key === 'bootloader' && state === 'klipper' ? undefined : spec?.defaults?.[key];
       const hint = options.includes(fallback) && !(key === 'serial' && type.serial?.length);
       const marked = hint && t('boards.default', { value: format(fallback) });
       if (hint) options = [fallback, ...options.filter((v) => v !== fallback)];
@@ -568,19 +603,22 @@ function open(data, first, next, moving, preset) {
     // Without known pins a finished board with an RP2040 is a USB board.
     const usbOnly = spec.can === 'gpio' && !type.can && !type.bus && type.id !== type.mcu && data.types.some((p) => p.id === type.id);
     const links = usbOnly ? ['usb'] : ['usb', ...(spec.can?.length ? ['can'] : []), ...(spec.bridge?.length ? ['bridge'] : [])];
+    // A board in use stays on its cable here. "USB / CAN" in the list changes the configuration too.
+    const used = here?.used_by.length > 0;
+    if (used && !bus) settings.connection = 'usb';
     const link = bus ? 'can' : links.includes(settings.connection) ? settings.connection : 'usb';
     const reset = (connection) => {
       const { mcu: picked, bootloader, crystal } = settings;
       settings = JSON.parse(JSON.stringify({ mcu: picked, bootloader, crystal, connection }));
       draw();
     };
-    if (type.can && !bus) {
+    if (type.can && !bus && !used) {
       // This board can do both. Ask, never assume.
       const asked = settings.connection;
       fields.push(h('strong', {}, t('can.ask')), h('div', { class: 'row' }, ['usb', 'can'].map((v) =>
         Object.assign(button(t(`can.link_${v}`), () => reset(v), { kind: asked === v ? 'main' : '' }), { ariaPressed: String(asked === v) }))));
       if (!asked) return [fields, h('small', {}, t('can.ask_hint'))];
-    } else if (links.length > 1 && !bus) {
+    } else if (links.length > 1 && !bus && !used) {
       fields.push(h('label', { class: 'field' }, h('span', {}, t('can.connection')),
         h('select', { name: 'connection', onchange: (e) => {
           reset(links[e.target.selectedIndex]);
@@ -588,9 +626,20 @@ function open(data, first, next, moving, preset) {
         } }, links.map((v) => h('option', { selected: v === link }, t(`can.link_${v}`))))));
     }
     const boot = bus || state === 'katapult' ? type.katapult : type[state] ?? type.bootloader;
+    const kib = (v) => v === 'read' ? t('boards.read_offset') : v ? v + ' KiB' : t('boards.zero');
+    // The board knows best where its firmware starts. While Klipper uses it, it is asked during the update.
+    const says = state === 'klipper' && !bus && spec.bootloader && info.key === here.key;
+    const reads = says && (info.offset != null || here.used_by.length > 0) && spec.update.length > 0;
     if (boot != null) delete settings.bootloader;
-    const offset = boot ?? settings.bootloader;
-    if (spec.bootloader) ask('bootloader', spec.bootloader, boot, (v) => v ? v + ' KiB' : t('boards.zero'));
+    if (reads && info.offset != null) {
+      settings.bootloader = 'read';
+      fields.push(h('small', {}, t('boards.bootloader'), ' · ', kib(info.offset), ' · ', t('boards.read')));
+      if (!spec.update.includes(info.offset)) unsupported = true;
+    } else if (reads) {
+      settings.bootloader ??= 'read';
+      ask('bootloader', ['read', ...spec.update], null, kib);
+    } else if (spec.bootloader) ask('bootloader', spec.bootloader, boot, kib);
+    const offset = settings.bootloader === 'read' ? info.offset ?? spec.update[0] : boot ?? settings.bootloader;
     const before = complete;
     complete = true;
     if (spec.crystal) ask('crystal', spec.crystal, type.crystal, (v) => v === 'internal' ? t('boards.internal') : v + ' MHz');
@@ -619,14 +668,15 @@ function open(data, first, next, moving, preset) {
     const mode = (b) => b.state.startsWith('rp') ? 'pico' : b.state;
     const many = !bus && (dfu || katapult || pico) && data.items.filter((b) => mode(b) === mode(here)).length > 1;
     const adapter = bus && data.can.some((i) => i.bridge === here.uuid);
-    const direct = !uart && !many && !adapter && !here?.used_by.length && !here?.missing.length
+    const direct = !uart && !many && !adapter && (update || !used) && !here?.missing.length
       && (update || dfu || (pico && offset === 0)
       || (katapult && (here.path || bus) && offset && here.flashtool));
-    const build = button(t(sd && type.filename ? 'boards.sd' : 'boards.build'), () => start('download'), { disabled: !complete });
+    const build = button(t(sd && type.filename ? 'boards.sd' : 'boards.build'), () => start('download'),
+      { disabled: !complete || settings.bootloader === 'read' && info.offset == null });
     const flash = button(t(update ? 'boards.upgrade' : 'boards.flash'), () => start(update ? 'update' : 'flash'),
       { kind: 'main', disabled: !complete || !nameOK() });
     const warning = bus ? t('can.flash', { offset }) : dfu && offset ? t('boards.keep', { address: '0x' + (0x8000000 + offset * 1024).toString(16) })
-      : t(update ? 'boards.replace' : katapult ? 'boards.katapult' : dfu ? 'boards.dfu' : 'boards.bootsel', { offset });
+      : t(update ? used ? 'boards.replace_used' : settings.bootloader === 'read' ? 'boards.replace_read' : 'boards.replace' : katapult ? 'boards.katapult' : dfu ? 'boards.dfu' : 'boards.bootsel', { offset });
     const missing = here?.missing || [];
     // Katapult has its own place in the flash, so the offset asked above does not matter here.
     const ready = complete || (spec.katapult && spec.bootloader && settings.bootloader == null && boot == null && others);
@@ -735,10 +785,27 @@ function open(data, first, next, moving, preset) {
     }
     const status = !type && moving ? note('', t('can.change_how', { name: '[' + moving.section + ']' })) : type && known && h('small', {}, known, onCan(board) && ' · ' + identity(board));
     if (board?.state === 'klipper') {
+      look(here);
       const expanded = body.querySelector('.firmware')?.open;
-      put(body, board.device && device(), status, picker(),
-        here?.used_by.length ? [note('', t('boards.used', { names: here.used_by.join(', ') })), example()]
-          : here?.path || (onCan(here) && here.state === 'klipper') ? config() : note('', t('boards.wait_serial')),
+      const used = here?.used_by.length > 0;
+      const settled = () => used ? [note('', t('boards.used', { names: here.used_by.join(', ') })), example()]
+        : here && switchedOff(data, here) ? note('', t('boards.is_off'))
+        : here?.path || (onCan(here) && here.state === 'klipper') ? config() : note('', t('boards.wait_serial'));
+      if (info.busy) {
+        put(body, board.device && device(), status, picker(), h('p', { class: 'dim', role: 'status' }, t('boards.asking')));
+        return;
+      }
+      if (info.old) {
+        // Firmware first. The configuration can wait behind it.
+        const kept = body.querySelector('.keep')?.open;
+        put(body, board.device && device(), status, picker(),
+          note('warn', h('strong', {}, t('boards.old', { version: info.version, host: info.host })), ' ', t(type ? 'boards.old_update' : 'boards.old_pick')),
+          type && firmware(here),
+          used ? note('', t('boards.used', { names: here.used_by.join(', ') }))
+            : h('details', { class: 'keep', open: kept }, h('summary', {}, t('boards.keep_firmware')), h('div', { class: 'stack' }, settled())));
+        return;
+      }
+      put(body, board.device && device(), status, picker(), info.version && h('small', {}, t('boards.current', { version: info.version })), settled(),
         type && h('details', { class: 'firmware', open: expanded },
           h('summary', {}, t('boards.firmware')), h('div', { class: 'stack' }, firmware(here))));
       return;
@@ -766,6 +833,7 @@ function open(data, first, next, moving, preset) {
         && b.state !== 'unknown' && fits(type, b));
       if (found.length === 1) board = found[0];
     }
+    if (!type && !picked) type = known();
     draw();
   }
 
@@ -779,7 +847,7 @@ function open(data, first, next, moving, preset) {
         return sample ? { ...p, file: sample.file, text: sample.text } : p;
       });
       types.push(...files, { id: 'other', name: t('boards.other') });
-      if (type) type = types.find((p) => p.id === type.id);
+      type = type ? types.find((p) => p.id === type.id) : picked ? type : known();
       draw();
     }, (err) => put(error, note('bad', errorText(err))));
   }

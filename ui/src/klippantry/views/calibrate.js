@@ -4,6 +4,7 @@ import { boardPanel } from './boards.js';
 import { commands } from '../command.js';
 import { trail } from './flow.js';
 import { alphaTag, setupLink } from '../probes.js';
+import { loadCells } from '../hardware.js';
 
 const PROBES = ['probe', 'bltouch', 'smart_effector', 'beacon', 'cartographer', 'scanner', 'probe_eddy_current', 'load_cell_probe'];
 const SENSORS = ['adxl345', 'lis2dw', 'lis3dh', 'mpu9250', 'icm20948', 'beacon', 'cartographer', 'scanner'];
@@ -24,6 +25,7 @@ const LINKS = { 'input-shaper': 'vibration', 'belt-comparison': 'vibration', 'ac
 export default function calibrate(ctx, id) {
   const guide = S.guides.find((g) => g.id === id);
   if (!guide && /^probe(-|$)/.test(id || '')) return import('./probe.js').then((m) => m.default(ctx, id.slice(6)));
+  if (id === 'load-cell') return import('./loadcell.js').then((m) => m.default(ctx));
   const guided = { pid: 'pid', 'extruder-rotation-distance': 'extruder', 'pressure-advance': 'pressure' }[id];
   if (guide && guided) return import('./tune.js').then((m) => m[guided](ctx, guide));
   return guide ? one(ctx, guide) : list(ctx);
@@ -39,10 +41,12 @@ function list(ctx) {
         known() && !usable(g) && h('span', { class: 'tag' }, t('calibrate.not_here'))));
   };
   const scanner = () => h('a', { class: 'drawer', href: setupLink() }, h('div', { class: 'plate' }, icon('calibrate', 20), h('h3', {}, t('probe.title'))), h('p', {}, t('probe.goal')), h('div', { class: 'row' }, alphaTag()));
+  const cell = () => loadCells().length > 0 && h('a', { class: 'drawer', href: '#/calibrate/load-cell' }, h('div', { class: 'plate' }, icon(setting('calibrated')['load-cell'] ? 'check' : 'calibrate', 20), h('h3', {}, t('loadcell.title'))), h('p', {}, t('loadcell.goal')),
+    setting('calibrated')['load-cell'] && h('div', { class: 'row' }, h('span', { class: 'tag good' }, icon('check', 13), ago(setting('calibrated')['load-cell']))));
   const tiles = h('div', { class: 'stack' });
   const draw = () => {
     const no = known() ? all.filter((g) => !usable(g)) : [];
-    update(tiles, h('div', { class: 'tiles' }, scanner(), all.filter((g) => !no.includes(g)).map(row)),
+    update(tiles, h('div', { class: 'tiles' }, scanner(), cell(), all.filter((g) => !no.includes(g)).map(row)),
       no.length > 0 && h('details', {}, h('summary', {}, t('calibrate.others', { n: no.length })), h('div', { class: 'tiles' }, no.map(row))));
   };
   draw(); ctx.on('config', draw);

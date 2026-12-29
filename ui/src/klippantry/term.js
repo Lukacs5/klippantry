@@ -22,10 +22,10 @@ export function waiting(job, term) {
   const answer = (value) => {
     if (term.send(value + '\r')) actions.inert = true;
   };
-  const actions = term && !password && h('div', { class: 'row' }, choices
+  const actions = term && h('div', { class: 'row' }, choices && !password
     ? [button(t('ui.yes'), () => answer('y')), button(t('ui.no'), () => answer('n'))]
     : button(t('job.focus'), () => term.focus()));
-  return note('warn', h('strong', { role: 'alert' }, t('job.waiting')), h('pre', {}, text), actions);
+  return note('warn', h('strong', { role: 'alert' }, t('job.waiting')), h('pre', {}, text), password && h('p', {}, t('job.password_hint')), actions);
 }
 
 // Connects a terminal to a websocket path. Returns the element.

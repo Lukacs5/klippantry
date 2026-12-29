@@ -4,6 +4,7 @@ name: Installer
 # servers, so do not make it a condition for merging before it has proved steady.
 on:
   push:
+    branches: [main]
     paths: &paths
       - install.sh
       - uninstall.sh

@@ -1,0 +1,14 @@
+{
+ "repos": [
+  "belgarionnl/idm"
+ ],
+ "after": [
+  {
+   "text": "This version brings other firmware for the probe. Flash it as its guide says.",
+   "changed": [
+    "Firmware"
+   ],
+   "link": "https://github.com/BelgarionNL/IDM#11-update-idm"
+  }
+ ]
+}

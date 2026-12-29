@@ -1,0 +1,5 @@
+{
+ "part": "moonraker",
+ "repos": ["arksine/moonraker"],
+ "notes": {"file": "docs/user_changes.md", "entry": "^### ", "main": "moonraker.conf"}
+}

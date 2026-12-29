@@ -15,8 +15,8 @@ Klipper starts again, and puts everything back if it does not.
 [Full video with sound, 2 min, 10 MB](https://github.com/Lukacs5/klippantry/releases/download/media/klippantry-demo.mp4), recorded on a simulated printer.
 
 > **State:** early. It was developed and tested with simulated printers and runs on one
-> real printer so far. Flashing boards has not been tried on real hardware yet. Try it on
-> a printer you can reach over SSH.
+> real printer so far. Flashing has been tried on one real board, a BTT EBB36 Gen2 over USB.
+> Try it on a printer you can reach over SSH.
 
 ## What is in it
 
@@ -29,7 +29,7 @@ Everything Mainsail does, plus these pages:
 | Vibration | what to measure next, input shaper runs, belt comparison, axis noise; kept across reboots and comparable. Live spectrum of the accelerometer while the printer moves, with the motors' own waves marked |
 | Motors | driver settings, currents, chopper values and the tuning add-ons that fit |
 | Heat and Warp | bed meshes cold and hot, their difference, frame bow estimate |
-| Calibration | procedures that fit this printer's configuration; USB devices. Heaters (PID), extruder and pressure advance are guided from the first step to the saved number: live temperature curve, overshoot and swing before and after |
+| Calibration | procedures that fit this printer's configuration; USB devices. Heaters (PID), extruder and pressure advance are guided from the first step to the saved number: live temperature curve, overshoot and swing before and after. Load cells: live touches with their peak, creep and noise, calibration with a kitchen scale, and whether the probe is still inside its safety limit |
 | Health | why Klipper stopped recently, in plain words with what to check; link quality of every board, power, heat, disk and memory of the computer; overwritten options in the configuration; a report to share, with passwords, keys and addresses masked as far as they can be recognised (look through it first) |
 | History | Mainsail's, plus filament by material and the distance each axis has travelled |
 | Maintenance | intervals by days, hours or kilometres; reminders on the dashboard |
@@ -47,13 +47,23 @@ Klipper Maintenance, bed screws, TMC Autotune, Soak My Bed, LED effects and fram
 Installed add-ons say whether there is something newer, also those Moonraker does not watch;
 one click adds them to its update list.
 
+Updates started here back up the configuration first and then check that everything runs. If
+something does not, the version and the configuration from before come back together. When a new
+version renames or drops an option, Klippantry adapts your configuration and shows every line
+before it starts; going back turns these lines round again. What is left to do by hand, such as
+flashing a sensor, is listed at the end. This is
+[written down per project](CONTRIBUTING.md#what-an-update-needs). System
+packages cannot be put back, and Mainsail's own Update Manager works without this safety net.
+
 About half of the catalog installs with a button. The others need decisions or
 hardware work, and link to the project's own guide. Add-ons that went through an
 installation in the simulator are marked as tested, with the date.
 
 Plug in a USB device and a dialog names it, if it can be told, and shows the add-ons and
 guides that go with it. For controller boards it builds Klipper, flashes it after your
-click and writes the `[mcu]` section. Common toolhead boards (BTT EBB and SB, LDO
+click and writes the `[mcu]` section. After an update of Klipper it lists the boards with older
+firmware and updates those on a USB cable, also while they are in use: it stops Klipper, reads
+the bootloader offset from the board, flashes it and starts Klipper again. Common toolhead boards (BTT EBB and SB, LDO
 Nitehawk, Mellow SHT36 and SB2040) have their own entry, most with a drawing of where the
 BOOT and RESET buttons are. For mainboards it reads Klipper's own example
 configurations; where one does not say enough, you choose chip, crystal and boot loader
@@ -163,7 +173,7 @@ desktop core, idle or counting axis travel. Charts are computed in the browser.
 Tests:
 
 ```bash
-.venv/bin/python -m unittest discover tests && node tests/i18n.mjs && node tests/live.mjs && node tests/tuning.mjs && node tests/panels.mjs && node tests/vibration.mjs
+.venv/bin/python -m unittest discover tests && node tests/i18n.mjs && node tests/live.mjs && node tests/tuning.mjs && node tests/panels.mjs && node tests/vibration.mjs && node tests/force.mjs
 ```
 
 ### Add an add-on

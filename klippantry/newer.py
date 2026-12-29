@@ -36,6 +36,11 @@ def git(folder, *args, timeout=5, env=()):
     return out.decode("utf-8", "replace").strip() if run.returncode == 0 else None
 
 
+def same_version(host, board):
+    host, board = (re.sub(r"-dirty.*$", "", v) for v in (host, board))
+    return host.startswith(board) or board.startswith(host)
+
+
 def ask(origin, ref):
     """The commit the project's server has for it, or None."""
     lines = (git("/", "ls-remote", "--", origin, ref, timeout=12, env=ALONE) or "").split()

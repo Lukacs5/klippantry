@@ -1,10 +1,11 @@
 import { h, go, t, icon, button, api, url, ask, S, page, note, empty, confirm, showError, dialog, date, update } from '../core.js';
 import { hasUpdate, loadUpdates, refresh } from '../live.js';
-import { updateLog, updateOf, updateRow, runUpdate, versions } from '../updates.js';
+import { runbook, startUpdate, updateLog, updateOf, updateRow, versions } from '../updates.js';
 import { categoryIcon, tabs } from './store.js';
 import { panelLink, panelOf } from '../panel.js';
 import { restoreBackup } from './pantry.js';
 import { terminal, waiting } from '../term.js';
+import { oldBoards } from './boards.js';
 
 const name = (id) => S.catalog[id]?.name || id;
 
@@ -19,7 +20,7 @@ export function installed(ctx) {
     const waiting = list.filter(([, u]) => hasUpdate(u)).length;
     update(updates, h('header', {}, h('h2', {}, t('updates.title')), h('div', { class: 'row' },
       button(t('updates.check'), async () => { try { await Promise.all([ask('machine.update.refresh', {}).then(loadUpdates), look(true)]); } catch (err) { showError(err); } }, { icon: 'refresh', kind: 'small' }),
-      waiting > 1 && button(t('updates.all'), () => runUpdate('machine.update.full', undefined, t('updates.all_question', { n: waiting })), { kind: 'main small', icon: 'download', v: waiting }))),
+      waiting > 1 && button(t('updates.all'), () => startUpdate({}, t('updates.all_question', { n: waiting })), { kind: 'main small', icon: 'download', v: waiting }))),
     S.updatesError ? note('warn', t('updates.unavailable'), h('br'), h('small', {}, S.updatesError)) : list.length ? h('div', { class: 'list' }, list.map(([id, u]) => updateRow(id, u))) : h('p', { class: 'dim' }, t('updates.none')), log);
   }
 
@@ -86,27 +87,55 @@ export function installed(ctx) {
 
 const jobTag = (j) => h('span', { class: `tag ${{ done: 'good', failed: 'bad', rolled_back: 'warn', running: 'live' }[j.state]}` }, t(`job.${j.state}`));
 
+// What is left to do by hand after an update.
+function advice(j, old) {
+  const has = (what) => j.advice?.includes(what);
+  const boards = h('a', { class: 'btn main', href: '#/calibrate' }, t('boards.title'));
+  return [has('flash') && (j.state === 'done' ? boards : j.state === 'rolled_back' && note('', h('p', {}, t('updates.flash', { name: j.part })),
+    h('div', { class: 'row' }, button(t('updates.flash_keep'), () => startUpdate({ name: j.part, keep: true, back: j.back }, t('updates.flash_question', { name: j.part }), t('updates.flash_keep')), { icon: 'download' })))),
+  has('old_firmware') && !has('flash') && j.state === 'done' && (!old || old.boards.length > 0) && note('', h('p', {}, t('updates.old_firmware')), old?.boards.length ? oldBoards(old) : h('div', { class: 'row' }, h('a', { class: 'btn', href: '#/calibrate' }, t('boards.title')))),
+  has('install') && note('warn', h('p', {}, t('updates.installer')), h('pre', {}, 'cd ~/klippantry && ./install.sh')),
+  has('reload') && j.state === 'done' && button(t('updates.reload'), () => location.reload(), { icon: 'refresh', kind: 'main' })];
+}
+
+// Where a job was started, or where its result is to be seen.
+const backLink = (j) => ['build', 'firmware', 'board_config'].includes(j.kind)
+  ? h('a', { class: 'btn', href: '#/calibrate' }, t('job.back_boards'))
+  : h('a', { class: 'btn', href: '#/installed' }, t('job.back'));
+
 export async function job(ctx, id) {
   const get = () => S.jobs.find((j) => j.id === id);
   if (!get()) await refresh();
   if (!get()) return page(t('error.no_such_job'), null, h('a', { class: 'btn', href: '#/installed' }, t('store.tab_installed')));
   const head = h('div', { class: 'stack' });
   const term = await terminal(ctx, `pty/job/${id}`);
+  let old; let asked;
+  // Asked anew after each flashed board: the list gets shorter.
+  function findOld(j) {
+    const flashed = S.jobs.filter((o) => o.kind === 'firmware' && o.state !== 'running').length;
+    if (j?.kind !== 'update' || j.state !== 'done' || !j.advice?.includes('old_firmware') || asked === flashed) return;
+    asked = flashed;
+    api('boards/outdated', {}).then((answer) => { if (ctx.alive()) { old = answer; draw(); } }, () => {});
+  }
   function draw() {
     const j = get();
+    findOld(j);
     if (!j) { update(head, note('warn', t('error.no_such_job'))); return; }
     update(head, h('div', { class: 'row' }, jobTag(j), j.step && h('span', {}, j.step), h('small', {}, date(j.started)),
-      j.state === 'running' && button(t('job.cancel'), async () => { if (await confirm(t(j.kind === 'firmware' ? 'boards.stop' : 'job.cancel_question'), { danger: true, yes: t('job.cancel') })) api('cancel', { id }).catch(showError); }, { icon: 'x', kind: 'small' })),
-    j.state === 'running' && waiting(j, term),
-    j.state === 'done' && note(j.message ? 'warn' : 'good', t(j.message ? 'job.done_not_ready' : `job.done_${j.kind}`), j.kind === 'build'
+      j.state === 'running' && button(t('job.cancel'), async () => { if (await confirm(t(j.kind === 'firmware' ? 'boards.stop' : j.kind === 'update' ? 'updates.stop' : 'job.cancel_question'), { danger: true, yes: t('job.cancel') })) api('cancel', { id }).catch(showError); }, { icon: 'x', kind: 'small' })),
+    j.state === 'running' && !['update', 'track'].includes(j.kind) && waiting(j, term),
+    j.state === 'done' && note(j.message ? 'warn' : 'good', t(j.advice?.includes('flash') ? 'updates.flash_now' : j.message ? 'job.done_not_ready' : `job.done_${j.kind}`), j.kind === 'build'
       ? h('a', { class: 'btn', download: j.result, href: url('boards/file?job=' + j.id) }, t('boards.download', { file: j.result }))
       : j.result && h('pre', {}, j.result), j.message && h('pre', {}, j.message),
-    j.message && j.backup && button(t('settings.restore'), () => restoreBackup(j.backup)), ' ', S.jobBack?.id === j.id ? h('a', { class: 'btn main', href: S.jobBack.href }, t('probe.continue')) : h('a', { href: '#/installed' }, t('store.tab_installed'))),
+    j.message && j.backup && button(t('settings.restore'), () => restoreBackup(j.backup)), ' ', S.jobBack?.id === j.id ? h('a', { class: 'btn main', href: S.jobBack.href }, t('probe.continue')) : null),
     j.state === 'rolled_back' && note('warn', h('strong', {}, t('job.rolled_back_long')), h('pre', {}, j.message)),
-    S.jobBack?.id === j.id && ['rolled_back', 'failed'].includes(j.state) && h('p', {}, h('a', { class: 'btn', href: S.jobBack.href }, t('probe.back'))),
+    S.jobBack?.id === j.id && ['rolled_back', 'failed'].includes(j.state) && h('p', {}, h('a', { class: 'btn main', href: S.jobBack.href }, t('probe.back'))),
+    j.kind === 'update' && j.state !== 'running' && advice(j, old),
     j.state === 'failed' && note('bad', h('strong', {}, t('job.failed_long')), h('pre', {}, j.message)),
+    j.state === 'done' && j.after?.length > 0 && note('', h('strong', {}, t('updates.after')), runbook(j.after, true)),
+    ['rolled_back', 'failed'].includes(j.state) && j.help?.length > 0 && note('', h('strong', {}, t('updates.help')), runbook(j.help)),
     j.interrupted && h('p', {}, button(t('settings.restore'), () => restoreBackup(j.backup), { icon: 'undo', kind: 'main' })));
   }
   draw(); ctx.on('job', draw); ctx.on('refreshed', draw);
-  return page(`${t(`job.kind_${get().kind}`)} ${get().title}`, null, null, head, term.box);
+  return page(`${t(`job.kind_${get().kind}`)} ${get().title}`, null, backLink(get()), head, term.box);
 }

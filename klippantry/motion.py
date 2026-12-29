@@ -1,4 +1,4 @@
-"""How far each axis has travelled, and the live view of an accelerometer.
+"""How far each axis has travelled, and the live view of an accelerometer or a load cell.
 
 Klipper offers its executed moves and raw sensor samples on its own socket.
 Moonraker passes that socket on under /klippysocket.
@@ -25,6 +25,8 @@ SENSORS = {
     "icm20948": "icm20948/dump_icm20948", "beacon": "beacon/dump_accel",
 }
 
+LOAD_CELLS = ("load_cell", "load_cell_probe")
+
 
 async def open_bridge(moonraker):
     url = moonraker.url.removesuffix("/websocket") + "/klippysocket"
@@ -49,6 +51,10 @@ def sensor_request(number, section):
     if section == "beacon":
         name = ""       # how Beacon calls its only sensor
     return request(number, SENSORS[kind], {"sensor": name}, "accel")
+
+
+def force_request(number, section):
+    return request(number, "load_cell/dump_force", {"load_cell": section.split(" ")[-1]}, "force")
 
 
 class Travel:

@@ -19,13 +19,13 @@ from tornado.web import Application
 from tornado.websocket import WebSocketHandler, websocket_connect
 
 from klippantry.app import Klippantry, Printer, make_app
-from klippantry import boardedit, boardfiles, canbus
+from klippantry import boardedit, boardfiles, canbus, updating
 from klippantry.boardconfig import CHIPS, choices, settings
-from klippantry.boards import RULES, devices
+from klippantry.boards import RULES, devices, flash_offset
 from klippantry.catalog import Catalog
 from klippantry.configs import Configs, difference
 from klippantry.contents import contents
-from klippantry.jobs import Job, JobFailed, Jobs
+from klippantry.jobs import Job, JobFailed, Jobs, unfinished
 from klippantry.pages import menu
 from klippantry.ptys import question, reading_tty
 from klippantry.site import page_rules, render
@@ -259,7 +259,7 @@ class FakeMoon(WebSocketHandler):
         method = request["method"]
         m = self.machine
         status = {"print_stats": {"state": m.printing}, "configfile": {
-                      "settings": {"adxl345": {}}, "save_config_pending_items": getattr(m, "pending", {})},
+                      "settings": {"adxl345": {}, "load_cell tool": {}}, "save_config_pending_items": getattr(m, "pending", {})},
                   "manual_probe": {"is_active": getattr(m, "probing", False)},
                   "motion_report": {"trapq": ["toolhead", "extruder", "manual_stepper x"]}}
         status.update(getattr(m, "status", {}))
@@ -269,7 +269,7 @@ class FakeMoon(WebSocketHandler):
         answers = {
             "server.info": dict(klippy_connected=True, klippy_state=m.state, warnings=getattr(m, "warnings", [])),
             "machine.update.status": {"version_info": dict.fromkeys(getattr(m, "watched", []), {})},
-            "printer.info": dict(state=m.state, state_message=m.message),
+            "printer.info": dict(state=m.state, state_message=m.message, process_id=getattr(m, "pid", None)),
             "machine.system_info": {"system_info": {"service_state": {
                 n: {"active_state": m.service} for n in ("klipper-a", "klipper-b")}}},
             "printer.objects.list": {"objects": list(status)},
@@ -278,6 +278,11 @@ class FakeMoon(WebSocketHandler):
             "printer.objects.subscribe": {"status": status},
             "printer.objects.query": {"status": status},
         }
+        if method in getattr(m, "updates", {}):
+            answer = m.updates[method](self, request.get("params") or {})
+            bad = isinstance(answer, Exception)
+            self.write_message({"id": request["id"], **({"error": {"message": str(answer)}} if bad else {"result": answer})})
+            return
         if method == "server.restart":
             m.restarts.append("moonraker")
             self.write_message({"id": request["id"], "result": {}})
@@ -304,7 +309,7 @@ class FakeKlippy(WebSocketHandler):
         self.seen.append(request)
         params = request["params"]
         self.write_message({"id": request["id"], "result": {}})
-        data = [[1.0, 1, 2, 3]] if "sensor" in params else (
+        data = [[1.0, 1, 2, 3]] if "sensor" in params or "load_cell" in params else (
             # 10 mm at 45 degrees with a CoreXY: only one motor turns.
             [[5.0, 1.0, 10.0, 0.0, [0, 0, 0], [.5 ** .5, .5 ** .5, 0]],
              [6.0, 1.0, 0.0, 4.0, [0, 0, 0], [-1, 0, 0]]]
@@ -1089,6 +1094,153 @@ touch "$HOME/dev/serial/by-id/usb-Klipper_stm32g0b1xx_456-if00"
             self.assertEqual(chips["stm32f207"]["update"], [])
             self.assertEqual(chips["atmega32u4"]["update"], [])
 
+    def test_flash_offset(self):
+        for vectors, offset in ((0x8000000, 0), (0x8002000, 8), (0x8020200, 128.5), (0x10000100, 0),
+                                (0x10004000, 16), (0x20000000, None), (0, None), (None, None)):
+            self.assertEqual(flash_offset(vectors), offset)
+
+    @gen_test
+    async def test_board_named_by_its_maker(self):
+        boards = self.kp.boards
+        self.usb("1d50:614e", "EBB36 GEN", product="stm32g0b1xx")
+        self.serial("Klipper_stm32g0b1xx_EBB36_GEN")
+        item, = (await boards.refresh())["items"]
+        self.assertEqual((item["chip"], item["suggested"]), ("stm32g0b1", "ebb36g2"))
+        for serial, chip in (("EBB36 GEN", "rp2040"), ("3B004100", "stm32g0b1xx")):
+            self.assertIsNone(boards.suggest(dict(item, key="x", serial=serial, chip=chip, path=None)))
+        # In flash mode it has another number. The port tells which one it was.
+        boards.remember("3B004100", "1-1", "ebb12", 8)
+        dfu = dict(item, key="3380", state="dfu", serial="3380")
+        self.assertEqual(boards.suggest(dfu), "ebb12")
+        boards.remember("other", "1-1", "ebb36g2")
+        self.assertEqual(boards.suggest(dfu), "ebb36g2")
+        self.assertIsNone(boards.suggest(dict(dfu, port="1-2")))
+        with patch.dict(os.environ, KLIPPANTRY_DEVICE_ROOT=str(self.root)):
+            self.assertEqual(Klippantry(self.args).boards.known, boards.known)
+
+    def running(self, serial="EBB36_GEN", vectors=0x8000000):
+        """A simulated board that runs older firmware and answers questions about it."""
+        self.usb("1d50:614e", serial, product="stm32g0b1xx")
+        folder = self.tools()
+        script = self.a.host.klipper / "scripts/flash_usb.py"
+        script.parent.mkdir()
+        script.write_text("MCUTYPES = {'stm32g0': flash_stm32f4}")
+        tool = folder / "mcuinfo"
+        tool.write_text("#!/bin/sh\necho 'noise'\necho '%s'\n" % json.dumps(
+            dict(version="v0.13.0-146-g14cbb8dd2", mcu="stm32g0b1xx", vectors=vectors)))
+        tool.chmod(0o755)
+        return folder, self.serial("Klipper_stm32g0b1xx_" + serial)
+
+    @gen_test
+    async def test_firmware_written_although_dfu_util_complains(self):
+        await self.connect()
+        boards = self.kp.boards
+        folder, path = self.running()
+        dfu, make = folder / "dfu-util", folder / "make"
+        flashed = dfu.read_text() + "echo 'File downloaded successfully'\necho 'Error during download get_status'\nexit 74\n"
+        dfu.write_text(flashed)
+        # Klipper's script asks dfu-util before the board is ready.
+        early = """
+case "$*" in *" flash "*)
+    rm "%s"
+    echo 0483 > "$HOME/sys/bus/usb/devices/1-1/idVendor"
+    echo df11 > "$HOME/sys/bus/usb/devices/1-1/idProduct"
+    echo "dfu-util: No DFU capable USB device available"
+    exit 1
+esac
+""" % path
+        make.write_text(make.read_text() + early)
+        body = dict(key="EBB36_GEN", name="tool", type="ebb36g2", action="update", settings=dict(bootloader="read"))
+        with patch.object(Jobs, "_exec", REAL_EXEC), patch("klippantry.boards.PAUSE", .01):
+            job = await boards.firmware(self.a, body)
+            await self.finish(job)
+        self.assertTrue(job.result.endswith("_456-if00"))
+        commands = (self.root / "commands").read_text()
+        self.assertIn("CONFIG_STM32_FLASH_START_0000=y", commands)
+        self.assertIn("-s 0x8000000:leave", commands)
+        self.assertEqual(boards.known["EBB36_GEN"]["type"], "ebb36g2")
+        # Any other complaint stays an error.
+        (self.root / "dev/serial/by-id/usb-Klipper_stm32g0b1xx_456-if00").unlink()
+        self.usb("0483:df11")
+        dfu.write_text("#!/bin/sh\necho 'Lost device after RESET?'\nexit 1\n")
+        with patch.object(Jobs, "_exec", REAL_EXEC):
+            job = await boards.firmware(self.a, dict(key="dfu-123", name="tool", type="ebb36g2"))
+            await self.finish(job, "failed")
+        self.assertIn("dfu-util failed.", job.message)
+
+    @gen_test
+    async def test_update_of_a_board_in_use(self):
+        await self.connect()
+        boards, machine = self.kp.boards, self.machines[0]
+        folder, path = self.running(vectors=0x8002000)
+        make = folder / "make"
+        make.write_text(make.read_text() + """
+case "$*" in *" flash "*)
+    echo flashed >> "$HOME/order"
+    rm "%s"
+    echo 456 > "$HOME/sys/bus/usb/devices/1-1/serial"
+    touch "$HOME/dev/serial/by-id/usb-Klipper_stm32g0b1xx_456-if00"
+esac
+""" % path)
+        order = self.root / "order"
+
+        def service(action):
+            def answer(handler, params):
+                with order.open("a") as f:
+                    f.write("%s %s\n" % (action, params["service"]))
+                return "ok"
+            return answer
+        versions = {"mcu": {"mcu_version": "v0.14.0-20-gabcdef"}, "mcu tool": {"mcu_version": "v0.13.0-146-g14cbb8dd2"}}
+        machine.updates = {
+            "machine.services.stop": service("stop"), "machine.services.start": service("start"),
+            "printer.objects.list": lambda *_: {"objects": ["mcu", "mcu tool", "print_stats"]},
+            "printer.objects.query": lambda *_: {"status": dict(versions, print_stats={"state": machine.printing})}}
+        cfg = self.a.configs.dir / "printer.cfg"
+        name = "/dev/serial/by-id/" + path.name
+        cfg.write_text("[printer]\n[mcu]\nserial: /dev/ttyUSB7\n[mcu tool]\nserial: %s  # head\n" % name)
+        with patch("klippantry.boards.git", return_value="v0.14.0-20-gabcdef"):
+            self.assertEqual(await boards.outdated(self.a), dict(host="v0.14.0-20-gabcdef", boards=[
+                dict(section="mcu tool", version="v0.13.0-146-g14cbb8dd2", key="EBB36_GEN")]))
+            seen = await boards.look(self.a, dict(key="EBB36_GEN"))
+            self.assertEqual((seen["old"], seen["offset"]), (True, None))
+            versions["mcu tool"] = versions["mcu"]
+            self.assertFalse((await boards.look(self.a, dict(key="EBB36_GEN")))["old"])
+            self.assertEqual((await boards.outdated(self.a))["boards"], [])
+        body = dict(key="EBB36_GEN", name="tool", type="ebb36g2", settings=dict(bootloader="read"))
+        with self.assertRaisesRegex(UserError, "board_settings"):
+            await boards.firmware(self.a, dict(body, action="flash"))
+        body["action"] = "update"
+        with self.assertRaisesRegex(UserError, "board_mode"):
+            await boards.firmware(self.a, dict(body, settings=dict(bootloader=0, connection="can")))
+        machine.printing = "printing"
+        with self.assertRaisesRegex(UserError, "printer_busy"):
+            await boards.firmware(self.a, body)
+        machine.printing = "standby"
+        with patch.object(Jobs, "_exec", REAL_EXEC):
+            await self.finish(await boards.firmware(self.a, body))
+        self.assertEqual(order.read_text().splitlines(), ["stop klipper-a", "flashed", "start klipper-a"])
+        # Its own word about the offset counts, and the configuration follows the new address.
+        self.assertIn("CONFIG_STM32_FLASH_START_2000=y", (self.root / "commands").read_text())
+        self.assertIn("[mcu tool]\nserial: %s\n# head" % (path.parent / "usb-Klipper_stm32g0b1xx_456-if00"), cfg.read_text())
+        self.assertIn("serial: /dev/ttyUSB7", cfg.read_text())
+        self.assertEqual(boards.known["456"], dict(type="ebb36g2", port="1-1", bootloader=8))
+
+    @gen_test
+    async def test_klipper_starts_again_after_a_failed_update(self):
+        await self.connect()
+        boards, order = self.kp.boards, []
+        folder, path = self.running(vectors=None)
+        self.machines[0].updates = {
+            "machine.services." + a: lambda h, p, a=a: order.append(a) or "ok" for a in ("stop", "start")}
+        (self.a.configs.dir / "printer.cfg").write_text(
+            "[printer]\n[mcu tool]\nserial: /dev/serial/by-id/%s\n" % path.name)
+        body = dict(key="EBB36_GEN", name="tool", type="ebb36g2", action="update", settings=dict(bootloader="read"))
+        job = await boards.firmware(self.a, body)
+        await self.finish(job, "failed")
+        self.assertIn("does not tell its bootloader offset", job.message)
+        self.assertEqual(order, ["stop", "start"])
+        self.assertFalse((self.root / "commands").exists())
+
     @gen_test
     async def test_firmware(self):
         await self.connect()
@@ -1689,6 +1841,346 @@ esac""",
         with self.assertRaisesRegex(UserError, "cannot_track"):
             await a.jobs.track("test")
 
+    async def updatable(self, name="test", managed=()):
+        """An add-on linked into Klipper, one commit behind its project, and a Moonraker that can update it."""
+        await self.connect()
+        m, project, folder = self.machines[0], self.root / "project", self.clone
+        git = ["git", "-c", "user.name=t", "-c", "user.email=t@t", "-C"]
+        run = lambda *args: subprocess.run([*git, *map(str, args)], check=True, stdout=subprocess.PIPE).stdout.decode().strip()
+        head = lambda: run(folder, "rev-parse", "HEAD")
+        project.mkdir()
+        run(project, "init", "-q", "-b", "main")
+
+        def commit(text):
+            (project / "demo.py").write_text(text)
+            run(project, "add", "-A")
+            run(project, "commit", "-q", "-m", text)
+        commit("good 1")
+        subprocess.run(["git", "clone", "-q", str(project), str(folder)], check=True)
+        (self.extras / "demo.py").symlink_to(folder / "demo.py")
+        m.pid, m.words = 1, "bad module"
+
+        def restart():
+            m.pid += 1
+            m.state, m.message = ("error", m.words) if "bad" in (folder / "demo.py").read_text() else ("ready", "")
+
+        def client(handler, params):
+            before = head()
+            run(folder, "pull", "-q", "--ff-only")
+            handler.write_message({"method": "notify_update_response", "params": [{"message": "Updating Repo..."}]})
+            if m.break_after:
+                return RuntimeError("pip failed")
+            m.back = before
+            if "klipper" in managed:
+                restart()
+            return "ok"
+
+        def rollback(handler, params):
+            if not m.back:
+                return RuntimeError("Rollback not performed")
+            run(folder, "reset", "-q", "--hard", m.back)
+            if "klipper" in managed:
+                restart()
+            return "ok"
+
+        def service(handler, params):
+            m.restarts.append(params["service"])
+            restart()
+            return "ok"
+        m.break_after, m.back = False, None
+        m.updates = {
+            "machine.update.status": lambda *_: {"version_info": {name: {
+                "version": head(), "remote_version": run(project, "rev-parse", "HEAD")}, "idle": {"version": "1", "remote_version": "1"}}},
+            "server.config": lambda *_: {"config": {"update_manager " + name: {
+                "path": str(folder), "managed_services": list(managed)}}},
+            "machine.update.client": client, "machine.update.rollback": rollback, "machine.update.refresh": lambda *_: {},
+            "machine.services.restart": service}
+        for mock in (patch("klippantry.updating.WATCH", .02), patch("klippantry.updating.RETURN", .5)):
+            mock.start()
+            self.addCleanup(mock.stop)
+        return m, commit, head
+
+    @gen_test
+    async def test_updates(self):
+        """A good update stays; one that Klipper does not start with goes back, code and settings."""
+        m, commit, head = await self.updatable()
+        other, start = self.machines[1], lambda **how: updating.start(self.a, **how)
+        config = self.a.configs.dir / "printer.cfg"
+        with self.assertRaisesRegex(UserError, "bad_request"):
+            await start()                       # nothing waits
+        first = head()
+        commit("good 2")
+        job = await start()
+        await self.finish(job)
+        good = head()
+        self.assertNotEqual(first, good)
+        self.assertEqual((job.title, job.advice, job.message), ("test", [], None))
+        self.assertIn(b"Updating Repo...", bytes(job.stream.buffer))
+        # The add-on's section names no service, yet Klipper has to load the new code. The
+        # second printer shares it.
+        self.assertEqual((m.restarts, other.restarts), (["klipper-a"], ["klipper-b"]))
+        self.assertTrue(any("before-update" in b["name"] for b in self.a.configs.list_backups()))
+        self.assertEqual(unfinished(self.kp), [])
+        commit("bad 3")
+        text = config.read_text()
+        job = await start(names=["test"])
+        await self.finish(job, "rolled_back")
+        self.assertEqual((head(), m.state, config.read_text()), (good, "ready", text))
+        self.assertIn("test: A: bad module", job.message)
+        self.assertEqual((job.advice, job.undone, unfinished(self.kp)), ([], True, []))
+        # Moonraker stopped half-way and does not know where it was.
+        m.break_after, m.back = True, None
+        job = await start(names=["test"])
+        await self.finish(job, "rolled_back")
+        self.assertIn("pip failed", job.message)
+        self.assertEqual((head(), m.state), (good, "ready"))
+        # Files changed by hand in the meantime are not thrown away.
+        client = m.updates["machine.update.client"]
+
+        def edited(*args):
+            answer = client(*args)
+            (self.clone / "demo.py").write_text("good, mine")
+            return answer
+        m.updates["machine.update.client"] = edited
+        job = await start(names=["test"])
+        await self.finish(job, "failed")
+        self.assertEqual((self.clone / "demo.py").read_text(), "good, mine")
+        ours = [r["id"] for r in unfinished(self.kp)]
+        self.assertEqual(ours, [job.id])
+
+    @gen_test
+    async def test_update_needs_firmware(self):
+        m, commit, head = await self.updatable(managed=["klipper"])
+        self.machines[1].pid, self.b.host.klipper = 1, self.root / "other"
+        first = head()
+        commit("bad 2")
+        m.words = "MCU Protocol error\nThis is frequently caused by running an older version of the\nfirmware on the MCU(s)."
+        job = await updating.start(self.a, ["test"])
+        await self.finish(job, "rolled_back")
+        self.assertEqual((job.advice, job.part, head(), m.state), (["flash"], "test", first, "ready"))
+        self.assertEqual(self.machines[1].restarts, [])
+        m.restarts.clear()
+        job = await updating.start(self.a, ["test"], keep=True)
+        await self.finish(job)
+        self.assertEqual(job.advice, ["flash"])
+        self.assertIn("Protocol error", job.message)
+        self.assertNotEqual(head(), first)
+        self.assertEqual(m.restarts, [])        # Moonraker had restarted it already
+        # Moonraker did not wait for a slow restart: the update is good all the same.
+        m.back, m.words = first, "bad module"
+        rollback = m.updates["machine.update.rollback"]
+        m.updates["machine.update.rollback"] = lambda *args: rollback(*args) and RuntimeError(
+            "Error running shell command: 'sudo systemctl restart klipper'")
+        job = await updating.start(self.a, ["test"], back=True)
+        await self.finish(job)
+        self.assertEqual((head(), m.state), (first, "ready"))
+        m.updates["machine.update.rollback"] = rollback
+        m.words = "MCU Protocol error"
+        await self.finish(await updating.start(self.a, ["test"], keep=True))
+        # The way back is an update like any other.
+        m.back = first
+        job = await updating.start(self.a, ["test"], back=True)
+        await self.finish(job)
+        self.assertEqual((head(), m.state), (first, "ready"))
+
+    @gen_test
+    async def test_update_services(self):
+        """A program that ends again and again after its update is no success."""
+        m, commit, head = await self.updatable(managed=["Screen"])
+        first, count = head(), iter(range(100))
+        commit("good 2")
+        with patch.object(updating, "service", lambda unit: ("active", "0" if head() == first else next(count))):
+            job = await updating.start(self.a, ["test"])
+            await self.finish(job, "rolled_back")
+        self.assertIn("Screen does not keep running", job.message)
+        self.assertEqual(head(), first)
+        # Put back by us and not by Moonraker, it has to be started again, too.
+        m.break_after, m.back, m.restarts = True, None, []
+        with patch.object(updating, "service", lambda unit: ("active", "0")):
+            await self.finish(await updating.start(self.a, ["test"]), "rolled_back")
+            self.assertIn("Screen", m.restarts)
+            m.break_after = False
+            await self.finish(await updating.start(self.a, ["test"]))
+        self.assertNotEqual(head(), first)
+
+    @gen_test
+    async def test_update_adapts_the_settings(self):
+        """A new version renames an option: ours changes with it, and changes back with it."""
+        m, commit, head = await self.updatable()
+        books, step = self.kp.books, {
+            "id": "test-1", "when": {"file": "demo.py", "has": "new_name"}, "what": "It has a new name.",
+            "section": "demo", "option": "old_name", "to": ["new_name"]}
+        books.items = [{"part": "test", "repos": [], "migrations": [step], "notes": {"file": "NEWS", "entry": "^\\d+:"},
+                        "before": [{"text": "Look.", "since": {"file": "demo.py", "has": "new_name"}}],
+                        "after": [{"text": "Always."}, {"text": "Flash.", "changed": ["demo.py"]},
+                                  {"text": "Never.", "changed": ["firmware"]}, {"text": "Link.", "added": ["extra"]}],
+                        "trouble": [{"match": "bad module", "text": "Try this."}]}]
+        ours, theirs = (p.configs.dir / "printer.cfg" for p in (self.a, self.b))
+        text = "[demo]\nold_name: 5  # mine\n" + ours.read_text()
+        ours.write_text(text)
+        first = head()
+        (self.root / "project/NEWS").write_text("1: Old.\n")
+        commit("good 2")
+        subprocess.run(["git", "-C", str(self.clone), "pull", "-q"], check=True)
+        first = head()
+        (self.root / "project/extra").touch()
+        (self.root / "project/NEWS").write_text("1: Old.\n\n2: `old_name` is\n[now](x.md) `new_name`.\n\n3: Else.\n")
+        commit("good new_name")
+        subprocess.run(["git", "-C", str(self.clone), "fetch", "-q"], check=True)
+        status = m.updates["machine.update.status"]
+
+        def full(*args):
+            answer = status(*args)
+            answer["version_info"]["test"].update(current_hash=head(), remote_hash=answer["version_info"]["test"]["remote_version"])
+            return answer
+        m.updates["machine.update.status"] = full
+        seen = (await updating.preview(self.a, ["test"]))["parts"][0]
+        self.assertEqual([(c["printer"], c["file"], c["line"], c["old"], c["new"]) for c in seen["changes"]],
+                         [("A", "printer.cfg", 2, "old_name: 5  # mine", "new_name: 5  # mine")])
+        self.assertEqual(seen["before"], [{"text": "Look."}])
+        self.assertEqual([(n["ours"], n["text"][:2]) for n in seen["notes"]], [(True, "2:"), (False, "3:")])
+        self.assertEqual(seen["notes"][0]["text"], "2: old_name is now new_name.")
+        self.assertEqual(ours.read_text(), text)
+        other = theirs.read_text()
+        # What the other printer reads as well is left to a person.
+        shared = self.root / "shared.cfg"
+        shared.write_text("[demo two]\nold_name: 1\n")
+        step["section"] = "demo.*"
+        for file in (ours, theirs):
+            file.write_text("[include %s]\n" % shared + file.read_text())
+        seen = (await updating.preview(self.a, ["test"]))["parts"][0]
+        self.assertEqual([[c["section"] for c in seen[k]] for k in ("changes", "by_hand")], [["demo"], ["demo two"] * 2])
+        ours.write_text(text)
+        theirs.write_text(other)
+        # Git that fails does not look like an old version.
+        with patch("klippantry.migrations.git", return_value=None):
+            seen = (await updating.preview(self.a, ["test"]))["parts"][0]
+            self.assertIn("cannot read", seen["unknown"])
+            job = await updating.start(self.a, ["test"])
+            await self.finish(job, "rolled_back")
+        self.assertEqual((head(), ours.read_text()), (first, text))
+        job = await updating.start(self.a, ["test"])
+        await self.finish(job)
+        self.assertEqual((ours.read_text(), theirs.read_text()), (text.replace("old_name", "new_name"), other))
+        self.assertIn("+ new_name: 5", job.result)
+        self.assertEqual([s["text"] for s in job.after], ["Always.", "Flash.", "Link."])
+        self.assertEqual((job.after[0]["part"], job.help), ("test", []))
+        self.assertEqual((await updating.preview(self.a, ["test"]))["parts"], [])
+        # A value set in the meantime stays when the version goes back.
+        ours.write_text(ours.read_text().replace("5  #", "6  #"))
+        job = await updating.start(self.a, ["test"], back=True)
+        await self.finish(job)
+        self.assertEqual((head(), ours.read_text()), (first, text.replace("5  #", "6  #")))
+        self.assertEqual([s["text"] for s in job.after], ["Always.", "Flash."])
+        self.assertEqual(json.loads((self.a.data / "migrations.json").read_text()), [])
+        # What does not work goes back as a whole.
+        text = ours.read_text()
+        commit("bad new_name")
+        job = await updating.start(self.a, ["test"])
+        await self.finish(job, "rolled_back")
+        self.assertEqual((job.after, job.help), ([], [{"text": "Try this."}]))
+        self.assertEqual((head(), ours.read_text()), (first, text))
+        self.assertEqual(json.loads((self.a.data / "migrations.json").read_text()), [])
+
+    @gen_test
+    async def test_update_leaves_alone(self):
+        """Own files, waiting results, a stop, and a Klipper that packages have broken."""
+        m, commit, head = await self.updatable()
+        first = head()
+        commit("good 2")
+        job = await updating.start(self.a, ["test"])
+        self.a.jobs.cancel(job)
+        await self.finish(job, "failed")
+        self.assertEqual((job.message, head(), m.restarts), ("test: Cancelled.", first, []))
+        await self.finish(await updating.start(self.a, ["test"]))
+        self.assertEqual(len(self.b.configs.list_backups()), 1)
+        second = head()
+        (self.clone / "demo.py").write_text("good, mine")
+        job = await updating.start(self.a, ["test"], back=True)
+        await self.finish(job, "rolled_back")
+        self.assertIn("changed by hand, so it is left alone: demo.py", job.message)
+        self.assertEqual((head(), (self.clone / "demo.py").read_text()), (second, "good, mine"))
+        self.assertEqual(updating.edits(self.clone), ["demo.py"])
+        (self.clone / "own.txt").touch()
+        self.assertEqual(updating.edits(self.clone, first), ["demo.py"])
+
+        def system(*_):
+            m.state, m.message = "shutdown", "Timer too close"
+            return "ok"
+        status = m.updates["machine.update.status"]
+        m.updates.update({"machine.update.system": system, "machine.update.status": lambda *a: {
+            "version_info": dict(status(*a)["version_info"], system={"package_count": 1})}})
+        m.fail, m.message = False, ""
+        job = await updating.start(self.a, ["system"])
+        await self.finish(job, "failed")
+        self.assertIn("Timer too close", job.message)
+        self.b.moonraker.status["configfile"] = {"save_config_pending": True}
+        self.assertEqual(updating.pending(self.a), ["B"])
+
+    @gen_test
+    async def test_update_of_several(self):
+        """In order, and it stops at the first that fails; packages are not called undone."""
+        m, commit, head = await self.updatable()
+        commit("good 2")
+        status = m.updates["machine.update.status"]
+        m.packages = 3
+
+        def more(*args):
+            known = status(*args)["version_info"]
+            return {"version_info": dict(known, system={"package_count": m.packages}, Klippantry={"version": "1", "remote_version": "2"})}
+
+        def system(*_):
+            m.packages = 0
+            return RuntimeError("apt failed") if m.bad else "ok"
+        m.updates.update({"machine.update.status": more, "machine.update.system": system})
+        m.bad = True
+        job = await updating.start(self.a)
+        await self.finish(job, "failed")
+        self.assertEqual(job.title, "system, test, Klippantry")
+        self.assertIn("system: apt failed\nNot started: test, Klippantry", job.message)
+        self.assertEqual(unfinished(self.kp), [])
+        m.bad, m.packages = False, 3
+        client = m.updates["machine.update.client"]
+        m.updates["machine.update.client"] = lambda h, p: client(h, p) if p["name"] == "test" else RuntimeError("no line")
+        job = await updating.start(self.a)
+        await self.finish(job, "rolled_back")
+        self.assertIn("Klippantry: no line\nUpdated before it: system, test", job.message)
+        m.updates["machine.update.status"] = lambda *_: {"busy": True, "version_info": {}}
+        with self.assertRaisesRegex(UserError, "update_running"):
+            await updating.start(self.a)
+
+    @gen_test
+    async def test_own_update(self):
+        """Moonraker restarts us in the middle. The next start finds out how it went."""
+        m, commit, head = await self.updatable()
+        first = head()
+        commit("good 2")
+        with patch.object(updating, "ROOT", self.clone), patch("klippantry.jobs.ROOT", self.clone):
+            wait = asyncio.Event()
+            with patch.object(updating, "_call", lambda *_: wait.wait()):
+                job = await updating.start(self.a, ["test"])
+                while not (unfinished(self.kp) and unfinished(self.kp)[0].get("replaces")):
+                    await asyncio.sleep(.005)
+            self.assertEqual(unfinished(self.kp)[0]["replaces"], first)
+            record = self.kp.unfinished.read_text()
+            half = json.loads(record)
+            half[0]["undoing"] = True
+            for moved, state in ((False, "rolled_back"), (True, "done")):
+                if moved:
+                    subprocess.run(["git", "-C", str(self.clone), "pull", "-q"], check=True)
+                self.kp.unfinished.write_text(record)
+                self.kp.jobs.items.clear()
+                Jobs.interrupted(self.kp)
+                now = self.kp.jobs.items[0]
+                self.assertEqual((now.id, now.state, now.advice), (job.id, state, ["reload"]))
+                self.assertEqual(unfinished(self.kp), [])
+            # The undo did not get through: no success, however often we start.
+            self.kp.unfinished.write_text(json.dumps(half))
+            self.kp.jobs.items.clear()
+            Jobs.interrupted(self.kp)
+            self.assertEqual((self.kp.jobs.items[0].state, self.kp.jobs.items[0].interrupted), ("failed", True))
+            self.assertEqual(len(unfinished(self.kp)), 1)
+
     @gen_test
     async def test_settings_job(self):
         """A setting that Klipper refuses comes back; waiting results are named; the paper test locks the rest."""
@@ -2231,6 +2723,13 @@ esac""",
             marks.discard(None)
         self.assertEqual(marks, {"toolhead", "accel"})
         self.assertEqual(FakeKlippy.seen[-1]["params"]["sensor"], "adxl345")
+        page.close()
+        FakeKlippy.seen = []
+        page = await view("load_cell%20tool")
+        while json.loads(await page.read_message()).get("q") != "force":
+            pass
+        self.assertEqual([(r["method"], r["params"]["load_cell"]) for r in FakeKlippy.seen],
+                         [("load_cell/dump_force", "tool")])
         page.close()
         while self.a.live:
             await asyncio.sleep(.005)

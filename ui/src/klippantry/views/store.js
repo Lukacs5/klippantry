@@ -3,7 +3,7 @@ import { infill } from '../infill.js';
 import { needsOf, fits } from '../hardware.js';
 import { hasUpdate, loadUpdates } from '../live.js';
 import { flowsWith } from './flow.js';
-import { updateLog, updateOf, updateRow, versions, waiting } from '../updates.js';
+import { runbook, updateLog, updateOf, updateRow, versions, waiting } from '../updates.js';
 import { panelLink, panelOf } from '../panel.js';
 import { PROBE_SETUP, alphaTag, setupLink } from '../probes.js';
 
@@ -199,6 +199,7 @@ export function addon(ctx, id) {
         !isAutomatic(e) && note('', t('store.manual_hint'))),
       fit, versionBox, box,
       e.caveats && h('section', { class: 'panel' }, h('h2', {}, t('store.caveats')), h('p', {}, ct(e, 'caveats'))),
+      e.runbook && h('section', { class: 'panel' }, h('h2', {}, t('updates.runbook')), ['before', 'after', 'trouble'].filter((k) => e.runbook[k]).map((k) => h('div', {}, h('h3', {}, t(`updates.${{ before: 'before', after: 'after_page', trouble: 'help' }[k]}`)), runbook(e.runbook[k])))),
       e.printer_cfg && h('section', { class: 'panel' }, h('h2', {}, t('store.config')), h('p', { class: 'dim' }, t('store.config_hint')), h('pre', { class: 'console' }, e.printer_cfg))),
     h('div', { class: 'stack' }, h('section', { class: 'panel' }, h('h2', {}, t('store.facts')), h('dl', { class: 'facts' },
       fact('store.category', t(`category.${e.category}`)),

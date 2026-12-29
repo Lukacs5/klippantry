@@ -1,0 +1,15 @@
+{
+ "repos": [
+  "beacon3d/beacon_klipper"
+ ],
+ "after": [
+  {
+   "text": "The probe's firmware or the Python packages it needs have changed. Its installer updates both.",
+   "changed": [
+    "firmware",
+    "requirements.txt"
+   ],
+   "command": "~/beacon_klipper/install.sh"
+  }
+ ]
+}

@@ -1,0 +1,15 @@
+{
+ "repos": [
+  "moggieuk/happy-hare"
+ ],
+ "before": [
+  {
+   "text": "This goes from version 3 to version 4. Version 4 cannot read your version 3 configuration and has to be set up anew. To stay with version 3, use the branch v3 of the project instead.",
+   "since": {
+    "file": "README.md",
+    "has": "v3 configuration files cannot be loaded by v4"
+   },
+   "link": "https://moggieuk.github.io/Happy-Hare-Doc/Upgrade-v3-v4/"
+  }
+ ]
+}

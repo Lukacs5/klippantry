@@ -1,33 +1,33 @@
 name: Tests
 
 on:
-  push:
   pull_request:
+  push:
+    branches: [main]
 
 permissions:
   contents: read
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
+  group: tests-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
   service:
-    name: Service (Python ${{ matrix.python }})
-    runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    name: Python ${{ matrix.version }}
+    runs-on: ubuntu-24.04           # the newest one that has Python 3.9
+    timeout-minutes: 10
     strategy:
       fail-fast: false
       matrix:
-        # The oldest version the README promises, and a current one.
-        python: ["3.9", "3.13"]
+        version: ["3.9", "3.13"]    # the oldest we promise, and a current one
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
-          python-version: ${{ matrix.python }}
+          python-version: ${{ matrix.version }}
       # Its example configurations, for the test that reads all of them.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -38,15 +38,16 @@ jobs:
           sparse-checkout: |
             config
             src
-      - run: pip install -r requirements.txt
+      - run: pip install -r requirements.txt pyflakes
+      - run: python -m pyflakes klippantry tests/*.py
       - run: python -m unittest discover tests
         env:
           KLIPPER_CONFIG: ${{ github.workspace }}/.klipper/config
 
   interface:
-    name: Interface logic
-    runs-on: ubuntu-24.04
-    timeout-minutes: 10
+    name: Interface
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -54,7 +55,7 @@ jobs:
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24
-      - run: for script in tests/*.mjs; do echo "$script"; node "$script"; done
+      - run: for test in tests/*.mjs; do echo "$test"; node "$test" || exit 1; done
 
   browser:
     name: Pages in a browser
@@ -87,3 +88,15 @@ jobs:
           name: browser-report
           path: tests/browser/playwright-report
           retention-days: 14
+
+  # The one check that `main` asks for, so that the list above can change.
+  all:
+    name: All tests
+    if: always()
+    needs: [service, interface, browser]
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - run: test "$RESULTS" = "success success success"
+        env:
+          RESULTS: ${{ join(needs.*.result, ' ') }}

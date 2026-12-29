@@ -13,7 +13,7 @@ from urllib.parse import urlsplit
 import tornado.web
 import tornado.websocket
 
-from . import __version__, boardedit, health, probesetup, tuned
+from . import __version__, boardedit, health, probesetup, tuned, updating
 from .auth import Auth
 from .boardconfig import SPEEDS, choices
 from .boards import BASE, CAN_BASE, HINT, Boards
@@ -26,8 +26,9 @@ from .pages import PageFile
 from .panels import Panels
 from .printers import definitions, migrate, origin, state
 from .measure import RUNS, Measurements
+from .migrations import Books
 from .moonraker import Moonraker, MoonrakerError
-from .motion import SENSORS, Travel, moves_request, open_bridge, sensor_request
+from .motion import LOAD_CELLS, SENSORS, Travel, force_request, moves_request, open_bridge, sensor_request
 from .ptys import Pty, Stream
 from .runs import Runs
 from .usage import Usage
@@ -48,10 +49,7 @@ ANYTIME = {
     "printer.print.pause", "printer.print.resume", "printer.print.cancel",
 }
 ONLY_IDLE = {
-    "machine.update.client", "machine.update.klipper",
-    "machine.update.moonraker", "machine.update.system",
-    "machine.update.full", "machine.update.upgrade",
-    "machine.update.rollback", "machine.update.recover",
+    "machine.update.recover",
     "machine.reboot", "machine.shutdown", "machine.services.restart",
     "machine.services.stop", "machine.services.start",
     "printer.print.start", "printer.restart", "printer.firmware_restart",
@@ -77,6 +75,8 @@ class Klippantry:
         self.guides = read_json(ROOT / "catalog" / "data" / "guides.json", [])
         self.probes = read_json(ROOT / "catalog" / "data" / "probes.json", {})
         self.flows = read_json(ROOT / "catalog" / "data" / "flows.json", {})
+        self.books = Books(ROOT / "catalog" / "updates")
+        self.books.tell(self.catalog)
         self.care = read_json(ROOT / "catalog" / "data" / "care.json", [])
         path = self.data / "printers.json"
         self.single_cli = not path.exists()
@@ -563,6 +563,9 @@ class BoardAction(Base):
         if action == "ignore":
             await boards.ignore(body.get("key"), body.get("ignored"))
             return self.reply({"ok": True})
+        if action in ("look", "outdated"):
+            await self.kp.locate()
+            return self.reply(await (boards.look(self.kp, body) if action == "look" else boards.outdated(self.kp)))
         if action == "search":
             return self.reply(await boards.search(self.kp, body))
         if action == "preview":
@@ -636,6 +639,25 @@ class Seen(Base):
         if job.interrupted:
             Jobs.forget(self.kp.server, job.id)
         self.reply({"ok": True})
+
+
+class Update(Base):
+    async def get(self):
+        """What to know before: ?name=, or everything that waits."""
+        name = self.get_query_argument("name", None)
+        self.reply(await updating.preview(self.kp, name and [name]))
+
+    async def post(self):
+        """{"name": a part of Moonraker's list, or missing for all, "back", "keep", "lost"}"""
+        name = self.body.get("name")
+        if name is not None and not isinstance(name, str):
+            raise UserError("bad_request")
+        lost = updating.pending(self.kp)
+        if lost and self.body.get("lost") != lost:
+            return self.reply({"lost": lost})
+        job = await updating.start(self.kp, name and [name], self.body.get("back") is True,
+                                   self.body.get("keep") is True)
+        self.reply(job.public())
 
 
 class Ask(Base):
@@ -956,7 +978,7 @@ class Events(Socket):
 
 
 class Live(Socket):
-    """Raw samples of one accelerometer together with the executed moves."""
+    """Raw samples of a load cell, or of an accelerometer together with the executed moves."""
     bridge = None
     waiting = 0
 
@@ -964,8 +986,8 @@ class Live(Socket):
         super().open()
         self.set_nodelay(True)
         section = self.get_argument("sensor", "")
-        if (section.split(" ")[0] not in SENSORS
-                or section not in self.kp.moonraker.objects_configured):
+        if (section.split(" ")[0] not in (*SENSORS, *LOAD_CELLS)
+                or section.lower() not in self.kp.moonraker.objects_configured):
             self.close(4004, "no such sensor")
         elif len(self.kp.live) >= 2:        # each viewer costs Klipper time
             self.close(4009, "too many viewers")
@@ -978,8 +1000,11 @@ class Live(Socket):
             self.bridge = await open_bridge(self.kp.moonraker)
             if self not in self.kp.live:    # closed meanwhile
                 return
-            await self.bridge.write_message(moves_request(1, "toolhead"))
-            await self.bridge.write_message(sensor_request(2, section))
+            if section.split(" ")[0] in LOAD_CELLS:
+                await self.bridge.write_message(force_request(1, section))
+            else:
+                await self.bridge.write_message(moves_request(1, "toolhead"))
+                await self.bridge.write_message(sensor_request(2, section))
             while True:
                 raw = await self.bridge.read_message()
                 if raw is None:
@@ -1091,10 +1116,10 @@ def make_app(kp):
     ]
     for path, handler in [
         ("boards", BoardList), ("boards/files", BoardFiles), ("boards/file", BoardDownload),
-        ("boards/(firmware|config|remove|preview|switch|ignore|identify|search)", BoardAction),
+        ("boards/(firmware|config|remove|preview|switch|ignore|identify|search|look|outdated)", BoardAction),
         ("probe", ProbeSetup), ("state", State), ("settings", Settings), ("installed", Installed), ("newer", NewerOf),
         ("plan", Plan), ("install", Install), ("remove", Remove),
-        ("cancel", Cancel), ("seen", Seen), ("ask", Ask), ("query", Query), ("gcode", Gcode),
+        ("cancel", Cancel), ("seen", Seen), ("ask", Ask), ("update", Update), ("query", Query), ("gcode", Gcode),
         ("stop", Stop), ("restart", RestartKlipper), ("spools", Spools),
         ("measurements", MeasureList), ("measurements/([^/]+)/([^/]+)", MeasureFile),
         ("mesh", SaveMesh), ("backups", Backups), ("sections", Sections), ("tune", Tune), ("run", Run),

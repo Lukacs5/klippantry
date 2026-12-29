@@ -1,0 +1,11 @@
+{
+ "repos": [
+  "afcproject/afc-klipper-add-on"
+ ],
+ "after": [
+  {
+   "text": "Run its installer. It completes the update and asks before it changes your configuration.",
+   "command": "cd ~/AFC-Klipper-Add-On && ./install-afc.sh"
+  }
+ ]
+}

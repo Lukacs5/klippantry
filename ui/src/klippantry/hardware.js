@@ -37,6 +37,8 @@ export function accelerometers() {
   }
   return found;
 }
+// As they are written in the configuration: Klipper's data stream wants the exact name.
+export const loadCells = () => [...sections('load_cell'), ...sections('load_cell_probe')].map((k) => (S.sections || []).find((x) => x.toLowerCase() === k) || k);
 export const chipName = (a) => a.name + (a.board && a.board !== a.name ? ` (${a.board})` : a.label ? ` (${a.label})` : '');
 
 const drivers = () => [...new Set(Object.keys(S.config || {}).filter((k) => /^tmc\d+ /.test(k)).map((k) => k.split(' ')[0].toUpperCase()))];
